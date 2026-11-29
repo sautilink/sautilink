@@ -326,6 +326,10 @@ async function createReport(request, env) {
     const providerCode = String(error?.code || '');
     const providerMessage = String(error?.message || '');
 
+    if (providerMessage.includes('REPORTING_RESTRICTED')) {
+      return apiError(403, 'REPORTING_RESTRICTED', 'Some reporting options are temporarily restricted. Harassment, hate and privacy reports remain available. Contact support if you disagree.');
+    }
+
     if (response.status === 409 || providerCode === '23505') {
       return apiError(409, 'ALREADY_REPORTED', 'You already have an active report for this item.');
     }
