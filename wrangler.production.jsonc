@@ -311,6 +311,7 @@
     "run_worker_first": true
   },
   "vars": {
+    "PRIVACY_DOWNLOAD_ENABLED": "false",
     "SAUTI_STREAM_ENABLED": "true",
     "SAUTI_STREAM_ORIGIN": "https://customer-n0oif5aftnykff47.cloudflarestream.com",
     "SAUTI_STREAM_STORAGE_SECONDS": "60000",
@@ -349,6 +350,7 @@
     "crons": ["* * * * *"]
   },
   "r2_buckets": [
+    { "binding": "PRIVACY_EXPORTS", "bucket_name": "sautilink-privacy-exports" },
     {
       "binding": "PROFILE_MEDIA",
       "bucket_name": "sautilink-media-production"
