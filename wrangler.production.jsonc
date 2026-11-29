@@ -314,7 +314,7 @@
     "run_worker_first": true
   },
   "vars": {
-    "PRIVACY_DOWNLOAD_ENABLED": "false",
+    "PRIVACY_DOWNLOAD_ENABLED": "true",
     "PRIVACY_STREAMING_DOWNLOAD_ENABLED": "false",
     "PRIVACY_SHARED_SCHEDULER_ENABLED": "false",
     "SAUTI_STREAM_ENABLED": "true",

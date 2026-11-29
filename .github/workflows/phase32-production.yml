@@ -88,9 +88,9 @@ jobs:
           cache: npm
       - name: Install pinned dependencies
         run: npm ci
-      - name: Check dormant privacy download flag on manually initiated release
+      - name: Check manual privacy download rollout on manually initiated release
         if: github.event_name == 'workflow_dispatch'
-        run: node -e 'const c=JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc","utf8"));if(c.name!=="sautilink-social-production"||c.vars.PRIVACY_DOWNLOAD_ENABLED!=="false")process.exit(1)'
+        run: node -e 'const c=JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc","utf8"));if(c.name!=="sautilink-social-production"||c.vars.PRIVACY_DOWNLOAD_ENABLED!=="true"||c.vars.PRIVACY_STREAMING_DOWNLOAD_ENABLED!=="false"||c.vars.PRIVACY_SHARED_SCHEDULER_ENABLED!=="false")process.exit(1)'
       - name: Build and verify isolated production artifact
         run: |
           npm run build:production
