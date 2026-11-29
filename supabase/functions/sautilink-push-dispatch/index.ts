@@ -226,6 +226,11 @@ function actorName(actor: Record<string, unknown> | null) {
 }
 
 function memberNoticeCopy(event: string) {
+  if (event === "report_dismissed_reporter") return "Your report was reviewed and dismissed. No action was taken on this report. You can continue submitting genuine safety reports.";
+  if (event === "reporter_abuse_warning") return "SautiLink found misuse of the reporting system after a staff review. Submit reports in good faith. Repeated abuse may result in temporary reporting restrictions. Contact support if you disagree.";
+  if (event === "reporter_restricted_24h") return "Some reporting options are restricted for 24 hours due to reviewed misuse. Harassment, hate and privacy reports remain available. Contact support if you disagree.";
+  if (event === "reporter_restricted_7d") return "Some reporting options are restricted for 7 days due to reviewed misuse. Harassment, hate and privacy reports remain available. Contact support if you disagree.";
+  if (event === "reporter_restriction_lifted") return "Your temporary reporting restriction has been lifted. Please use the reporting system responsibly.";
   if (event === "post_removed_author") return "Your post was removed. Tap to review the reason and appeal. Repeated violations may lead to a permanent ban.";
   if (event === "comment_removed_author") return "Your comment was removed. Tap to review the reason and appeal. Repeated violations may lead to a permanent ban.";
   if (event === "post_removed_reporter") return "The post you reported was removed. Thank you for helping SautiLink. Your identity was not shared with the author.";
