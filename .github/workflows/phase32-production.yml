@@ -1,6 +1,7 @@
 name: Phase 32 Production Launch
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
@@ -69,7 +70,7 @@ jobs:
 
   deploy-production:
     name: Deploy SautiLink social app production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: verify-production-release
     runs-on: ubuntu-latest
     # Credential scope only: the working Cloudflare account secrets are currently
@@ -87,6 +88,9 @@ jobs:
           cache: npm
       - name: Install pinned dependencies
         run: npm ci
+      - name: Check dormant privacy download flag on manually initiated release
+        if: github.event_name == 'workflow_dispatch'
+        run: node -e 'const c=JSON.parse(require("node:fs").readFileSync("wrangler.production.jsonc","utf8"));if(c.name!=="sautilink-social-production"||c.vars.PRIVACY_DOWNLOAD_ENABLED!=="false")process.exit(1)'
       - name: Build and verify isolated production artifact
         run: |
           npm run build:production
