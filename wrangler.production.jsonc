@@ -1,7 +1,10 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "sautilink-social-production",
-  "services": [{ "binding": "SAUTILINK_MUSIC", "service": "sautilink-music" }],
+  "services": [
+    { "binding": "SAUTILINK_MUSIC", "service": "sautilink-music" },
+    { "binding": "PRIVACY_SCHEDULER", "service": "sautilink-staff", "entrypoint": "PrivacyScheduler" }
+  ],
   "compatibility_date": "2026-08-17",
   "main": "./dist-production-worker/src/worker-entry.js",
   "placement": {
@@ -312,6 +315,8 @@
   },
   "vars": {
     "PRIVACY_DOWNLOAD_ENABLED": "false",
+    "PRIVACY_STREAMING_DOWNLOAD_ENABLED": "false",
+    "PRIVACY_SHARED_SCHEDULER_ENABLED": "false",
     "SAUTI_STREAM_ENABLED": "true",
     "SAUTI_STREAM_ORIGIN": "https://customer-n0oif5aftnykff47.cloudflarestream.com",
     "SAUTI_STREAM_STORAGE_SECONDS": "60000",
