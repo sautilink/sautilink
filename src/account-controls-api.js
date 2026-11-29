@@ -93,7 +93,7 @@ async function exportState(request, env) {
 
   const result = await readExport(gate.session);
   if (result.error) return apiError(409, 'EXPORT_STATE_FAILED', 'Your data export status could not be checked.');
-  return json(200, { ok: true, data: result });
+  return json(200, { ok: true, data: { ...result, download_enabled: env.PRIVACY_DOWNLOAD_ENABLED === 'true' && Boolean(env.PRIVACY_EXPORTS) } });
 }
 
 async function requestExport(request, env) {
