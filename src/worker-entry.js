@@ -33,5 +33,9 @@ export default {
   },
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(runStoriesAndStreamMaintenance(env));
+    // Reuse the existing platform cron; no extra Cron Trigger slot.
+    if(env.PRIVACY_SHARED_SCHEDULER_ENABLED==='true'&&env.PRIVACY_SCHEDULER&&Number.isFinite(_controller?.scheduledTime)&&Math.floor(_controller.scheduledTime/60000)%15===0){
+      ctx.waitUntil(env.PRIVACY_SCHEDULER.tick().catch(()=>{console.error('privacy_scheduler_tick_failed');}));
+    }
   },
 };
