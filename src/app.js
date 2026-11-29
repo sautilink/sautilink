@@ -653,6 +653,8 @@ function showSignedOut(mode = 'login') {
   currentDeletionRequest = null;
   currentSettingsPreferences = null;
   currentExportRequest = null;
+  privacyDownloadEnabled = false;
+  if (byId('settings-export-download')) byId('settings-export-download').hidden = true;
   settingsRequest += 1;
   currentModerationRole = '';
   byId('moderation-nav-button').hidden = true;
@@ -6336,6 +6338,7 @@ async function refreshNotificationBadge() {
 }
 
 function notificationCopy(notification, actorName, circleName = '', post) {
+  if (notification.notification_type === 'safety' && notification.event_data?.privacy_event === 'export_ready') return ['SautiLink', ' Your private data export is ready. Open Settings → Your data to download it.'];
   const actor = actorName || 'Someone';
   const circleLabel = circleName ? ` in ${circleName}` : ' in a Room';
 
