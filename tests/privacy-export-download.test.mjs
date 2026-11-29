@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleAccountControlRequest } from '../src/account-controls-api.js';
+const owner='12345678-1234-4234-8234-123456789abc';
+const other='22345678-1234-4234-8234-123456789abc';
+const id='32345678-1234-4234-8234-123456789abc';
+const lease='42345678-1234-4234-8234-123456789abc';
+const sha='a'.repeat(64);
+const request=()=>new Request('https://sautilink.com/api/account/export/download?request_id='+id,{headers:{Authorization:'Bearer test-token'}});
+test('signed-out access is rejected',async()=>{
+ const result=await handleAccountControlRequest(new Request('https://sautilink.com/api/account/export/download?request_id='+id),{});
+ assert.equal(result.status,401);
+});
+test('private download: disabled, wrong owner, expired, success',async(t)=>{
+ const saved=globalThis.fetch;
+ try{
+  for(const scenario of ['disabled','wrong-owner','expired','success']){
+   await t.test(scenario,async()=>{
+    let reads=0,rpcs=0;
+    const key='exports/'+(scenario==='wrong-owner'?other:owner)+'/'+id+'/'+lease+'.zip';
+    globalThis.fetch=async(url)=>{
+     if(String(url).endsWith('/auth/v1/user'))return Response.json({id:owner});
+     if(String(url).endsWith('/rpc/privacy_export_download')){rpcs++;return Response.json(scenario==='expired'?null:{key,sha256:sha,bytes:22});}
+     throw new Error('Unexpected endpoint');
+    };
+    const env={ACCOUNT_CONTROL_LIMITER:{limit:async()=>({success:true})},PRIVACY_DOWNLOAD_ENABLED:scenario==='disabled'?'false':'true',PRIVACY_EXPORTS:{get:async()=>{reads++;return {body:new Uint8Array(22),size:22,customMetadata:{sha256:sha}};}}};
+    const response=await handleAccountControlRequest(request(),env);
+    assert.equal(response.status,scenario==='expired'?404:scenario==='success'?200:503);
+    if(scenario==='success'){assert.equal(reads,1);assert.equal(rpcs,2);assert.match(response.headers.get('Cache-Control'),/no-store/);assert.equal(response.headers.get('Content-Type'),'application/zip');}
+    else assert.equal(reads,0);
+   });
+  }
+ }finally{globalThis.fetch=saved;}
+});
