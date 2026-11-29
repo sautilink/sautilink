@@ -1,3 +1,4 @@
+import {openVerifiedStreamingArchive} from './privacy-streaming-download.js';
 const SUPABASE_URL = 'https://rggpyiterdbbugluejcs.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_omJ-5Mem-K4vgm6WLXRzJQ_jeGs65ca';
 
@@ -179,7 +180,26 @@ async function downloadExport(request, env) {
   if (parts.length !== 4 || parts[0] !== 'exports' || parts[1] !== gate.session.user.id || parts[2] !== requestId
       || !parts[3].endsWith('.zip') || !uuid(parts[3].slice(0, -4))
       || !/^[a-f0-9]{64}$/.test(artifact.sha256 || '') || !Number.isSafeInteger(artifact.bytes)
-      || artifact.bytes < 22 || artifact.bytes > 33554432) return apiError(503, 'EXPORT_ARTIFACT_INVALID', 'The export could not be verified.');
+      || artifact.bytes < 22 || artifact.bytes > (artifact.format===3?536870912:33554432)) return apiError(503, 'EXPORT_ARTIFACT_INVALID', 'The export could not be verified.');
+  if(artifact.format===3){
+    if(env.PRIVACY_STREAMING_DOWNLOAD_ENABLED!=='true')return apiError(503,'EXPORT_DOWNLOAD_NOT_READY','Streaming downloads are not enabled yet.');
+    const authorize=async()=>{
+      const check=await rest('rpc/privacy_export_download',{method:'POST',auth:gate.session.auth,body:{p_request:requestId}});
+      if(!check.ok)return false;
+      const current=await check.json().catch(()=>null);
+      return Boolean(current&&['key','sha256','bytes','format','indexKey','indexSha256','etag'].every(key=>current[key]===artifact[key]));
+    };
+    try{
+      const stream=await openVerifiedStreamingArchive(env.PRIVACY_EXPORTS,gate.session.user.id,requestId,parts[3].slice(0,-4),artifact,authorize);
+      return new Response(stream,{status:200,headers:{
+        'Content-Type':'application/zip','Content-Length':String(artifact.bytes),
+        'Content-Disposition':'attachment; filename="SautiLink-data-export.zip"',
+        'Cache-Control':'private, no-store, max-age=0','X-Content-Type-Options':'nosniff',
+        'Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin'
+      }});
+    }catch{return apiError(503,'EXPORT_ARTIFACT_INVALID','The streaming export could not be verified.');}
+  }
+  if(artifact.format!=null&&artifact.format!==2)return apiError(503,'EXPORT_ARTIFACT_INVALID','Unknown export format.');
   let archive;
   try {
     const object = await env.PRIVACY_EXPORTS.get(artifact.key);
