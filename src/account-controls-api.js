@@ -93,7 +93,7 @@ async function exportState(request, env) {
 
   const result = await readExport(gate.session);
   if (result.error) return apiError(409, 'EXPORT_STATE_FAILED', 'Your data export status could not be checked.');
-  return json(200, { ok: true, data: result });
+  return json(200, { ok: true, data: { ...result, download_enabled: env.PRIVACY_DOWNLOAD_ENABLED === 'true' && Boolean(env.PRIVACY_EXPORTS) } });
 }
 
 async function requestExport(request, env) {
@@ -160,6 +160,48 @@ async function cancelExport(request, env) {
 
   const rows = await response.json().catch(() => []);
   return json(200, { ok: true, data: { request: Array.isArray(rows) ? rows[0] || null : null } });
+}
+
+async function downloadExport(request, env) {
+  const gate = await requireSession(request, env);
+  if (gate.response) return gate.response;
+  const requestId = uuid(new URL(request.url).searchParams.get('request_id'));
+  if (!requestId) return apiError(400, 'REQUEST_ID_REQUIRED', 'Choose a valid export request.');
+  if (env.PRIVACY_DOWNLOAD_ENABLED !== 'true' || !env.PRIVACY_EXPORTS) return apiError(503, 'EXPORT_DOWNLOAD_NOT_READY', 'Downloads are not enabled yet.');
+  const authorized = await rest('rpc/privacy_export_download', {
+    method: 'POST', auth: gate.session.auth, body: { p_request: requestId },
+  });
+  if (authorized.status === 401 || authorized.status === 403) return apiError(403, 'EXPORT_REAUTH_REQUIRED', 'Sign in again to download your private data.');
+  if (!authorized.ok) return apiError(503, 'EXPORT_DOWNLOAD_FAILED', 'Your export could not be checked.');
+  const artifact = await authorized.json().catch(() => null);
+  if (!artifact) return apiError(404, 'EXPORT_UNAVAILABLE', 'This export is unavailable or has expired.');
+  const parts = String(artifact.key || '').split('/');
+  if (parts.length !== 4 || parts[0] !== 'exports' || parts[1] !== gate.session.user.id || parts[2] !== requestId
+      || !parts[3].endsWith('.zip') || !uuid(parts[3].slice(0, -4))
+      || !/^[a-f0-9]{64}$/.test(artifact.sha256 || '') || !Number.isSafeInteger(artifact.bytes)
+      || artifact.bytes < 22 || artifact.bytes > 33554432) return apiError(503, 'EXPORT_ARTIFACT_INVALID', 'The export could not be verified.');
+  let archive;
+  try {
+    const object = await env.PRIVACY_EXPORTS.get(artifact.key);
+    if (!object?.body || object.size !== artifact.bytes || object.customMetadata?.sha256 !== artifact.sha256) return apiError(503, 'EXPORT_ARTIFACT_INVALID', 'The export could not be verified.');
+    // Bound the buffered archive before hashing; metadata alone is not integrity proof.
+    archive = await object.arrayBuffer();
+    if (archive.byteLength !== artifact.bytes) return apiError(503, 'EXPORT_ARTIFACT_INVALID', 'The export could not be verified.');
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', archive)), value => value.toString(16).padStart(2, '0')).join('');
+    if (digest !== artifact.sha256) return apiError(503, 'EXPORT_ARTIFACT_INVALID', 'The export could not be verified.');
+  } catch {
+    return apiError(503, 'EXPORT_ARTIFACT_INVALID', 'The export could not be verified.');
+  }
+  // Recheck immediately before delivery: cancellation/expiry must not expose a stale archive.
+  const rechecked = await rest('rpc/privacy_export_download', { method: 'POST', auth: gate.session.auth, body: { p_request: requestId } });
+  const current = rechecked.ok ? await rechecked.json().catch(() => null) : null;
+  if (!current || current.key !== artifact.key || current.sha256 !== artifact.sha256 || current.bytes !== artifact.bytes) return apiError(404, 'EXPORT_UNAVAILABLE', 'This export is unavailable or has expired.');
+  return new Response(archive, { status: 200, headers: {
+    'Content-Type': 'application/zip', 'Content-Length': String(artifact.bytes),
+    'Content-Disposition': 'attachment; filename="SautiLink-data-export.zip"',
+    'Cache-Control': 'private, no-store, max-age=0', 'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
+  } });
 }
 
 async function identityState(request, env) {
@@ -412,6 +454,11 @@ export async function handleAccountControlRequest(request, env) {
     const response = apiError(405, 'METHOD_NOT_ALLOWED', 'Use the confirmed removal action.');
     response.headers.set('Allow', 'POST');
     return response;
+  }
+
+  if (path === '/api/account/export/download') {
+    if (request.method === 'GET') return downloadExport(request, env);
+    return apiError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');
   }
 
   if (path === '/api/account/export') {

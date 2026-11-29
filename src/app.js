@@ -186,6 +186,7 @@ let reportTarget = null;
 let currentDeletionRequest = null;
 let currentSettingsPreferences = null;
 let currentExportRequest = null;
+let privacyDownloadEnabled = false;
 let settingsRequest = 0;
 let verificationRemovalAction = null;
 let verificationRemovalEpoch = 0;
@@ -652,6 +653,8 @@ function showSignedOut(mode = 'login') {
   currentDeletionRequest = null;
   currentSettingsPreferences = null;
   currentExportRequest = null;
+  privacyDownloadEnabled = false;
+  if (byId('settings-export-download')) byId('settings-export-download').hidden = true;
   settingsRequest += 1;
   currentModerationRole = '';
   byId('moderation-nav-button').hidden = true;
@@ -2472,7 +2475,8 @@ function renderSettingsSafetyRows(kind, rows, profiles) {
   empty.hidden = list.childElementCount > 0;
 }
 
-function renderSettingsExport(request) {
+function renderSettingsExport(request, downloadEnabled = privacyDownloadEnabled) {
+  privacyDownloadEnabled = downloadEnabled === true;
   currentExportRequest = request || null;
   const copy = byId('settings-export-copy');
   const requestButton = byId('settings-export-request');
@@ -2481,6 +2485,8 @@ function renderSettingsExport(request) {
 
   requestButton.hidden = Boolean(active);
   cancelButton.hidden = !active;
+  const downloadButton = byId('settings-export-download');
+  if (downloadButton) downloadButton.hidden = !(privacyDownloadEnabled && request?.status === 'ready' && Date.parse(request.expires_at) > Date.now());
 
   if (!request) {
     copy.textContent = 'Request a private export of your SautiLink information.';
@@ -2621,7 +2627,7 @@ async function loadSettings() {
     if (requestId !== settingsRequest) return;
     renderSettingsSafetyRows('block', blockedRows, profiles);
     renderSettingsSafetyRows('mute', mutedRows, profiles);
-    renderSettingsExport(exportResult.request || null);
+    renderSettingsExport(exportResult.request || null, exportResult.download_enabled === true);
     renderSettingsDeletion(deletionResult.request || null);
     syncMessageBadges(messageBadgesEnabled() ? messageUnreadCount : 0);
   } catch (error) {
@@ -6332,6 +6338,7 @@ async function refreshNotificationBadge() {
 }
 
 function notificationCopy(notification, actorName, circleName = '', post) {
+  if (notification.notification_type === 'safety' && notification.event_data?.privacy_event === 'export_ready') return ['SautiLink', ' Your private data export is ready. Open Settings → Your data to download it.'];
   const actor = actorName || 'Someone';
   const circleLabel = circleName ? ` in ${circleName}` : ' in a Room';
 
@@ -11148,6 +11155,37 @@ byId('settings-export-request').addEventListener('click', async (event) => {
   } finally {
     button.disabled = false;
   }
+});
+
+byId('settings-export-download')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  const request = currentExportRequest;
+  const owner = currentMemberId;
+  if (!privacyDownloadEnabled || !owner || request?.status !== 'ready' || !(Date.parse(request.expires_at) > Date.now())) return;
+  button.disabled = true;
+  try {
+    const headers = await currentAuthorizationHeader();
+    if (!headers.Authorization) throw new Error('Sign in again to download your private data.');
+    const response = await fetch('/api/account/export/download?request_id=' + encodeURIComponent(request.request_id), { headers, cache: 'no-store', redirect: 'error' });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      throw new Error(payload?.error?.message || 'Your private download is unavailable.');
+    }
+    if (response.headers.get('content-type')?.split(';')[0] !== 'application/zip') throw new Error('The export file could not be verified.');
+    const file = await response.blob();
+    if (currentMemberId !== owner || currentExportRequest?.request_id !== request.request_id || currentExportRequest?.status !== 'ready' || !(Date.parse(request.expires_at) > Date.now())) return;
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'SautiLink-data-export.zip';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    settingsMessage('Your private export download has started.');
+  } catch (error) {
+    if (currentMemberId === owner) settingsMessage(error?.message || 'Download failed.', 'error');
+  } finally { button.disabled = false; }
 });
 
 byId('settings-export-cancel').addEventListener('click', async (event) => {
