@@ -2,6 +2,11 @@ const MEMBER_NOTICE_SUPABASE_URL = 'https://rggpyiterdbbugluejcs.supabase.co';
 const MEMBER_NOTICE_PUBLISHABLE_KEY = 'sb_publishable_omJ-5Mem-K4vgm6WLXRzJQ_jeGs65ca';
 const MEMBER_NOTICE_STORAGE_KEY = 'sautilink.auth.session';
 const MEMBER_NOTICE_EVENTS = new Set([
+  'report_dismissed_reporter',
+  'reporter_abuse_warning',
+  'reporter_restricted_24h',
+  'reporter_restricted_7d',
+  'reporter_restriction_lifted',
   'post_removed_author',
   'post_removed_reporter',
   'comment_removed_author',
@@ -43,6 +48,11 @@ function authenticatedHeaders(extra = {}) {
 
 function noticeText(event) {
   switch (event) {
+    case 'report_dismissed_reporter': return "Your report was reviewed and dismissed. No action was taken on this report. You can continue submitting genuine safety reports.";
+    case 'reporter_abuse_warning': return "SautiLink found misuse of the reporting system after a staff review. Submit reports in good faith. Repeated abuse may result in temporary reporting restrictions. Contact support if you disagree.";
+    case 'reporter_restricted_24h': return "Some reporting options are restricted for 24 hours due to reviewed misuse. Harassment, hate and privacy reports remain available. Contact support if you disagree.";
+    case 'reporter_restricted_7d': return "Some reporting options are restricted for 7 days due to reviewed misuse. Harassment, hate and privacy reports remain available. Contact support if you disagree.";
+    case 'reporter_restriction_lifted': return "Your temporary reporting restriction has been lifted. Please use the reporting system responsibly.";
     case 'post_removed_author':
       return 'Your post was removed for violating SautiLink rules. Tap to review the removal reason and appeal this decision. Repeated violations may result in your account being permanently banned from SautiLink.';
     case 'comment_removed_author':
