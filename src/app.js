@@ -11161,31 +11161,56 @@ byId('settings-export-download')?.addEventListener('click', async (event) => {
   const button = event.currentTarget;
   const request = currentExportRequest;
   const owner = currentMemberId;
-  if (!privacyDownloadEnabled || !owner || request?.status !== 'ready' || !(Date.parse(request.expires_at) > Date.now())) return;
+  const current=()=>privacyDownloadEnabled&&currentMemberId===owner&&currentExportRequest?.request_id===request?.request_id&&currentExportRequest?.status==='ready'&&Date.parse(request.expires_at)>Date.now();
+  if (!owner || !current()) return;
   button.disabled = true;
+  let fileHandle, writable, reader, response;
   try {
+    // Preserve browser user activation. Supported browsers stream directly to disk.
+    if(typeof window.showSaveFilePicker==='function'){
+      fileHandle=await window.showSaveFilePicker({suggestedName:'SautiLink-data-export.zip',types:[{description:'ZIP archive',accept:{'application/zip':['.zip']}}]});
+    }
     const headers = await currentAuthorizationHeader();
-    if (!headers.Authorization) throw new Error('Sign in again to download your private data.');
-    const response = await fetch('/api/account/export/download?request_id=' + encodeURIComponent(request.request_id), { headers, cache: 'no-store', redirect: 'error' });
+    if (!headers.Authorization || !current()) throw new Error('Sign in again to download your private data.');
+    response = await fetch('/api/account/export/download?request_id=' + encodeURIComponent(request.request_id), { headers, cache: 'no-store', redirect: 'error' });
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
       throw new Error(payload?.error?.message || 'Your private download is unavailable.');
     }
-    if (response.headers.get('content-type')?.split(';')[0] !== 'application/zip') throw new Error('The export file could not be verified.');
-    const file = await response.blob();
-    if (currentMemberId !== owner || currentExportRequest?.request_id !== request.request_id || currentExportRequest?.status !== 'ready' || !(Date.parse(request.expires_at) > Date.now())) return;
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'SautiLink-data-export.zip';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    settingsMessage('Your private export download has started.');
+    const expected=Number(response.headers.get('content-length'));
+    if(response.headers.get('content-type')?.split(';')[0]!=='application/zip'||!Number.isSafeInteger(expected)||expected<22||expected>536870912||!response.body)throw new Error('The export file could not be verified.');
+    if(!fileHandle&&expected>33554432)throw new Error('This large export requires a browser that supports saving files directly, such as desktop Chrome or Edge.');
+    if(!current())throw new Error('Your export request is no longer active.');
+    if(fileHandle)writable=await fileHandle.createWritable();
+    reader=response.body.getReader();
+    let received=0;
+    const chunks=[];
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      if(!current()||!(value instanceof Uint8Array)||received+value.byteLength>expected)throw new Error('The export download was interrupted.');
+      received+=value.byteLength;
+      if(writable)await writable.write(value);
+      else chunks.push(value);
+    }
+    if(received!==expected||!current())throw new Error('The export download was interrupted.');
+    if(writable){await writable.close();writable=null;settingsMessage('Your private export has been saved.');}
+    else{
+      const url=URL.createObjectURL(new Blob(chunks,{type:'application/zip'}));
+      const link=document.createElement('a');
+      link.href=url;link.download='SautiLink-data-export.zip';
+      document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      settingsMessage('Your private export download has started.');
+    }
   } catch (error) {
-    if (currentMemberId === owner) settingsMessage(error?.message || 'Download failed.', 'error');
-  } finally { button.disabled = false; }
+    if(writable)await writable.abort().catch(()=>{});
+    if(error?.name!=='AbortError'&&currentMemberId===owner)settingsMessage(error?.message||'Download failed.','error');
+  } finally {
+    if(reader){await reader.cancel().catch(()=>{});reader.releaseLock();}
+    else if(response?.body)await response.body.cancel().catch(()=>{});
+    button.disabled=false;
+  }
 });
 
 byId('settings-export-cancel').addEventListener('click', async (event) => {
