@@ -322,6 +322,14 @@ jobs:
           echo
           test "$api_code" = "401"
           grep -Fq '"AUTH_REQUIRED"' "$api_body"
+          download_headers="$(mktemp)"
+          download_body="$(mktemp)"
+          download_code="$(curl -sS -D "$download_headers" -o "$download_body" -w '%{http_code}' --max-time 15 -H 'Accept: application/json' "https://sautilink.com/api/account/export/download?release=$GITHUB_RUN_ID")"
+          test "$download_code" = "401"
+          grep -Fq '"AUTH_REQUIRED"' "$download_body"
+          grep -Eqi '^cache-control:.*no-store' "$download_headers"
+          rm -f "$download_headers" "$download_body"
+
       - name: Verify production public indexing and privacy boundary
         shell: bash
         run: |
