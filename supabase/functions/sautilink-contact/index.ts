@@ -6,6 +6,7 @@ const ALLOWED_TOPICS = new Set(["general", "support", "privacy", "partnership", 
 const EXACT_ALLOWED_ORIGINS = new Set([
   "https://sautilink.com",
   "https://www.sautilink.com",
+  "https://business.sautilink.com",
   "https://sautilink.workers.dev",
   "http://localhost:8787",
   "http://localhost:3000",
@@ -105,6 +106,65 @@ function validate(body) {
   return { ok: true, data: { name, email, topic, subject, message } };
 }
 
+// Business inquiries share the existing private support queue and abuse controls.
+function validateBusiness(body) {
+  const fields = [
+    ["company", "Company / brand", 150, true],
+    ["phone", "Phone", 40, false],
+    ["advertising_format", "Ad format", 100, false],
+    ["campaign_objective", "Campaign objective", 100, false],
+    ["ad_placement", "Ad placement", 100, false],
+    ["budget_type", "Budget type", 40, false],
+    ["budget", "Proposed budget (USD)", 30, false],
+    ["campaign_start", "Start date", 10, false],
+    ["campaign_end", "End date", 10, false],
+    ["target_audience", "Audience / location", 300, false],
+    ["destination_url", "Destination URL", 500, false],
+  ];
+  const lines = [];
+  const values = {};
+  for (const [key, label, max, required] of fields) {
+    const value = cleanText(body?.[key]).replace(/\s+/g, " ");
+    if ((required && !value) || value.length > max) {
+      return { ok: false, message: label + " is required or exceeds its length limit." };
+    }
+    values[key] = value;
+    if (value) lines.push(label + ": " + value);
+  }
+  if (values.budget && (!/^\d+(?:\.\d{1,2})?$/.test(values.budget) || Number(values.budget) <= 0)) {
+    return { ok: false, message: "Enter a positive budget in USD." };
+  }
+  for (const key of ["campaign_start", "campaign_end"]) {
+    const date = values[key];
+    if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date)) {
+      return { ok: false, message: "Choose valid campaign dates." };
+    }
+  }
+  if (values.campaign_start && values.campaign_end && values.campaign_end < values.campaign_start) {
+    return { ok: false, message: "End date must be on or after the start date." };
+  }
+  if (values.destination_url) {
+    try {
+      if (!["https:", "http:"].includes(new URL(values.destination_url).protocol)) throw new Error("protocol");
+    } catch { return { ok: false, message: "Enter a valid HTTP or HTTPS destination URL." }; }
+  }
+  const message = cleanText(body?.message);
+  if (message.length < 10 || message.length > 1800) {
+    return { ok: false, message: "Describe your campaign in 10–1,800 characters." };
+  }
+  const fullMessage = lines.join("\n") + "\n\nCampaign brief:\n" + message;
+  if (fullMessage.length > 3000) {
+    return { ok: false, message: "Your combined campaign details are too long. Shorten the brief or optional fields." };
+  }
+  return validate({
+    name: body?.name,
+    email: body?.email,
+    topic: "partnership",
+    subject: "Advertising inquiry: " + values.company.slice(0, 119),
+    message: fullMessage,
+  });
+}
+
 async function requestFingerprint(req, secret) {
   const forwarded = String(req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
   const network = String(req.headers.get("cf-connecting-ip") || forwarded || "unknown");
@@ -145,7 +205,8 @@ Deno.serve(async (req) => {
   }
 
   if (cleanText(body?.website)) return ok(origin, { received: true }, 202);
-  const checked = validate(body);
+  const isBusiness = origin === "https://business.sautilink.com";
+  const checked = isBusiness ? validateBusiness(body) : validate(body);
   if (!checked.ok) return fail(origin, "INVALID_SUBMISSION", checked.message, 400);
 
   const fingerprint = await requestFingerprint(req, cfg.serviceKey);
@@ -165,7 +226,7 @@ Deno.serve(async (req) => {
     body: JSON.stringify({
       ...checked.data,
       request_fingerprint: fingerprint,
-      source: "sautilink.com/contact",
+      source: isBusiness ? "business.sautilink.com/contact" : "sautilink.com/contact",
     }),
   });
   if (!inserted.ok) return fail(origin, "SERVICE_UNAVAILABLE", "We could not save your message. Please try again shortly.", 503);
