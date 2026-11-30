@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 100 100">
+  <title>SautiLink</title>
+  <defs>
+    <linearGradient id="link" x1="0%" y1="0%" x2="100%" y2="25%">
+      <stop offset="0" stop-color="#FE692E"/>
+      <stop offset="0.5" stop-color="#FD4640"/>
+      <stop offset="1" stop-color="#FB2354"/>
+    </linearGradient>
+    <linearGradient id="chat" x1="0%" y1="0%" x2="100%" y2="25%">
+      <stop offset="0" stop-color="#FE692E"/>
+      <stop offset="0.5" stop-color="#FD4640"/>
+      <stop offset="1" stop-color="#FA1B54"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" fill="#FFFFFF"/>
+  <g transform="translate(-9,-13)">
+    <path fill="url(#link)" d="M53 44 L47.5 51 H35 C30.1 51 26.6 54.4 26.6 59 C26.6 64 30.2 68 35 68 H53.5 C58.2 68 61.4 64 61.4 59 C61.4 54.8 67.8 54.8 67.8 59 C67.8 67.4 61.7 74 53.5 74 H35 C26.6 74 20 67.6 20 59 C20 50.7 26.7 44 35 44 Z"/>
+    <path fill="url(#chat)" d="M65 44 H83 C91.4 44 98 50.6 98 59 C98 67.4 91.5 74 83 74 V82 L73.4 74 H66 L70.4 68 H83 C87.9 68 91.6 64.2 91.6 59 C91.6 54.4 87.9 51 83 51 H65 C60.2 51 56.5 54.4 56.5 59 C56.5 63.6 50 63.6 50 59 C50 50.6 56.8 44 65 44 Z"/>
+  </g>
+</svg>
