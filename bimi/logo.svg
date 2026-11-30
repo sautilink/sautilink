@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 100 100">
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" xml:space="preserve">
   <title>SautiLink</title>
   <defs>
     <linearGradient id="link" x1="0%" y1="0%" x2="100%" y2="25%">
