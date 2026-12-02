@@ -145,10 +145,6 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
                     Icon(Icons.Rounded.MusicNote, null, Modifier.size(19.dp))
                     Spacer(Modifier.width(6.dp)); Text("Audio")
                 }
-                com.sautilink.nativeapp.feature.stickers.NativeStickerButton(!busy) { token ->
-                    editor = com.sautilink.nativeapp.feature.stickers.insertNativeSticker(editor, token, 2000)
-                    onDraftChange(editor.text)
-                }
             }
             music?.selection?.let { audio ->
                 ListItem(modifier = Modifier.clickable(enabled = !busy) { audioPicker = true },

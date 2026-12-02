@@ -19,3 +19,7 @@ Checks cover typing/replacing multiline drafts, own/other messages, reply/menu/a
 All 21 focused Samsung checks passed, including six Room/heart regressions. 321 JVM checks passed without failures/errors/skips. Android lint reported zero errors (144 existing warnings, two hints). Live Samsung verification opened the developer Room, typed then removed an unsent draft, opened message options and selected Reply without closing the app. Signed Preview hash and installation evidence are recorded in the workspace's `outputs/SautiLink-Preview-57/validation.json`.
 
 The baseline exception and the successful fix use the same Room fixture. Evidence logs and screenshots remain local in that output directory; no private Room content is uploaded.
+
+## Post composer follow-up
+
+At the user's request, remove the sticker insertion button from Create a post. This is limited to the four-line button/callback block in `NativePostsScreens.kt`; the Audio control and the existing post/draft rendering paths are retained. The cumulative Preview is rebuilt and its composer checked directly on Samsung. The original Room-only validation is preserved as `validation-room-crash.json` alongside the updated Preview receipt.
