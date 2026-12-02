@@ -3,7 +3,7 @@ package com.sautilink.nativeapp.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.sautilink.nativeapp.ui.theme.SautiColors
 import kotlin.math.sin
@@ -34,10 +36,16 @@ internal class DoubleTapHearts {
  */
 @Composable
 internal fun DoubleTapHeartOverlay(hearts: DoubleTapHearts, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier) {
+    // This is a match-parent decoration, never a contributor to content size.
+    // A subcomposed overlay cannot answer the intrinsic measurements used by
+    // wrapping Room bubbles and crashed as soon as keyboard/actions remeasured them.
+    var measuredSize by remember { mutableStateOf(IntSize.Zero) }
+    Box(modifier.onSizeChanged { measuredSize = it }) {
         val density = LocalDensity.current
-        val width = with(density) { maxWidth.toPx() }
-        val height = with(density) { maxHeight.toPx() }
+        val width = measuredSize.width.toFloat()
+        val height = measuredSize.height.toFloat()
+        val maxWidth = with(density) { measuredSize.width.toDp() }
+        val maxHeight = with(density) { measuredSize.height.toDp() }
         val side = (minOf(maxWidth, maxHeight) * .28f).coerceIn(36.dp, 148.dp)
         val pixels = with(density) { side.toPx() }
         hearts.visible.forEach { heart -> key(heart.id) {
