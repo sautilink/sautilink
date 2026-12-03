@@ -86,8 +86,8 @@ internal fun NativeSignInIntro(onCreateAccount: () -> Unit, onLogin: () -> Unit)
                     verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Image(painterResource(R.drawable.sautilink_logo), contentDescription = null,
                         modifier = Modifier.size(width = 57.dp, height = 25.dp), contentScale = ContentScale.Fit)
-                    Image(painterResource(R.drawable.sautilink_wordmark_white), contentDescription = "SautiLink",
-                        modifier = Modifier.size(width = 92.dp, height = 20.dp), contentScale = ContentScale.Fit)
+                    com.sautilink.nativeapp.ui.components.SautiWordmark(
+                        modifier = Modifier.size(width = 92.dp, height = 20.dp), onDarkBackground = true)
                 }
 
                 val sloganStyle = TextStyle(

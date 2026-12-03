@@ -64,13 +64,13 @@ internal fun HomeFeedTabs(mode: String, onSelect: (String) -> Unit, modifier: Mo
     val position by animateFloatAsState(selectedIndex.coerceAtLeast(0).toFloat(),
         tween(220, easing = FastOutSlowInEasing), label = "Home feed tab position")
     val glass = if (dark) listOf(Color(0xFF39414E).copy(alpha = .82f), Color(0xFF171D27).copy(alpha = .72f))
-        else listOf(Color.White.copy(alpha = .92f), Color(0xFFE8EDF5).copy(alpha = .78f))
+        else listOf(Color(0xFFE6EBF1).copy(alpha = .96f), Color(0xFFD8E0EA).copy(alpha = .90f))
     BoxWithConstraints(modifier.fillMaxWidth().height(slotHeight).testTag("home-feed-tabs")) {
         val segment = (maxWidth - 6.dp) / homeFeedChoices.size
         // 44dp visible glass with 48dp touch targets; no live backdrop blur on scrolling videos.
         Box(Modifier.fillMaxWidth().height(slotHeight - 4.dp).align(Alignment.Center)
             .clip(shape).background(Brush.verticalGradient(glass))
-            .border(.75.dp, if (dark) Color.White.copy(alpha = .18f) else Color.White.copy(alpha = .85f), shape)
+            .border(.75.dp, if (dark) Color.White.copy(alpha = .18f) else Color(0xFFB5C1D0).copy(alpha = .52f), shape)
             .testTag("home-feed-glass"))
         if (selectedIndex >= 0) Box(Modifier.align(Alignment.CenterStart)
             .offset { IntOffset(with(density) { (3.dp.toPx() + segment.toPx() * position).roundToInt() }, 0) }

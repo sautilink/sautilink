@@ -2,6 +2,8 @@ package com.sautilink.nativeapp.feature.home
 
 import com.sautilink.nativeapp.feature.auth.AuthRequestException
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -12,8 +14,6 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** Environment-isolated, authenticated read-only feed; PostgREST enforces user RLS. */
 data class StagingFeedPost(
@@ -150,6 +150,7 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
     private val batchSize = 15
     private companion object {
         val cache = StagingFeedCache()
+        val shortsFirstPage = Mutex()
         val headReads = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
             .connectTimeout(5, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(8, TimeUnit.SECONDS).cache(null).build()
@@ -239,6 +240,19 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
     }
 
     suspend fun load(mode: String, offset: Int): StagingFeedPage {
+        if (mode != "short_videos" || offset != 0) return loadPage(mode, offset)
+        val owner = auth.account?.id ?: throw AuthRequestException("Sign in to read posts.")
+        // Home warming and a tab tap share one first-page read. Rows remain
+        // account-scoped; refresh invalidation makes the cached age unusable.
+        return shortsFirstPage.withLock {
+            currentCoroutineContext().ensureActive()
+            if (auth.account?.id != owner) throw CancellationException("Feed account changed")
+            val fresh = cacheAgeMs(mode)?.let { it in 0L..44_999L } == true
+            (if (fresh) cached(mode, 45_000L) else null) ?: loadPage(mode, offset)
+        }
+    }
+
+    private suspend fun loadPage(mode: String, offset: Int): StagingFeedPage {
         require(mode in setOf("for_you", "following", "short_videos", "saved", "trending")) { "Unsupported feed mode" }
         require(mode != "saved" || auth.backend == com.sautilink.nativeapp.feature.auth.SautiBackend.PRODUCTION) {
             "Saved posts are available only in the production account."
@@ -257,45 +271,14 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
             if (mode == "saved" && userId == null) throw AuthRequestException("Sign in to see Saved posts.")
             val stamp = cache.readStamp(auth.backend.id, userId, mode)
             val pointers = if (mode == "trending") {
-                // Public posts from the last seven days, ranked by actual reactions/comments.
-                // Collect leading candidates by several metrics, instead of privileging likes alone.
-                // Every candidate remains subject to normal PostgREST RLS and blocks/mutes.
-                val from = java.time.Instant.now().minus(7, java.time.temporal.ChronoUnit.DAYS)
-                    .toString()
-                val base = "social_posts?select=id,author_id,like_count,comment_count,repost_count,created_at" +
-                    "&visibility=eq.public&circle_id=is.null&reply_to_post_id=is.null" +
-                    "&post_status=eq.published&deleted_at=is.null&created_at=gte.$from"
-                val candidates = sequenceOf("like_count", "comment_count", "repost_count")
-                    .flatMap { sort ->
-                        val rows = getJsonArray("$base&order=$sort.desc,created_at.desc&limit=250", token)
-                        (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.asSequence()
-                    }.distinctBy { it.optString("id") }.toList()
-                val blocked = if (userId != null) {
-                    val rows = getJsonArray(
-                        "social_blocks?blocker_id=eq.$userId&select=blocked_id&limit=1000", token)
-                    (0 until rows.length()).mapNotNull {
-                        rows.optJSONObject(it)?.optString("blocked_id")
-                    }.toSet()
-                } else emptySet()
-                val muted = if (userId != null) {
-                    val rows = getJsonArray(
-                        "social_mutes?muter_id=eq.$userId&select=muted_id&limit=1000", token)
-                    (0 until rows.length()).mapNotNull {
-                        rows.optJSONObject(it)?.optString("muted_id")
-                    }.toSet()
-                } else emptySet()
-                val ranked = candidates.filter { p ->
-                    uuid.matches(p.optString("id")) &&
-                        p.optString("author_id") !in blocked &&
-                        p.optString("author_id") !in muted
-                }.sortedWith(compareByDescending<JSONObject> {
-                    it.optLong("like_count").coerceAtLeast(0) +
-                        2L * it.optLong("comment_count").coerceAtLeast(0) +
-                        it.optLong("repost_count").coerceAtLeast(0)
-                }.thenByDescending { it.optString("created_at") }.thenByDescending { it.optString("id") }).take(20)
+                // The database computes the exact all-time weighted chart under RLS.
+                // Expired/deleted/private rows and viewer exclusions never enter it.
+                val ranked = getJsonArray("rpc/social_trending_chart_v2?p_limit=$batchSize&p_offset=$offset", token)
                 JSONArray().apply {
-                    ranked.drop(offset).take(batchSize).forEach { post ->
-                        put(JSONObject().put("post_id", post.optString("id")))
+                    (0 until ranked.length()).forEach { index ->
+                        ranked.optJSONObject(index)?.optString("id")?.takeIf(uuid::matches)?.let {
+                            put(JSONObject().put("post_id", it))
+                        }
                     }
                 }
             } else if (mode == "saved") {
@@ -388,34 +371,12 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
     }
 
     /** The only feed network operation is HTTP GET; no post/like/comment state is changed. */
-    private fun getJsonArray(route: String, token: String): JSONArray {
-        val connection = URL(endpoint + route).openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 12_000
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            connection.setRequestProperty("apikey", auth.publicKeyForRead())
-            connection.setRequestProperty("Authorization", "Bearer $token")
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Cache-Control", "no-store")
-            val status = connection.responseCode
-            if (status !in 200..299) throw AuthRequestException(when (status) {
-                401, 403 -> "Session expired or feed permission denied. Sign in again."
-                404 -> "Feed endpoint is unavailable."
-                429 -> "Too many requests. Try again shortly."
-                in 500..599 -> "Feed server is temporarily unavailable."
-                else -> "Could not load posts (HTTP $status)."
-            }, status)
-            val body = connection.inputStream.bufferedReader().use { reader -> reader.readText().take(400_000) }
-            return JSONArray(body)
-        } catch (e: AuthRequestException) {
-            throw e
-        } catch (_: Exception) {
-            throw AuthRequestException("Could not load feed. Check internet and try again.")
-        } finally {
-            connection.disconnect()
-        }
+    private suspend fun getJsonArray(route: String, token: String): JSONArray {
+        // Share connections with detail reads. Pointer fetches are cancellable too,
+        // so leaving Home cannot leave a warm-up blocking the Shorts first page.
+        val request = Request.Builder().url(endpoint + route)
+            .header("apikey", auth.publicKeyForRead()).header("Authorization", "Bearer $token")
+            .header("Accept", "application/json").header("Cache-Control", "no-store").get().build()
+        return awaitNativeFeedDetailRows(detailReads.newCall(request))
     }
 }

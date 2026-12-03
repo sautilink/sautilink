@@ -712,6 +712,16 @@ fun StagingFeedScreen(
     val pollHome = asHome && mode in setOf("following", "for_you", "trending") &&
         accountId != null && sessionState == StagingSessionState.SIGNED_IN && online &&
         lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !loading
+    // Warm metadata only after Home has settled. Never preload media bytes or
+    // autoplay a second player; the tab still obtains a normal playback grant.
+    LaunchedEffect(client, accountId, pollHome) {
+        if (!pollHome || accountId == null || posts.isEmpty()) return@LaunchedEffect
+        delay(750)
+        if ((client.cacheAgeMs("short_videos") ?: Long.MAX_VALUE) in 0L..44_999L) return@LaunchedEffect
+        try { client.load("short_videos", 0) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* Optional warming never changes Home's error state. */ }
+    }
     LaunchedEffect(auth, accountId, mode, refreshVersion, pollHome) {
         if (!pollHome) return@LaunchedEffect
         val readScope = FeedReadScope(accountId, mode, refreshVersion)
@@ -809,7 +819,7 @@ fun StagingFeedScreen(
                 }
             }
             if (mode == "trending") item {
-                Text("Top 20 trending · public posts from the last 7 days",
+                Text("Top 20 trending · ranked by engagement",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp))
@@ -850,7 +860,7 @@ fun StagingFeedScreen(
                     FeedMessageCard(when (mode) {
                         "following" -> "No posts from followed accounts yet."
                         "short_videos" -> "No accessible short videos available yet."
-                        "trending" -> "No trending public posts available in the last 7 days."
+                        "trending" -> "No trending public posts available yet."
                         "saved" -> "No saved posts yet. Save a post from For You or Following to find it here."
                         else -> "No accessible posts available for this account."
                     })

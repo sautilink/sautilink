@@ -312,6 +312,7 @@ private fun ProductionShortVideosBody(
                 error = null
                 return@LaunchedEffect
             }
+            if (reload > 0) client.beginRefresh("short_videos")
             val page = client.load("short_videos", 0)
             if (generation != feedGeneration) return@LaunchedEffect
             if (reload == 0 && clips.isNotEmpty()) {

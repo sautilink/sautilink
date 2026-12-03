@@ -178,10 +178,6 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
                         if (item.status == "Failed") TextButton(onClick = { uploadEdited(item.localId, NativeEditedMedia(item.previewUri, item.localExport)) }) {
                             Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Retry upload")
                         }
-                        if (item.ready != null) OutlinedTextField(item.altText,
-                            { value -> updateItem(item.localId) { it.copy(altText = value.take(1001)) } },
-                            label = { Text("Alt text (optional)") }, modifier = Modifier.fillMaxWidth(),
-                            supportingText = { Text("${item.altText.length}/1000") })
                     }
                 }
             }

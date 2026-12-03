@@ -194,7 +194,7 @@ fun NativeExploreScreen(
                 items(2) { SautiExploreSkeleton() }
             }
             if (!loading && error == null && results.posts.isEmpty()) {
-                item { Text(if (committedQuery.isBlank()) "No trending public posts available in the last 7 days." else "No matching public posts", Modifier.padding(20.dp),
+                item { Text(if (committedQuery.isBlank()) "No trending public posts available yet." else "No matching public posts", Modifier.padding(20.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(results.posts, key = { "post:${it.id}" }) { post ->

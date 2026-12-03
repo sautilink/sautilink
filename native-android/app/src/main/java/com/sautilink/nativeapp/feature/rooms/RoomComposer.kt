@@ -189,7 +189,6 @@ internal fun RoomInlineComposer(
     }
     draft.media.firstOrNull { it.localId == attachmentDetails }?.let { item ->
         RoomAttachmentDetails(item, publishing, onDismiss = { attachmentDetails = null },
-            onAlt = { state.mediaAlt(room, item.localId, it) },
             onRetry = item.source?.let { source ->
                 {
                     state.removeMedia(room, item)
@@ -313,12 +312,10 @@ private fun RoomAttachmentTile(item: RoomDraftMedia, enabled: Boolean, onDetails
 
 @Composable
 private fun RoomAttachmentDetails(item: RoomDraftMedia, publishing: Boolean, onDismiss: () -> Unit,
-    onAlt: (String) -> Unit, onRetry: (() -> Unit)?) {
+    onRetry: (() -> Unit)?) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(if (item.kind == "video") "Video attachment" else "Photo attachment") },
         text = {
-            if (item.ready != null) OutlinedTextField(item.alt, onAlt, label = { Text("Alt text") },
-                enabled = !publishing, modifier = Modifier.fillMaxWidth())
-            else Text(item.error ?: item.status)
+            Text(item.error ?: item.status)
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
         dismissButton = if (item.error != null && onRetry != null) ({
