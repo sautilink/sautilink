@@ -35,7 +35,7 @@ class SautiFirebaseMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, tone.channelId)
             .setSmallIcon(R.drawable.ic_stat_sautilink)
-            .setContentTitle(copy.title).setContentText(copy.body)
+            .setContentTitle(copy.title).setContentText(com.sautilink.nativeapp.feature.stickers.stickerSummary(copy.body))
             .setContentIntent(pending).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

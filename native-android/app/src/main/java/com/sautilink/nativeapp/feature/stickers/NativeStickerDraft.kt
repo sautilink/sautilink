@@ -14,7 +14,22 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 
 internal val draftStickerPattern = Regex("\\[\\[sl-sticker:([a-z0-9-]{1,90})]]|:slv-([a-z0-9-]{1,86}):")
-internal fun stickerSummary(text: String) = draftStickerPattern.replace(text, "Sticker")
+/** Plain text surfaces must never expose the sticker transport syntax. */
+internal fun stickerSummary(text: String): String {
+    val readable = draftStickerPattern.replace(text) { match ->
+        val id = match.groupValues[1]
+        val points = id.removePrefix("noto-").split('-')
+            .takeIf { id.startsWith("noto-") && it.size in 1..16 }
+            ?.map { it.toIntOrNull(16) }
+        if (points != null && points.all { cp -> cp != null &&
+            (cp in 0x1F000..0x1FAFF || cp in 0x2300..0x2BFF || cp in 0xE0020..0xE007F ||
+                cp in 0x30..0x39 || cp in listOf(0x23, 0x2A, 0xA9, 0xAE, 0x200D, 0xFE0F, 0x20E3)) }) {
+            buildString { points.forEach { appendCodePoint(requireNotNull(it)) } } + " Sticker"
+        } else "Sticker"
+    }
+    // Some list APIs truncate the body in the middle of a token.
+    return readable.replace(Regex("\\[\\[sl-sticker:[a-z0-9-]{0,90}\\]?$|:slv-[a-z0-9-]{0,86}$"), "Sticker")
+}
 
 /** Attachment tokens stay in the wire format, never in the editable caption. */
 internal fun stickerCaption(value: TextFieldValue): TextFieldValue {

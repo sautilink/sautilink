@@ -119,9 +119,7 @@ fun NativePostDetailScreen(
             if (commentsMode) {
                 TextButton(onClick = { commentsMode = false; highlightedComment = null }) { Text("View post") }
             } else {
-                IconButton(onClick = { refresh++ }, enabled = !loading) {
-                    Icon(Icons.Rounded.Refresh, "Refresh post")
-                }
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Refresh, "Refresh post", { refresh++ }, enabled = !loading)
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))

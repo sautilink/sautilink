@@ -87,9 +87,7 @@ fun NativeSettingsScreen(auth: StagingAuthClient, isDark: Boolean, onToggleTheme
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Text("Settings", style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = { refresh++ }, enabled = !loading && !busy) {
-                Icon(Icons.Rounded.Refresh, "Refresh settings")
-            }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Refresh, "Refresh settings", { refresh++ }, enabled = !loading && !busy)
         }
         if (loading && state == null) repeat(4) { SautiExploreSkeleton() }
         else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

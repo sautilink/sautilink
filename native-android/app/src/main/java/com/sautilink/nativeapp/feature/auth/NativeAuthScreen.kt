@@ -59,6 +59,8 @@ fun NativeAuthScreen(client: StagingAuthClient, onBack: () -> Unit, onViewProfil
     val account = client.account
     val sessionState = client.sessionState
     val scope = rememberCoroutineScope()
+    val online = com.sautilink.nativeapp.feature.home.rememberNetworkAvailable()
+    var reconnectWhenOnline by remember { mutableStateOf(!online) }
 
     fun runAction(action: suspend () -> Unit) {
         if (loading) return
@@ -72,6 +74,13 @@ fun NativeAuthScreen(client: StagingAuthClient, onBack: () -> Unit, onViewProfil
         }
     }
 
+    LaunchedEffect(online, sessionState) {
+        if (!online) reconnectWhenOnline = true
+        else if (reconnectWhenOnline && sessionState == StagingSessionState.RETRYABLE_ERROR && !loading) {
+            reconnectWhenOnline = false
+            runAction { client.restoreSession() }
+        }
+    }
     val signedOut = account == null && sessionState == StagingSessionState.SIGNED_OUT
     val hero: (@Composable () -> Unit)? = if (signedOut) {
         { SautiAuthHero(signup = false, onBack = onBack.takeUnless { isEntry }, onSwitch = onRegister,
@@ -96,25 +105,13 @@ fun NativeAuthScreen(client: StagingAuthClient, onBack: () -> Unit, onViewProfil
                         style = MaterialTheme.typography.bodyMedium)
                 }
             }
+        } else if (sessionState == StagingSessionState.RETRYABLE_ERROR ||
+            (!online && sessionState == StagingSessionState.CHECKING)) {
+            com.sautilink.nativeapp.ui.components.SautiConnectionState(online,
+                onRetry = { runAction { client.restoreSession() } }, busy = loading)
         } else if (sessionState == StagingSessionState.CHECKING) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             Text("Restoring your session…", style = MaterialTheme.typography.bodyMedium)
-        } else if (sessionState == StagingSessionState.RETRYABLE_ERROR) {
-            Surface(shape = SautiShape.Card, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Could not restore session", style = MaterialTheme.typography.titleLarge)
-                    Text("We kept your encrypted login. Check your internet and try again. " +
-                        "You can also sign out locally to use another account.",
-                        style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { runAction { client.restoreSession() } }, enabled = !loading,
-                        modifier = Modifier.fillMaxWidth(), shape = SautiShape.Pill) { Text("Retry session") }
-                    OutlinedButton(onClick = { runAction {
-                        runCatching { onBeforeSignOut() }
-                        client.forgetSavedSession(); message = null
-                    } },
-                        modifier = Modifier.fillMaxWidth(), shape = SautiShape.Pill) { Text("Sign out on this device") }
-                }
-            }
         } else if (account != null) {
             Surface(shape = SautiShape.Card, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -106,10 +106,7 @@ fun NativeNotificationsScreen(
                 leadingIcon = { Icon(Icons.Rounded.MarkEmailUnread, null, Modifier.size(18.dp), selected = unreadOnly) },
                 label = { Text(if (unread > 0) "Unread ($unread)" else "Unread") })
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { refresh++ }, enabled = !loading && !busy,
-                modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Refresh, "Refresh notifications", Modifier.size(22.dp))
-            }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Refresh, "Refresh notifications", { refresh++ }, enabled = !loading && !busy)
         }
         if (auth.account != null && NativePushManager.configured(context) &&
             Build.VERSION.SDK_INT >= 33 && !NativePushManager.permissionGranted(context)) {

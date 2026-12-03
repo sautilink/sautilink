@@ -97,7 +97,7 @@ private fun ShortsPill(icon: ImageVector, label: String, count: String? = null,
 
 @Composable
 internal fun ShortsCircleButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    SautiHeaderAction(icon, label, onClick, modifier)
+    SautiHeaderAction(icon, label, onClick, modifier, large = true)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

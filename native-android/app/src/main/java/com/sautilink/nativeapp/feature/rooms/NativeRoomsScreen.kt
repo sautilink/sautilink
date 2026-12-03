@@ -176,6 +176,7 @@ fun NativeRoomsScreen(auth: StagingAuthClient, onBack: () -> Unit, onSignIn: () 
 
 @Composable
 private fun RoomsLanding(state: RoomsState, listState: LazyListState, onCreate: () -> Unit, onAccept: (NativeRoomInvitation) -> Unit) {
+    val online = com.sautilink.nativeapp.feature.home.rememberNetworkAvailable()
     RoomsTabs(state.tab, state.invitations.size) { state.tab = it }
     val loading = when (state.tab) { RoomsTab.DISCOVER -> state.discoverLoading
         RoomsTab.YOURS -> state.yoursLoading; RoomsTab.INVITES -> state.invitesLoading }
@@ -212,7 +213,10 @@ private fun RoomsLanding(state: RoomsState, listState: LazyListState, onCreate: 
                 }
             }
         }
-        if (error != null && !changingQuery) item { RoomNotice(error, true, state::loadLanding) }
+        if (error != null && !changingQuery) item {
+            if (!online) com.sautilink.nativeapp.ui.components.SautiConnectionState(false, state::loadLanding, compact = rooms.isNotEmpty())
+            else RoomNotice(error, true, state::loadLanding)
+        }
         if (state.tab == RoomsTab.INVITES) {
             items(state.invitations, key = { it.room.id }) { invitation ->
                 RoomInvitationCard(state, invitation, { onAccept(invitation) })
@@ -260,6 +264,7 @@ private fun ColumnScope.RoomDetail(state: RoomsState, community: RoomManagementS
     onEdit: () -> Unit, onManage: () -> Unit, onInvite: () -> Unit, onLeave: () -> Unit,
     onMembership: (String) -> Unit, onManagePost: (NativeRoomPost) -> Unit) {
     val context = LocalContext.current
+    val online = com.sautilink.nativeapp.feature.home.rememberNetworkAvailable()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var searching by remember(room.id) { mutableStateOf(false) }
@@ -353,7 +358,9 @@ private fun ColumnScope.RoomDetail(state: RoomsState, community: RoomManagementS
 
     val error = state.roomError ?: community.membershipError
     val notice = state.notice ?: community.notice
-    if (error != null || notice != null) {
+    if (error != null && !online) {
+        com.sautilink.nativeapp.ui.components.SautiConnectionState(false, state::refreshRoom, compact = true)
+    } else if (error != null || notice != null) {
         val message = error ?: notice.orEmpty()
         var dismissed by remember(room.id, message) { mutableStateOf(false) }
         if (!dismissed) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {

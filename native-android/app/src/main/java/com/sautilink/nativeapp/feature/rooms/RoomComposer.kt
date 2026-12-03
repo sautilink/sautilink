@@ -264,7 +264,7 @@ private fun RoomReplyQuote(post: NativeRoomPost, closeEnabled: Boolean, onClose:
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text("Reply to ${post.authorName}", style = MaterialTheme.typography.labelLarge, color = colors.primary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(post.body.ifBlank { "Media attachment" }, style = MaterialTheme.typography.bodySmall,
+            Text(com.sautilink.nativeapp.feature.stickers.stickerSummary(post.body).ifBlank { "Media attachment" }, style = MaterialTheme.typography.bodySmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onClose, enabled = closeEnabled) { Icon(Icons.Rounded.Close, "Cancel reply") }

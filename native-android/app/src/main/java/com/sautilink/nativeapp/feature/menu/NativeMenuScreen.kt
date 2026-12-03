@@ -142,7 +142,7 @@ fun NativeMenuScreen(
             Spacer(Modifier.width(8.dp))
             Text("Menu", fontFamily = SautiHeaderFont, style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            AnimatedHamburgerButton(openAtRest = true, onClick = onBack)
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Close, "Close menu", onBack)
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),

@@ -81,6 +81,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
     val draftReturns = remember(presentations) { LinkedHashMap<String, String>(returnInitial.snapshot.drafts) }
     val threadAnchors = remember(presentations) { LinkedHashMap<String, ConversationReturnAnchor>(returnInitial.snapshot.anchors) }
     val context = LocalContext.current
+    val online = com.sautilink.nativeapp.feature.home.rememberNetworkAvailable()
     val clipboard = LocalClipboardManager.current
     var selectedMessage by remember { mutableStateOf<NativeMessage?>(null) }
     var deleteConfirm by remember { mutableStateOf(false) }
@@ -512,12 +513,12 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                         Icon(Icons.Rounded.DeleteOutline, "Delete selected message")
                     }
                 } else {
-                    IconButton(onClick = {
+                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Phone, "Audio call", {
                         android.widget.Toast.makeText(context, "Audio calls rolling out soon", android.widget.Toast.LENGTH_SHORT).show()
-                    },modifier=Modifier.size(44.dp)) { Icon(Icons.Rounded.Phone, "Audio call") }
-                    IconButton(onClick = {
+                    })
+                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Videocam, "Video call", {
                         android.widget.Toast.makeText(context, "Video calls rolling out soon", android.widget.Toast.LENGTH_SHORT).show()
-                    },modifier=Modifier.size(44.dp)) { Icon(Icons.Rounded.Videocam, "Video call") }
+                    })
                     Box {
                         com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Conversation options", { chatMenu = true })
                         DropdownMenu(expanded = chatMenu, onDismissRequest = { chatMenu = false }) {
@@ -937,13 +938,8 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
             Spacer(Modifier.width(10.dp))
             Text("Chats", fontFamily = SautiHeaderFont, style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = { chatSettings = true }) {
-                Icon(Icons.Rounded.Settings, "Chat settings")
-            }
-            IconButton(onClick = { error = null; newConversation = true },
-                enabled = auth.account != null) {
-                Icon(Icons.Rounded.Edit, "New message")
-            }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Settings, "Chat settings", { chatSettings = true })
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Edit, "New message", { error = null; newConversation = true }, enabled = auth.account != null)
         }
         NativeSearchField(query, { query = it.take(80) }, Modifier.fillMaxWidth().padding(horizontal = 18.dp), placeholder = "Search conversations")
         Row(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -963,7 +959,10 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
             }
         } else {
             val inboxIssue = error ?: inboxError
-            if (inboxIssue != null) Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            if (inboxIssue != null && !online) {
+                com.sautilink.nativeapp.ui.components.SautiConnectionState(false,
+                    onRetry = { error = null; refresh++ }, busy = loading, compact = conversations.isNotEmpty())
+            } else if (inboxIssue != null) Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Text(inboxIssue, color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { error = null; refresh++ }, enabled = !loading) {
                     Text("Retry messages")

@@ -114,8 +114,8 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Text("Stories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = { refresh++ }, enabled = !loading) { Icon(Icons.Rounded.Refresh, "Refresh stories") }
-            IconButton(onClick = { create = true }, enabled = accountId != null) { Icon(Icons.Rounded.Add, "Create story", tint = MaterialTheme.colorScheme.primary) }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Refresh, "Refresh stories", { refresh++ }, enabled = !loading)
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Add, "Create story", { create = true }, enabled = accountId != null)
         }
         Text("Little moments. Available for 24 hours.", Modifier.padding(horizontal = 20.dp).padding(bottom = 14.dp),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

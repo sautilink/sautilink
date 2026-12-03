@@ -82,9 +82,8 @@ internal fun RoomGroupHeader(auth: StagingAuthClient, room: NativeRoom, status: 
                     }
                 }
             }
-            if (onSearch != null) IconButton(onClick = onSearch) {
-                Icon(Icons.Rounded.Search, "Search discussion")
-            }
+            if (onSearch != null) com.sautilink.nativeapp.ui.components.SautiHeaderAction(
+                Icons.Rounded.Search, "Search discussion", onSearch)
             Box {
                 com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Room options", { menu = true })
                 DropdownMenu(menu, { menu = false }) {
@@ -132,7 +131,7 @@ internal fun RoomPinnedStrip(post: NativeRoomPost, count: Int, onOpen: (String) 
             Column(Modifier.weight(1f)) {
                 Text(if (count == 1) "Pinned message" else "Pinned message · ${count} total",
                     style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                Text(post.body.ifBlank { "Media attachment" }.replace('\n', ' '), maxLines = 1,
+                Text(com.sautilink.nativeapp.feature.stickers.stickerSummary(post.body).ifBlank { "Media attachment" }.replace('\n', ' '), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
             }
             Icon(Icons.Rounded.ChevronRight, null, tint = colors.onSurfaceVariant)
@@ -193,7 +192,7 @@ internal fun RoomInfoTopBar(onBack: () -> Unit, onEdit: (() -> Unit)?, onManage:
             verticalAlignment = Alignment.CenterVertically) {
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back to messages", onBack)
             Text("Group info", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (onEdit != null) IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, "Edit group") }
+            if (onEdit != null) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Edit, "Edit group", onEdit)
             if (onManage != null) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Manage group", onManage)
         }
     }

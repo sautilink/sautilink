@@ -14,17 +14,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 /** Shared Back/More navigation chrome, including photographic and video headers. */
 @Composable
 internal fun SautiHeaderAction(icon: ImageVector, description: String, onClick: () -> Unit,
-    modifier: Modifier = Modifier, enabled: Boolean = true) {
+    modifier: Modifier = Modifier, enabled: Boolean = true, large: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
-    Box(modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = .62f))
+    // Keep a comfortable touch target without making toolbar chrome dominate its title.
+    // Shorts deliberately retains its existing 48dp overlay treatment.
+    Box(modifier.size(48.dp).testTag("header-action:$description")
         .clickable(interactionSource = interaction, indication = null, role = Role.Button,
             enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        SautiIcon(icon, description, Modifier.size(24.dp).sautiActionFeedback(interaction),
-            tint = Color.White.copy(alpha = if (enabled) 1f else .5f))
+        Box(Modifier.size(if (large) 48.dp else 34.dp).testTag("header-artwork:$description").sautiActionFeedback(interaction)
+            .clip(CircleShape).background(Color.Black.copy(alpha = .62f)), contentAlignment = Alignment.Center) {
+            SautiIcon(icon, description, Modifier.size(if (large) 24.dp else 20.dp),
+                tint = Color.White.copy(alpha = if (enabled) 1f else .5f))
+        }
     }
 }

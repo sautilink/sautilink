@@ -819,7 +819,7 @@ fun StagingFeedScreen(
                 }
             }
             if (mode == "trending") item {
-                Text("Top 20 trending · ranked by engagement",
+                Text("Most popular on SautiLink right now",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp))
@@ -840,10 +840,8 @@ fun StagingFeedScreen(
                 when (sessionState) {
                     StagingSessionState.CHECKING -> items(2) { SautiPostSkeleton() }
                     StagingSessionState.RETRYABLE_ERROR -> item {
-                        FeedMessageCard("Could not restore your session. Check your connection and try again; your sign-in is still saved on this device.") {
-                            Button(onClick = { scope.launch { auth.restoreSession() } }, shape = SautiShape.Pill) { Text("Retry session") }
-                            TextButton(onClick = onSignIn) { Text("Account options") }
-                        }
+                        com.sautilink.nativeapp.ui.components.SautiConnectionState(online,
+                            onRetry = { scope.launch { auth.restoreSession() } })
                     }
                     else -> item {
                         FeedMessageCard("Sign in to SautiLink to see posts from your community.") {
@@ -853,9 +851,13 @@ fun StagingFeedScreen(
                 }
             } else {
                 if (loading && posts.isEmpty()) items(3) { SautiPostSkeleton() }
-                if (error != null) item { FeedMessageCard(error.orEmpty()) {
-                    OutlinedButton(onClick = { requestRefresh(scrollToTop = true) }, shape = SautiShape.Pill) { Text("Try again") }
-                } }
+                if (error != null) item {
+                    if (!online) com.sautilink.nativeapp.ui.components.SautiConnectionState(false,
+                        onRetry = { requestRefresh(scrollToTop = false) }, compact = posts.isNotEmpty())
+                    else FeedMessageCard(error.orEmpty()) {
+                        OutlinedButton(onClick = { requestRefresh(scrollToTop = true) }, shape = SautiShape.Pill) { Text("Try again") }
+                    }
+                }
                 if (!loading && error == null && displayedPosts.isEmpty()) item {
                     FeedMessageCard(when (mode) {
                         "following" -> "No posts from followed accounts yet."
@@ -1074,6 +1076,7 @@ private fun FeedPostBodyAndMedia(post: StagingFeedPost, auth: StagingAuthClient,
     // Gallery is flush with card edges; caption is never overlaid onto the media.
     if (post.media.isNotEmpty()) {
         PostMediaGallery(auth, post.media, onDoubleTapLike = onDoubleTapLike,
+            photoPreviewEnabled = feedContext == null,
             homeVideoFraming = feedContext != null,
             bufferingOverlayEnabled = bufferingOverlayEnabled, suppressOriginalAudio = false, playbackGroup = post.id, fillPhotoFrame = true, originalAudioVolume = post.audio?.originalVolume ?: 1f,
             onOpenVideo = if (shortsSession != null && feedContext != null) { media, position, poster ->

@@ -160,10 +160,10 @@ internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<Nativ
                         }
                         Text(relativePostTime(story.createdAt), color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall)
                     }
-                    IconButton(onClick = { manuallyPaused = !manuallyPaused }) { Icon(if (manuallyPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        if (manuallyPaused) "Resume story" else "Pause story", tint = Color.White) }
-                    if (owner) IconButton(onClick = { options = true }) { Icon(Icons.Rounded.MoreHoriz, "Story options", tint = Color.White) }
-                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close story", tint = Color.White) }
+                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(if (manuallyPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                        if (manuallyPaused) "Resume story" else "Pause story", { manuallyPaused = !manuallyPaused })
+                    if (owner) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Story options", { options = true })
+                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Close, "Close story", onClose)
                 }
             }
             if (!ready && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)

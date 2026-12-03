@@ -111,12 +111,8 @@ internal fun RoomsTopBar(title: String, refreshing: Boolean, onBack: () -> Unit,
         com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
         Text(title, fontFamily = SautiHeaderFont, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        IconButton(onClick = onRefresh, enabled = !refreshing) {
-            Icon(Icons.Rounded.Refresh, "Refresh Rooms")
-        }
-        if (onCreate != null) IconButton(onClick = onCreate) {
-            Icon(Icons.Rounded.Add, "Create Room", tint = MaterialTheme.colorScheme.primary)
-        }
+        com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Refresh, "Refresh Rooms", onRefresh, enabled = !refreshing)
+        if (onCreate != null) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Add, "Create Room", onCreate)
     }
 }
 
@@ -163,7 +159,8 @@ internal fun RoomCard(auth: StagingAuthClient, room: NativeRoom, onOpen: () -> U
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val preview = room.lastPost?.let { post ->
-                post.body.replace('\n', ' ').ifBlank { if (post.mediaCount > 0) "Media attachment" else "" }
+                com.sautilink.nativeapp.feature.stickers.stickerSummary(post.body).replace(Regex("\\s+"), " ").trim()
+                    .ifBlank { if (post.mediaCount > 0) "Media attachment" else "" }
             }
             Text(preview?.takeIf(String::isNotBlank) ?: room.description.ifBlank { roomMemberCount(room.memberCount) },
                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,

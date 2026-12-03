@@ -116,9 +116,7 @@ internal fun NativeDashboardScreen(
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", if (monetisation) ({ monetisation = false }) else onBack)
             Text(if (monetisation) "Monetisation" else "Dashboard", Modifier.weight(1f), fontFamily = SautiHeaderFont,
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.ink)
-            if (!monetisation) IconButton(onClick = { refresh++ }, enabled = accountId != null && !loading) {
-                Icon(Icons.Rounded.Refresh, "Refresh dashboard", tint = colors.ink.copy(alpha = if (loading) .45f else 1f))
-            }
+            if (!monetisation) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Refresh, "Refresh dashboard", { refresh++ }, enabled = accountId != null && !loading)
         }
         if (loading && !monetisation) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp),

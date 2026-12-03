@@ -94,7 +94,8 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
     adaptivePlaybackEnabled: Boolean = true, suppressOriginalAudio: Boolean = false, playbackGroup: String? = null,
     fillPhotoFrame: Boolean = false, originalAudioVolume: Float = 1f,
     homeVideoFraming: Boolean = false,
-    onOpenVideo: ((FeedMedia, Long, android.graphics.Bitmap?) -> Unit)? = null) {
+    onOpenVideo: ((FeedMedia, Long, android.graphics.Bitmap?) -> Unit)? = null,
+    photoPreviewEnabled: Boolean = true) {
     if (media.isEmpty()) return
     var expandedPhoto by remember(auth) { mutableStateOf<FeedMedia?>(null) }
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { media.size })
@@ -107,7 +108,7 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
                     Modifier.fillMaxWidth().aspectRatio(carouselAspect), mediaPath,
                     onDoubleTapLike, bufferingOverlayEnabled, adaptivePlaybackEnabled,
                     suppressOriginalAudio, playbackGroup, originalAudioVolume, fillPhotoFrame,
-                    onPhoto = { expandedPhoto = it }, onOpenVideo = onOpenVideo,
+                    onPhoto = if (photoPreviewEnabled) ({ expandedPhoto = it }) else null, onOpenVideo = onOpenVideo,
                     homeVideoFraming = homeVideoFraming)
             } else {
                 androidx.compose.foundation.pager.HorizontalPager(
@@ -117,7 +118,7 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
                     FeedMediaPage(auth, media[page], page, media.size, pager.currentPage == page,
                         Modifier.fillMaxSize(), mediaPath, onDoubleTapLike, bufferingOverlayEnabled,
                         adaptivePlaybackEnabled, suppressOriginalAudio, playbackGroup,
-                        originalAudioVolume, fillPhotoFrame, onPhoto = { expandedPhoto = it }, onOpenVideo = onOpenVideo,
+                        originalAudioVolume, fillPhotoFrame, onPhoto = if (photoPreviewEnabled) ({ expandedPhoto = it }) else null, onOpenVideo = onOpenVideo,
                         homeVideoFraming = homeVideoFraming)
                 }
             }
@@ -185,7 +186,7 @@ private fun FeedMediaPage(auth: StagingAuthClient, item: FeedMedia, page: Int, c
     current: Boolean, modifier: Modifier, mediaPath: ((FeedMedia) -> String)?,
     onLike: (() -> Unit)?, bufferingOverlayEnabled: Boolean, adaptivePlaybackEnabled: Boolean,
     suppressOriginalAudio: Boolean, playbackGroup: String?, originalAudioVolume: Float,
-    fillPhotoFrame: Boolean, onPhoto: (FeedMedia) -> Unit,
+    fillPhotoFrame: Boolean, onPhoto: ((FeedMedia) -> Unit)?,
     onOpenVideo: ((FeedMedia, Long, android.graphics.Bitmap?) -> Unit)? = null,
     homeVideoFraming: Boolean = false) {
     val path = checkedPostMediaPath(item.id, mediaPath?.invoke(item))
@@ -199,7 +200,8 @@ private fun FeedMediaPage(auth: StagingAuthClient, item: FeedMedia, page: Int, c
                 playbackGroup = playbackGroup, originalAudioVolume = originalAudioVolume, onOpenVideo = onOpenVideo,
                 cropTallVideo = homeVideoFraming && homeFeedVideoFrame(item.width, item.height).crop)
         } else {
-            SautiPostGestureSurface(Modifier.fillMaxSize(), onLike = onLike, onTap = { onPhoto(item) }) {
+            SautiPostGestureSurface(Modifier.fillMaxSize(), onLike = onLike,
+                onTap = onPhoto?.let { open -> { open(item) } }) {
                 AuthorizedImage(auth, "$path?w=960", "Photo ${page + 1} of $count",
                     modifier = Modifier.fillMaxSize(), crop = fillPhotoFrame)
             }

@@ -68,4 +68,20 @@ class NativeFeedMediaLayoutTest {
         compose.onNodeWithTag("post-media:${image.id}").performTouchInput { click() }
         compose.onNodeWithContentDescription("Close photo").assertExists()
     }
+    @Test fun homePhotoIgnoresSingleTapAndRetainsDoubleTapLikeAndCarousel() {
+        val auth = auth()
+        val first = image(1)
+        var likes = 0
+        compose.setContent { MaterialTheme { Box(Modifier.width(300.dp)) {
+            PostMediaGallery(auth, listOf(first, image(2)), onDoubleTapLike = { likes++ }, photoPreviewEnabled = false)
+        } } }
+        val photo = compose.onNodeWithTag("post-media:${first.id}")
+        photo.performTouchInput { click() }
+        compose.onNodeWithContentDescription("Close photo").assertDoesNotExist()
+        photo.performTouchInput { doubleClick() }
+        compose.runOnIdle { assertEquals(1, likes) }
+        compose.onNodeWithContentDescription("Close photo").assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).performScrollToIndex(1)
+        compose.onNodeWithText("2/2").assertExists()
+    }
 }

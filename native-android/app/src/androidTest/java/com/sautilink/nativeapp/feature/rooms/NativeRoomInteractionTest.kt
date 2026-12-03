@@ -147,4 +147,29 @@ class NativeRoomInteractionTest {
 
     @Test fun portraitVideoDoubleTapKeepsItsHeartAndStableViewport() = checkVideoHeart(240, 360)
     @Test fun landscapeVideoDoubleTapKeepsItsHeartAndStableViewport() = checkVideoHeart(320, 180)
+
+    @Test fun roomListStickerPreviewNeverShowsItsTransportCode() {
+        val auth = auth()
+        val sample = room.copy(lastPost = NativeRoomPostPreview("preview-sticker", "[[sl-sticker:noto-1f60d]]", "2026-12-03T09:00:00Z", 0))
+        compose.setContent { SautiTheme(darkTheme = false) { Box(Modifier.width(340.dp)) {
+            RoomCard(auth, sample, {})
+        } } }
+        compose.onNodeWithText("😍 Sticker").assertIsDisplayed()
+        compose.onNodeWithText("[[sl-sticker:", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun compactRoomHeaderBalancesLongTitleWithMatchingSearchAndMore() {
+        val auth = auth()
+        compose.setContent { SautiTheme(darkTheme = false) { Box(Modifier.width(340.dp)) {
+            RoomGroupHeader(auth, room.copy(name = "WANAWAKE NA UREMBO"), null,
+                onBack = {}, onInfo = {}, onRefresh = {}, onSearch = {}, onManage = null)
+        } } }
+        val search = compose.onNodeWithTag("header-action:Search discussion").getUnclippedBoundsInRoot()
+        val more = compose.onNodeWithTag("header-action:Room options").getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithText("WANAWAKE NA UREMBO").getUnclippedBoundsInRoot()
+        assertTrue(title.right <= search.left)
+        assertTrue(search.right <= more.left)
+        compose.onNodeWithTag("header-artwork:Search discussion", useUnmergedTree = true).assertWidthIsEqualTo(34.dp)
+        compose.onNodeWithTag("header-artwork:Room options", useUnmergedTree = true).assertWidthIsEqualTo(34.dp)
+    }
 }
