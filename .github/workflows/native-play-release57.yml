@@ -28,7 +28,9 @@ jobs:
         with:
           gradle-version: '8.13'
       - name: Confirm release source matches the approved Preview
-        run: git diff --exit-code 678754edf3f1bb785a610785bf31c366dedbbc83 HEAD -- native-android
+        # Exact native source tree from approved Preview 678754e. This works with
+        # checkout's shallow history without fetching older commits or credentials.
+        run: test "$(git rev-parse HEAD:native-android)" = '43296788ad48db1d0758eea126b469d64645154c'
       - name: Restore the existing production Firebase configuration
         env:
           FIREBASE_CONFIG: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
