@@ -232,6 +232,7 @@ class NativeMediaClient(private val auth: StagingAuthClient, private val context
                 var uploadToken: String? = null
                 suspend fun freshToken(): String {
                     checkActiveOwner()
+                    awaitPostUploadConnection(checkActiveOwner, { nativePostUploadConnected(context) })
                     val current = auth.accessTokenForStagingRead()
                     checkActiveOwner()
                     uploadToken = current
@@ -265,7 +266,11 @@ class NativeMediaClient(private val auth: StagingAuthClient, private val context
                             request(plan.path(part), "PUT", token, body)
                         },
                         complete = { request(plan.completePath, "PUT", freshToken(), ByteArray(0).toRequestBody(prepared.type.toMediaType())); Unit },
-                        finalize = { request("/api/sauti-media/finalize/$id", "POST", freshToken()) })
+                        finalize = { request("/api/sauti-media/finalize/$id", "POST", freshToken()) },
+                        waitBeforeRetry = { pause ->
+                            kotlinx.coroutines.delay(pause)
+                            awaitPostUploadConnection(checkActiveOwner, { nativePostUploadConnected(context) })
+                        })
                     if (!finalized.optBoolean("ready") || finalized.optString("id") != id)
                         throw AuthRequestException("Upload was not finalized.")
                     checkActiveOwner()

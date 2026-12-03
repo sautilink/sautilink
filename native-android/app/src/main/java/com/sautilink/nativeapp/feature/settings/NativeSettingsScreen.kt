@@ -170,6 +170,10 @@ fun NativeSettingsScreen(auth: StagingAuthClient, isDark: Boolean, onToggleTheme
                 }
             }
             item { SectionTitle("Notifications") }
+            item { SettingSwitch("New posts", "When someone you follow shares a post",
+                state.notifyFollowingPosts, !busy) {
+                perform("Notification preference saved") { client.setPreferenceBoolean("notify_following_posts", it) }
+            } }
             item { SettingSwitch("Post activity", "Likes, comments and reposts",
                 state.notifyPosts, !busy) {
                 perform("Notification preference saved") { client.setPreferenceBoolean("notify_post_activity", it) }

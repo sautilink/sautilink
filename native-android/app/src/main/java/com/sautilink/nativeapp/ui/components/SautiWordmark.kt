@@ -15,5 +15,5 @@ internal fun SautiWordmark(modifier: Modifier = Modifier) {
     } else {
         R.drawable.sautilink_wordmark_black
     }
-    Image(painterResource(artwork), contentDescription = "SautiLink", modifier = modifier)
+    Image(painterResource(artwork), contentDescription = "SautiLink", modifier = modifier.sautiChristmasHat())
 }

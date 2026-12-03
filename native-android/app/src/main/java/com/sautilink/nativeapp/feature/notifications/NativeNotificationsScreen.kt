@@ -190,6 +190,7 @@ fun NativeNotificationsScreen(
                             Icon(when (item.type) {
                                 "trending" -> Icons.Rounded.EmojiEvents
                                 "follow" -> Icons.Rounded.PersonAdd
+                                "following_post" -> Icons.Rounded.DynamicFeed
                                 "like" -> Icons.Rounded.FavoriteBorder
                                 "story_like" -> Icons.Rounded.FavoriteBorder
                                 "story_dislike" -> Icons.Rounded.ThumbDownOffAlt
@@ -240,6 +241,7 @@ internal fun notificationActionCopy(item: NativeNotification): String {
     return when (item.type) {
         "trending" -> trendingAchievementCopy(item.achievementCount, item.bestRank)
         "follow" -> "followed you."
+        "following_post" -> "shared a new post. Take a look!"
         "like" -> if ((item.postDepth ?: 0) > 0) "liked your comment." else "liked your post."
         "story_like" -> "liked your story."
         "story_dislike" -> "disliked your story."

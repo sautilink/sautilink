@@ -38,6 +38,8 @@ import com.sautilink.nativeapp.ui.theme.SautiColors
 import androidx.compose.runtime.CompositionLocalProvider
 import com.sautilink.nativeapp.ui.components.LocalFloatingNavigationPadding
 import com.sautilink.nativeapp.ui.components.HomeNavigationScrollState
+import com.sautilink.nativeapp.ui.components.CreatePostFloatingButton
+import com.sautilink.nativeapp.ui.components.HomePostFloatingActions
 import com.sautilink.nativeapp.ui.components.HomeScrollNavigation
 import com.sautilink.nativeapp.ui.components.LocalHomeNavigationScroll
 
@@ -93,25 +95,13 @@ internal fun NativeAuthenticatedAppHost(
             },
             floatingActionButton = {
                 if (showComposerButton) {
-                    FloatingActionButton(
-                        onClick = onCreatePost,
-                        shape = CircleShape,
-                        containerColor = Color.Transparent,
-                        contentColor = Color.White,
-                        modifier = Modifier.size(58.dp),
-                        elevation = FloatingActionButtonDefaults.elevation(
-                            defaultElevation = 6.dp, pressedElevation = 10.dp,
-                        ),
-                    ) {
-                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(
-                            listOf(SautiColors.LogoOrange, SautiColors.LogoPink)), CircleShape),
-                            contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, "Create a post", Modifier.size(28.dp))
-                        }
-                    }
+                    if (scrollingHome) HomePostFloatingActions(homeNavigation.returnToTopVisible,
+                        onTop = { homeNavigation.returnToTopVisible = false; homeNavigation.returnToTop?.invoke() },
+                        onCreate = onCreatePost)
+                    else CreatePostFloatingButton(onCreatePost)
                 }
             },
-            floatingActionButtonPosition = FabPosition.End,
+            floatingActionButtonPosition = if (scrollingHome) FabPosition.Center else FabPosition.End,
         ) { insets ->
             val direction = LocalLayoutDirection.current
             val floatsOverContent = selectedTab == 0 || selectedTab == 4

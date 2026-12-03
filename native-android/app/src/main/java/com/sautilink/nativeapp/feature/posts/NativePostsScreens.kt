@@ -37,14 +37,7 @@ import com.sautilink.nativeapp.ui.components.SautiPostText
 import com.sautilink.nativeapp.ui.theme.SautiShape
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import java.io.File
 import java.util.UUID
-
-private data class ComposerMediaItem(val localId: String, val uri: Uri, val label: String,
-    val status: String = "Edit", val progress: Int = 0, val ready: NativeReadyMedia? = null,
-    val altText: String = "", val error: String? = null, val video: Boolean = false,
-    val previewUri: Uri = uri, val localExport: File? = null)
 
 @Composable
 fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (String) -> Unit,
@@ -56,22 +49,14 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
     val context = LocalContext.current
     val mediaClient = remember(auth, context) { NativeMediaClient(auth, context.applicationContext) }
     val scope = rememberCoroutineScope()
-    var visibility by remember { mutableStateOf("public") }
-    var replyAccess by remember { mutableStateOf("everyone") }
+    val uploadSession = remember(auth, auth.account?.id) { NativePostUploadSessions.get(auth, context) }
+    var visibility by uploadSession.visibility
+    var replyAccess by uploadSession.replyAccess
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var mediaItems by remember { mutableStateOf<List<ComposerMediaItem>>(emptyList()) }
+    var mediaItems by uploadSession.items
     var previousUploads by remember { mutableStateOf<List<NativeReadyMedia>>(emptyList()) }
     var editingId by remember { mutableStateOf<String?>(null) }
-    val uploadJobs = remember { mutableMapOf<String, Job>() }
-    val localExports = remember { mutableSetOf<File>() }
-    DisposableEffect(Unit) {
-        onDispose {
-            uploadJobs.values.toList().forEach { it.cancel() }
-            localExports.forEach { it.delete() }
-            // Ready remote objects remain recoverable through the existing pending-upload flow.
-        }
-    }
     // Keep active IME text/selection local; the parent String mirror seeds a reopened composer.
     var editor by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
     val editorFocus = remember { FocusRequester() }
@@ -79,30 +64,14 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
     SideEffect { onUploadActivity(inFlight) }
     LaunchedEffect(auth.account?.id) {
         if (auth.account != null) previousUploads = runCatching { mediaClient.pendingReady() }.getOrDefault(emptyList())
+            .filterNot { pending -> mediaItems.any { it.ready?.id == pending.id } }
     }
-    fun updateItem(id: String, change: (ComposerMediaItem) -> ComposerMediaItem) {
-        mediaItems = mediaItems.map { if (it.localId == id) change(it) else it }
-    }
+    fun updateItem(id: String, change: (ComposerMediaItem) -> ComposerMediaItem) = uploadSession.update(id, change)
     fun removeItem(item: ComposerMediaItem) {
-        uploadJobs.remove(item.localId)?.cancel()
-        mediaItems = mediaItems.filterNot { it.localId == item.localId }
-        item.localExport?.let { it.delete(); localExports.remove(it) }
-        item.ready?.let { ready -> scope.launch { mediaClient.remove(ready.id) } }
+        uploadSession.remove(item)
         if (editingId == item.localId) editingId = null
     }
-    fun uploadEdited(id: String, edited: NativeEditedMedia) {
-        edited.ownedFile?.let(localExports::add)
-        updateItem(id) { it.copy(status = "Preparing", progress = 0, error = null, previewUri = edited.uri, localExport = edited.ownedFile) }
-        uploadJobs[id] = scope.launch {
-            try {
-                val ready = mediaClient.upload(edited.uri) { value -> updateItem(id) { it.copy(status = "Uploading", progress = value) } }
-                if (mediaItems.none { it.localId == id }) mediaClient.remove(ready.id)
-                else updateItem(id) { it.copy(status = "Ready", progress = 100, ready = ready) }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { updateItem(id) { it.copy(status = "Failed", error = error.message ?: "Upload failed.") } }
-            finally { uploadJobs.remove(id) }
-        }
-    }
+    fun uploadEdited(id: String, edited: NativeEditedMedia) = uploadSession.enqueue(id, edited)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(NativePostMediaPolicy.MAX_ATTACHMENTS)) { selected ->
         val available = (NativePostMediaPolicy.MAX_ATTACHMENTS - mediaItems.size).coerceAtLeast(0)
         selected.take(available).forEach { uri ->
@@ -242,6 +211,7 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
                         val postId = client.create(draft, visibility, replyAccess,
                             mediaItems.mapNotNull { it.ready?.copy(altText = it.altText) }, music?.selection)
                         music?.selection = null
+                        uploadSession.clear(published = true)
                         onPublished(postId)
                     }
                     catch (e: Exception) { error = e.message ?: "Could not publish post." }

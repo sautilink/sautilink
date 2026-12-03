@@ -21,7 +21,7 @@ data class NativeAccountSettings(
     val notifyFollowers: Boolean, val notifySautify: Boolean, val emailDigest: String,
     val exportStatus: String, val deletionStatus: String, val deletionDeadline: String,
     val blocked: List<SafetyAccount>, val muted: List<SafetyAccount>,
-    val ownerId: String = "", val verified: Boolean = false,
+    val ownerId: String = "", val verified: Boolean = false, val notifyFollowingPosts: Boolean = true,
 )
 
 data class SafetyAccount(val id: String, val label: String)
@@ -40,7 +40,7 @@ class NativeSettingsClient(private val auth: StagingAuthClient) {
     private val jsonType = "application/json".toMediaType()
     private val profileBooleans = setOf("is_discoverable", "allow_external_indexing")
     private val preferenceBooleans = setOf("read_receipts", "activity_status", "notify_post_activity",
-        "notify_messages", "notify_followers", "notify_sautify")
+        "notify_messages", "notify_followers", "notify_sautify", "notify_following_posts")
 
     private fun viewer(): String = auth.account?.id?.takeIf(uuid::matches)
         ?: throw AuthRequestException("Sign in to see account settings.")
@@ -93,7 +93,7 @@ class NativeSettingsClient(private val auth: StagingAuthClient) {
             .optJSONObject(0) ?: throw AuthRequestException("Your profile is unavailable.")
         if (profile.opt("id") != own) throw AuthRequestException("Profile identity did not match.")
         val prefs = JSONArray(request(auth.restOrigin +
-            "social_member_preferences?user_id=eq.$own&select=read_receipts,activity_status,notify_post_activity,notify_messages,notify_followers,notify_sautify,email_digest&limit=1"))
+            "social_member_preferences?user_id=eq.$own&select=read_receipts,activity_status,notify_post_activity,notify_messages,notify_followers,notify_sautify,notify_following_posts,email_digest&limit=1"))
             .optJSONObject(0) ?: throw AuthRequestException("Your preferences are unavailable.")
         val export = api("/api/account/export").optJSONObject("request")
         val deletion = api("/api/safety/deletion-request").optJSONObject("request")
@@ -129,7 +129,7 @@ class NativeSettingsClient(private val auth: StagingAuthClient) {
             deletion?.optString("scheduled_for").orEmpty(),
             entries(blockRows, "blocked_id"), entries(muteRows, "muted_id"),
             ownerId = own, verified = NativeVerificationRemovalPolicy.verifiedOwner(
-                own, profile.opt("id"), profile.opt("is_verified")))
+                own, profile.opt("id"), profile.opt("is_verified")), notifyFollowingPosts = prefs.optBoolean("notify_following_posts", true))
     }
 
     suspend fun setProfileBoolean(column: String, value: Boolean) {
@@ -149,6 +149,13 @@ class NativeSettingsClient(private val auth: StagingAuthClient) {
         if (column !in preferenceBooleans) throw IllegalArgumentException("Unsupported preference")
         request(auth.restOrigin + "social_member_preferences?user_id=eq.$own", "PATCH",
             JSONObject().put(column, value))
+    }
+
+    /** Initialize once for this signed-in recipient; an explicit opt-out stays off. */
+    suspend fun initializeFollowingPostAlerts() {
+        val owner = viewer()
+        request(auth.restOrigin + "rpc/social_initialize_following_post_alerts", "POST", JSONObject())
+        if (auth.account?.id != owner) throw kotlinx.coroutines.CancellationException("Account changed")
     }
 
     suspend fun setEmailDigest(value: String) {

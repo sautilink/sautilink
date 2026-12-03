@@ -226,6 +226,11 @@ function actorName(actor: Record<string, unknown> | null) {
 }
 
 function memberNoticeCopy(event: string) {
+  if (event === "report_dismissed_reporter") return "Your report was reviewed and dismissed. No action was taken on this report. You can continue submitting genuine safety reports.";
+  if (event === "reporter_abuse_warning") return "SautiLink found misuse of the reporting system after a staff review. Submit reports in good faith. Repeated abuse may result in temporary reporting restrictions. Contact support if you disagree.";
+  if (event === "reporter_restricted_24h") return "Some reporting options are restricted for 24 hours due to reviewed misuse. Harassment, hate and privacy reports remain available. Contact support if you disagree.";
+  if (event === "reporter_restricted_7d") return "Some reporting options are restricted for 7 days due to reviewed misuse. Harassment, hate and privacy reports remain available. Contact support if you disagree.";
+  if (event === "reporter_restriction_lifted") return "Your temporary reporting restriction has been lifted. Please use the reporting system responsibly.";
   if (event === "post_removed_author") return "Your post was removed. Tap to review the reason and appeal. Repeated violations may lead to a permanent ban.";
   if (event === "comment_removed_author") return "Your comment was removed. Tap to review the reason and appeal. Repeated violations may lead to a permanent ban.";
   if (event === "post_removed_reporter") return "The post you reported was removed. Thank you for helping SautiLink. Your identity was not shared with the author.";
@@ -242,7 +247,7 @@ function memberNoticeCopy(event: string) {
 async function buildSocialPayload(sourceId: string, recipientId: string) {
   if (!/^\d+$/.test(sourceId)) return null;
   const result = await adminRest(
-    `social_notifications?id=eq.${encodeURIComponent(sourceId)}&recipient_id=eq.${encodeURIComponent(recipientId)}&select=id,recipient_id,actor_id,post_id,notification_type,notification_event,moderation_action_id,verification_case_id&limit=1`,
+    `social_notifications?id=eq.${encodeURIComponent(sourceId)}&recipient_id=eq.${encodeURIComponent(recipientId)}&select=id,recipient_id,actor_id,post_id,story_id,notification_type,notification_event,event_data,moderation_action_id,verification_case_id&limit=1`,
     { method: "GET" },
   );
   if (!result.ok || !Array.isArray(result.body) || !result.body[0]) return null;
@@ -251,10 +256,26 @@ async function buildSocialPayload(sourceId: string, recipientId: string) {
   const event = clean(notification.notification_event);
   const moderationActionId = clean(notification.moderation_action_id);
   const actorId = clean(notification.actor_id) || null;
+  const storyId = clean(notification.story_id);
+  const storyReaction = type === "story_like" || type === "story_dislike";
+  if (storyReaction) {
+    if (!isUuid(storyId) || !actorId || !isUuid(actorId) || !isUuid(recipientId)) return null;
+    const access = await adminRest("rpc/stories_push_authorize", { method: "POST", body: JSON.stringify({
+      p_story: storyId, p_actor: actorId, p_recipient: recipientId, p_notification_id: sourceId,
+    }) });
+    if (!access.ok || access.body !== true) return null;
+  }
   const actor = await getActor(actorId);
   const name = actorName(actor);
   const username = clean(actor?.username);
   const postId = clean(notification.post_id);
+  if (type === "following_post") {
+    if (!isUuid(postId)) return null;
+    const access = await adminRest("rpc/social_following_post_push_allowed", {
+      method: "POST", body: JSON.stringify({ p_post: postId, p_recipient: recipientId }),
+    });
+    if (!access.ok || access.body !== true) return null;
+  }
   let relatedPost: Record<string, unknown> | null = null;
   if (postId && isUuid(postId) && ["mention", "like", "reshare", "quote"].includes(type)) {
     const postResult = await adminRest(
@@ -270,15 +291,37 @@ async function buildSocialPayload(sourceId: string, recipientId: string) {
   else if (!event && type === "reply") body = `${name} replied to your post.`;
   else if (!event && type === "mention") body = `${name} mentioned you.`;
   else if (!event && type === "reshare") body = `${name} reposted your post.`;
+  else if (!event && type === "story_like") body = `${name} liked your story.`;
+  else if (!event && type === "story_dislike") body = `${name} disliked your story.`;
 
+  if (type === "trending") {
+    if (!isUuid(postId)) return null;
+    const [postCheck, profileCheck, preferences] = await Promise.all([
+      adminRest(`social_posts?id=eq.${postId}&author_id=eq.${recipientId}&visibility=eq.public&circle_id=is.null&post_status=eq.published&moderation_state=eq.visible&deleted_at=is.null&select=id&limit=1`),
+      adminRest(`social_profiles?id=eq.${recipientId}&is_discoverable=eq.true&select=id&limit=1`),
+      adminRest(`social_member_preferences?user_id=eq.${recipientId}&select=notify_post_activity&limit=1`),
+    ]);
+    if (!postCheck.ok || !profileCheck.ok || !preferences.ok) throw new Error("achievement_access_unavailable");
+    if (!Array.isArray(postCheck.body) || !postCheck.body[0] || !Array.isArray(profileCheck.body) || !profileCheck.body[0] ||
+      (Array.isArray(preferences.body) && preferences.body[0]?.notify_post_activity === false)) return null;
+    const data = notification.event_data as Record<string, unknown> | null;
+    const count = Math.max(1, Number(data?.post_count) || 1);
+    const rank = Number(data?.best_rank) || 0;
+    body = `Congratulations! ${count === 1 ? "Your post" : `${count} of your posts`} made the Trending Charts${rank >= 1 && rank <= 20 ? ` · #${rank}` : ""}. 🎉 Keep sharing your voice!`;
+  }
+  if (!event && type === "following_post") body = `${name} just shared a new post. Take a look!`;
   let route = "/notifications";
-  if (["post_removed_author", "comment_removed_author", "visibility_limited_author", "appeal_upheld", "appeal_reversed"].includes(event) && /^\d+$/.test(moderationActionId)) {
+  if (storyReaction) {
+    route = `/stories/${storyId}`;
+  } else if (["post_removed_author", "comment_removed_author", "visibility_limited_author", "appeal_upheld", "appeal_reversed"].includes(event) && /^\d+$/.test(moderationActionId)) {
     route = `/appeals?action=${encodeURIComponent(moderationActionId)}`;
   } else if (event.startsWith("verification_")) {
     route = "/settings";
   } else if (postId && isUuid(postId)) {
     const isComment = Boolean(clean(relatedPost?.parent_post_id));
-    if (type === "reply" || (isComment && type === "mention")) {
+    if (type === "following_post") {
+      route = `/post/${postId}?view=post`;
+    } else if (type === "reply" || (isComment && type === "mention")) {
       route = `/post/${postId}?from=notification`;
     } else if (["like", "reshare", "quote", "mention"].includes(type)) {
       const rootId = clean(relatedPost?.root_post_id);
@@ -297,6 +340,7 @@ async function buildSocialPayload(sourceId: string, recipientId: string) {
     type,
     event,
     sourceId,
+    storyId: storyReaction ? storyId : "",
   };
 }
 
@@ -360,6 +404,7 @@ async function sendFcm(token: string, payload: Record<string, string>) {
               type: payload.type,
               event: payload.event || "",
               source_id: payload.sourceId,
+              story_id: payload.storyId || "",
             },
             android: {
               priority: "high",
@@ -501,7 +546,7 @@ Deno.serve(async (req) => {
       `push_device_tokens?user_id=eq.${encodeURIComponent(recipientId)}&enabled=is.true&select=id,token&order=last_seen_at.desc&limit=10`,
       { method: "GET" },
     ),
-    adminRest(
+    payload.type === "story_like" || payload.type === "story_dislike" ? Promise.resolve({ ok: true, body: [] }) : adminRest(
       `web_push_subscriptions?user_id=eq.${encodeURIComponent(recipientId)}&enabled=is.true&select=id,endpoint,p256dh,auth&order=last_seen_at.desc&limit=10`,
       { method: "GET" },
     ),

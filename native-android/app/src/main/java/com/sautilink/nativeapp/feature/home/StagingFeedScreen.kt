@@ -83,6 +83,7 @@ import com.sautilink.nativeapp.ui.components.SautiAvatar
 import com.sautilink.nativeapp.ui.components.SautiVerificationBadge
 import com.sautilink.nativeapp.ui.theme.SautiColors
 import com.sautilink.nativeapp.ui.theme.SautiShape
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -155,8 +156,11 @@ fun StagingFeedScreen(
     }
     // A new feed/account must start with its own loading state. Otherwise one frame can
     // show the previous tab's posts or the empty-state card before LaunchedEffect runs.
-    var loading by remember(accountId, mode) { mutableStateOf(account != null) }
-    var loadingMore by remember(accountId, mode) { mutableStateOf(false) }
+    // A refresh starts a new read generation immediately. An older append's
+    // late completion cannot leave the refreshed feed stuck in loadingMore.
+    var loading by remember(accountId, mode, refreshVersion) { mutableStateOf(account != null) }
+    var loadingMore by remember(accountId, mode, refreshVersion) { mutableStateOf(false) }
+    var paginationError by remember(accountId, mode, refreshVersion) { mutableStateOf<String?>(null) }
     var error by remember(accountId, mode) { mutableStateOf<String?>(null) }
     var posts by remember(accountId, mode) { mutableStateOf<List<StagingFeedPost>>(returnInitial.snapshot.posts) }
     var offset by remember(accountId, mode) { mutableIntStateOf(returnInitial.snapshot.nextOffset) }
@@ -241,6 +245,53 @@ fun StagingFeedScreen(
     val displayedPosts = if(mode=="saved") posts.filterNot {
         viewerActions?.state(it.id,"save")?.let {state ->state.confirmed==false && !state.pending}==true
     } else posts
+    fun loadNextPage() {
+        if (loading || loadingMore || !hasMore || !online || auth.account?.id != accountId) return
+        val requestedUserId = accountId
+        val requestedMode = mode
+        val requestedRefresh = refreshVersion
+        val requestedOffset = offset
+        paginationError = null
+        loadingMore = true
+        scope.launch {
+            try {
+                val page = client.load(requestedMode, requestedOffset)
+                if (auth.account?.id != requestedUserId || mode != requestedMode || refreshVersion != requestedRefresh) return@launch
+                val known = posts.map { it.id }.toSet()
+                posts = posts + page.posts.distinctBy { it.id }.filterNot { it.id in known }
+                if (requestedMode == "saved") savedStates = savedStates + page.posts.associate { it.id to true }
+                offset = page.nextOffset
+                hasMore = page.hasMore && page.nextOffset > requestedOffset
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (auth.account?.id == requestedUserId && mode == requestedMode && refreshVersion == requestedRefresh)
+                    paginationError = "Could not load the next posts. Try again."
+            } finally {
+                if (auth.account?.id == requestedUserId && mode == requestedMode && refreshVersion == requestedRefresh) loadingMore = false
+            }
+        }
+    }
+    val postPositions = remember(displayedPosts) { displayedPosts.mapIndexed { index, post -> post.id to index }.toMap() }
+    LaunchedEffect(asHome, feedListState, postPositions, accountId, mode, refreshVersion, online) {
+        if (asHome) snapshotFlow {
+            val last = feedListState.layoutInfo.visibleItemsInfo.mapNotNull { postPositions[it.key] }.maxOrNull() ?: -1
+            homeShouldPrefetch(displayedPosts.size, last, loading, loadingMore, hasMore, online, paginationError != null)
+        }.collect { ready -> if (ready) loadNextPage() }
+    }
+    DisposableEffect(homeNavigation, feedListState) {
+        homeNavigation?.returnToTop = { scope.launch { feedListState.animateScrollToItem(0) } }
+        onDispose { homeNavigation?.returnToTop = null; homeNavigation?.returnToTopVisible = false }
+    }
+    LaunchedEffect(homeNavigation, feedListState, postPositions) {
+        if (homeNavigation != null) snapshotFlow {
+            val first = feedListState.layoutInfo.visibleItemsInfo.mapNotNull { postPositions[it.key] }.minOrNull() ?: -1
+            homeCanReturnToTop(first) to feedListState.isScrollInProgress
+        }.collectLatest { (eligible, moving) ->
+            if (!eligible) homeNavigation.returnToTopVisible = false
+            else if (moving) homeNavigation.returnToTopVisible = true
+            else { delay(900); homeNavigation.returnToTopVisible = false }
+        }
+    }
     val shownPostIds = remember(posts) { posts.map { it.id } }
     // Each request has a deadline and its own result/error. No mutation happens here.
     LaunchedEffect(auth, accountId, shownPostIds, actionRetryVersion, canInteract, refreshVersion, mode) {
@@ -585,6 +636,7 @@ fun StagingFeedScreen(
         actionError = null
         actionErrorPostId = null
         error = null
+        paginationError = null
         if (account == null) { client.clearCache(); loading = false; userRefreshing = false; return@LaunchedEffect }
         if (!online) {
             loading = false
@@ -885,35 +937,8 @@ fun StagingFeedScreen(
                 if (hasMore && error == null && !loading) item {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         if (loadingMore) SautiPostSkeleton()
-                        else OutlinedButton(onClick = {
-                            val requestedUserId = auth.account?.id
-                            val requestedMode = mode
-                            val requestedRefresh = refreshVersion
-                            val requestedOffset = offset
-                            loadingMore = true
-                            scope.launch {
-                                try {
-                                    val page = client.load(requestedMode, requestedOffset)
-                                    // Ignore late results after changing accounts, feed tabs, or refreshing.
-                                    if (auth.account?.id != requestedUserId || mode != requestedMode || refreshVersion != requestedRefresh) return@launch
-                                    val known = posts.map { it.id }.toSet()
-                                    posts = posts + page.posts.filterNot { it.id in known }
-                                    if (requestedMode == "saved") {
-                                        savedStates = savedStates + page.posts.associate { it.id to true }
-                                    }
-                                    offset = page.nextOffset
-                                    hasMore = page.hasMore
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (exception: Exception) {
-                                    if (auth.account?.id == requestedUserId && mode == requestedMode && refreshVersion == requestedRefresh)
-                                        error = exception.message ?: "Unable to load more posts."
-                                } finally {
-                                    if (auth.account?.id == requestedUserId && mode == requestedMode && refreshVersion == requestedRefresh)
-                                        loadingMore = false
-                                }
-                            }
-                        }, shape = SautiShape.Pill) { Text("Load more posts") }
+                        else if (paginationError != null) TextButton(onClick = { loadNextPage() }) { Text("Retry loading posts") }
+                        else if (!asHome) OutlinedButton(onClick = { loadNextPage() }, shape = SautiShape.Pill) { Text("Load more posts") }
                     }
                 }
             }

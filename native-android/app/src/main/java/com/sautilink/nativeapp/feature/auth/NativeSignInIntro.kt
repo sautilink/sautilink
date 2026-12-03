@@ -1,5 +1,7 @@
 package com.sautilink.nativeapp.feature.auth
 
+import com.sautilink.nativeapp.ui.components.sautiChristmasHat
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -84,7 +86,7 @@ internal fun NativeSignInIntro(onCreateAccount: () -> Unit, onLogin: () -> Unit)
                     .padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Image(painterResource(R.drawable.sautilink_logo), contentDescription = null,
-                        modifier = Modifier.size(width = 57.dp, height = 25.dp), contentScale = ContentScale.Fit)
+                        modifier = Modifier.size(width = 57.dp, height = 25.dp).sautiChristmasHat(logo = true), contentScale = ContentScale.Fit)
                     Image(painterResource(R.drawable.sautilink_wordmark_white), contentDescription = "SautiLink",
                         modifier = Modifier.size(width = 92.dp, height = 20.dp), contentScale = ContentScale.Fit)
                 }

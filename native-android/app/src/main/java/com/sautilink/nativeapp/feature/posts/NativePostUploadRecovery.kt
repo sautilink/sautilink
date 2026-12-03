@@ -23,13 +23,15 @@ internal fun retryablePostUploadFailure(error: Exception): Boolean {
  * After an uncertain single PUT, finalization confirms a committed transfer
  * before any bytes are sent again. Finalize and chunk completion are idempotent.
  */
+private suspend fun nativePostUploadRetryDelay(milliseconds: Long) { delay(milliseconds) }
+
 internal suspend fun finishNativePostUpload(
     plan: NativePostUploadPlan,
     checkActiveOwner: () -> Unit,
     transfer: suspend (Int) -> Unit,
     complete: suspend () -> Unit,
     finalize: suspend () -> JSONObject,
-    waitBeforeRetry: suspend (Long) -> Unit = { delay(it) }
+    waitBeforeRetry: suspend (Long) -> Unit = ::nativePostUploadRetryDelay
 ): JSONObject {
     suspend fun <T> retry(operation: suspend () -> T): T {
         var attempt = 0

@@ -20,6 +20,12 @@ internal fun soundtrackCircularDrift(positionMs: Long, targetMs: Long, clipDurat
     return minOf(delta, clipDurationMs - delta)
 }
 
+internal fun soundtrackSignedDrift(positionMs: Long, targetMs: Long, durationMs: Long): Long {
+    if (durationMs <= 0) return 0
+    val forward = ((targetMs - positionMs) % durationMs + durationMs) % durationMs
+    return if (forward > durationMs / 2) forward - durationMs else forward
+}
+
 internal fun videoSoundtrackReady(video: NativePostVideoClock?): Boolean = video == null ||
     video.current && video.frameReady && video.playing && video.player?.isPlaying == true &&
         video.player?.currentMediaItem?.mediaId == video.mediaId
@@ -53,23 +59,47 @@ internal fun NativeSyncedPostSoundtrack(player: Player, playbackKey: Any?, allow
         if (!latestPrepare() || !allowed || !videoSoundtrackReady(video) || video != null && clipDurationMs <= 0L) return@LaunchedEffect
         if (video == null) { player.setPlaybackSpeed(1f); latestStart(); return@LaunchedEffect }
         val videoPlayer = video.player ?: return@LaunchedEffect
+        var discontinuity = false
+        var firstAdvance = true
+        var correctedAt = android.os.SystemClock.elapsedRealtime()
+        val listener = object : Player.Listener {
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                discontinuity = true
+            }
+        }
+        videoPlayer.addListener(listener)
         player.setPlaybackSpeed(videoPlayer.playbackParameters.speed)
         player.seekTo(soundtrackVideoPosition(videoPlayer.currentPosition, clipDurationMs))
         latestStart()
+        try {
         while (isActive) {
             if (!videoSoundtrackReady(video)) player.pause()
             else {
                 val speed = videoPlayer.playbackParameters.speed
-                if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
                 if (!player.playWhenReady) latestStart()
                 // Do not repeatedly seek a buffering music source. Correct its
                 // phase once it can actually advance, including after a seek.
                 if (player.isPlaying) {
                     val target = soundtrackVideoPosition(videoPlayer.currentPosition, clipDurationMs)
-                    if (player.currentPosition >= clipDurationMs || soundtrackCircularDrift(player.currentPosition, target, clipDurationMs) > 120L) player.seekTo(target)
+                    val drift = soundtrackCircularDrift(player.currentPosition, target, clipDurationMs)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    // Real seeks/repeats need an immediate phase change. Ordinary decoder/clock
+                    // jitter uses a tiny speed adjustment, never repeated seek/rebuffer cycles.
+                    if (discontinuity || player.currentPosition >= clipDurationMs || firstAdvance && drift > 100L || drift > 650L && now - correctedAt > 2000L) {
+                        player.seekTo(target); discontinuity = false; correctedAt = now
+                        player.setPlaybackSpeed(speed)
+                    } else {
+                        val correction = if (drift in 100L..650L)
+                            if (soundtrackSignedDrift(player.currentPosition, target, clipDurationMs) > 0) 1.025f else .975f
+                            else 1f
+                        val adjusted = speed * correction
+                        if (kotlin.math.abs(player.playbackParameters.speed - adjusted) > .001f) player.setPlaybackSpeed(adjusted)
+                    }
+                    firstAdvance = false
                 }
             }
             delay(100L)
         }
+        } finally { videoPlayer.removeListener(listener) }
     }
 }

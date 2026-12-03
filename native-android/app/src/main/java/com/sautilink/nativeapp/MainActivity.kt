@@ -235,8 +235,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
     var messageDeepId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingMessagePeerId by rememberSaveable { mutableStateOf<String?>(null) }
     val productionAuth = remember(context.applicationContext) {
-        StagingAuthClient(BuildConfig.PRODUCTION_SUPABASE_PUBLISHABLE_KEY,
-            context.applicationContext, SautiBackend.PRODUCTION)
+        (context.applicationContext as SautiLinkApplication).productionAuth
     }
     var initialRestoreFinished by remember(productionAuth) { mutableStateOf(false) }
     val google = remember(context.applicationContext) { NativeGoogleSignIn(context.applicationContext) }
@@ -322,6 +321,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
     LaunchedEffect(productionAuth.account?.id, appResumeVersion) {
         if (productionAuth.account != null) {
             NativePushManager.sync(context, productionAuth)
+            runCatching { com.sautilink.nativeapp.feature.settings.NativeSettingsClient(productionAuth).initializeFollowingPostAlerts() }
             runCatching { NativeNotificationsClient(productionAuth).load() }
                 .onSuccess { notices -> unreadNotifications = notices.count { !it.isRead } }
         } else unreadNotifications = 0

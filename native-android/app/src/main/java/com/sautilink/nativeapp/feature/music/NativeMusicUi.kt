@@ -89,15 +89,16 @@ fun NativeMusicSession(auth: StagingAuthClient, onCreate: () -> Unit, feedEnable
     val coordinator = remember(auth.account?.id) { com.sautilink.nativeapp.feature.home.NativeFeedPlaybackCoordinator() }
     val active = controller.activeAudio(coordinator.activeGroup)
     DisposableEffect(player, coordinator) { onDispose { coordinator.release("feed-music") } }
-    val audio = active?.audio
+    val videoClock = controller.currentVideo(active?.postId)
+    val audio = active?.audio?.let { it.copy(durationMs = postSoundtrackClipDuration(it.durationMs, videoClock?.player?.duration)) }
     val allowed = feedEnabled && foreground && !blocked && !coordinator.isPaused(active?.postId) && !controller.commentsOpen && controller.details == null &&
         (NativePlaybackPreferences.autoplayEnabled || controller.manualPost == active?.postId)
-    val videoClock = controller.currentVideo(active?.postId)
     NativeSyncedPostSoundtrack(player,
         playbackKey = listOf(active?.postId, audio, feedEnabled, NativePlaybackPreferences.sessionMuted),
         allowed = allowed && audio != null, video = videoClock, clipDurationMs = audio?.durationMs ?: 0L,
         prepare = {
             if (audio == null || !feedEnabled) { player.stop(); player.clearMediaItems(); false }
+            else if (videoClock != null && (videoClock.player?.duration ?: 0L) <= 0L) false
             else {
                 preparePostSoundtrack(player, active?.postId.orEmpty(), audio.previewUrl())
                 player.volume = if (NativePlaybackPreferences.sessionMuted) 0f else audio.musicVolume
@@ -149,7 +150,11 @@ private fun audioTime(ms: Long) = "${ms / 60000}:${(ms / 1000 % 60).toString().p
 internal fun rememberPreviewPlayer(handleFocus: Boolean = true): ExoPlayer {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val player = remember(context) { ExoPlayer.Builder(context).build().apply {
+    val player = remember(context) { ExoPlayer.Builder(context)
+        .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).setDataSourceFactory(
+            androidx.media3.datasource.DefaultDataSource.Factory(context, NativeMusicLoopDataSourceFactory(
+                androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(com.sautilink.nativeapp.ui.components.NativePublicAssets.http)))))
+        .build().apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), handleFocus)
         setHandleAudioBecomingNoisy(true)
     } }

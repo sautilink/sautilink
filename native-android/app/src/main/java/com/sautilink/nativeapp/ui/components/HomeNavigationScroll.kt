@@ -21,6 +21,8 @@ internal class HomeNavigationScrollState {
     var hidden by mutableStateOf(false)
         private set
     private var distance = 0f
+    var returnToTopVisible by mutableStateOf(false)
+    var returnToTop: (() -> Unit)? = null
 
     fun scroll(consumedY: Float, threshold: Float) {
         if (!consumedY.isFinite() || !threshold.isFinite() || threshold <= 0f || consumedY == 0f) return

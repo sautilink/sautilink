@@ -10,6 +10,6 @@ export function notificationPostDestination(notification, post) {
   if (post.parent_post_id && (type === 'reply' || type === 'mention' || type === 'safety')) {
     return `${postPath(post.id)}?from=notification`;
   }
-  if (type === 'mention') return `${postPath(post.id)}?view=post`;
+  if (type === 'mention' || type === 'following_post') return `${postPath(post.id)}?view=post`;
   return postPath(post.id);
 }

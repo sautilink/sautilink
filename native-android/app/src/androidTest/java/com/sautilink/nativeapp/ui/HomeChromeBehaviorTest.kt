@@ -30,6 +30,25 @@ import org.junit.Test
 class HomeChromeBehaviorTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun returnToTopIsAlignedWithComposeAndDoesNotMoveItWhenHidden() {
+        var visible by mutableStateOf(true)
+        var top = 0
+        var create = 0
+        compose.setContent { MaterialTheme {
+            HomePostFloatingActions(visible, { top++ }, { create++ })
+        } }
+        val arrow = compose.onNodeWithContentDescription("Back to top").getUnclippedBoundsInRoot()
+        val plus = compose.onNodeWithContentDescription("Create a post").getUnclippedBoundsInRoot()
+        assertEquals((plus.top.value + plus.bottom.value) / 2f, (arrow.top.value + arrow.bottom.value) / 2f, 1f)
+        assertTrue(arrow.left < plus.left)
+        compose.onNodeWithContentDescription("Back to top").performClick()
+        compose.runOnIdle { assertEquals(1, top); visible = false }
+        compose.onNodeWithContentDescription("Back to top").assertDoesNotExist()
+        assertEquals(plus, compose.onNodeWithContentDescription("Create a post").getUnclippedBoundsInRoot())
+        compose.onNodeWithContentDescription("Create a post").performClick()
+        compose.runOnIdle { assertEquals(1, create) }
+    }
+
     @Test fun glassGradientStaysContinuousBehindTheLabels() {
         compose.setContent { SautiTheme(darkTheme = false) {
             Box(Modifier.width(340.dp).background(Color.White).testTag("glass-fixture")) {

@@ -1,5 +1,7 @@
 package com.sautilink.nativeapp.feature.auth
 
+import com.sautilink.nativeapp.ui.components.sautiChristmasHat
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,7 +65,7 @@ fun SautiStartupSplash() {
         Image(painter = painterResource(R.drawable.sautilink_logo),
             contentDescription = "SautiLink",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.width(176.dp).height(92.dp).alpha(opacity))
+            modifier = Modifier.width(176.dp).height(92.dp).alpha(opacity).sautiChristmasHat(logo = true))
     }
 }
 
