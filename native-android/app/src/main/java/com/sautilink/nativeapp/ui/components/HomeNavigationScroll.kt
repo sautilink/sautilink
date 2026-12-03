@@ -1,11 +1,17 @@
 package com.sautilink.nativeapp.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -36,6 +42,20 @@ internal class HomeNavigationScrollState {
 }
 
 internal val LocalHomeNavigationScroll = staticCompositionLocalOf<HomeNavigationScrollState?> { null }
+
+/** Only the tab row collapses; the logo/actions above it never move. The list
+ * retains its anchor and media width, and layout changes are not scroll input. */
+@Composable
+internal fun HomeScrollFeedTabs(hidden: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(visible = !hidden,
+        enter = expandVertically(tween(240, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) +
+            fadeIn(tween(240)),
+        exit = shrinkVertically(tween(240, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top) +
+            fadeOut(tween(180)),
+        modifier = Modifier.testTag("home-scroll-tabs")) {
+        Box(Modifier.then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier)) { content() }
+    }
+}
 
 @Composable
 internal fun rememberHomeNavigationScrollConnection(state: HomeNavigationScrollState?): NestedScrollConnection {

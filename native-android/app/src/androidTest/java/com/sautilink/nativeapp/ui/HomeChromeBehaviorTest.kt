@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,6 +111,64 @@ class HomeChromeBehaviorTest {
         } }
         compose.onNodeWithContentDescription("Home").assertIsDisplayed()
         compose.onNodeWithContentDescription("Short Videos").assertIsDisplayed()
+    }
+
+    @Test fun tabsAndBottomNavigationFollowTheSameDragWhileLogoStaysFixed() {
+        val state = HomeNavigationScrollState()
+        var selected by mutableStateOf("for_you")
+        compose.setContent { SautiTheme(darkTheme = false) {
+            val scroll = rememberHomeNavigationScrollConnection(state)
+            Box(Modifier.width(340.dp).height(620.dp)) {
+                Scaffold(topBar = {
+                    Column {
+                        Row(Modifier.fillMaxWidth().height(56.dp).testTag("fixed-logo-bar")) {
+                            Text("SautiLink · Stories · Rooms · Menu")
+                        }
+                        HomeScrollFeedTabs(state.hidden) {
+                            HomeFeedTabs(selected, { selected = it }, Modifier.padding(vertical = 6.dp))
+                        }
+                    }
+                }, bottomBar = {
+                    HomeScrollNavigation(state.hidden, true) { SautiBottomBar(0) {} }
+                }) { padding ->
+                    LazyColumn(Modifier.fillMaxSize().padding(padding).nestedScroll(scroll).testTag("tabs-feed")) {
+                        items(40, key = { it }) { Text("Post $it", Modifier.fillMaxWidth().height(150.dp)) }
+                    }
+                }
+            }
+        } }
+        val logo = compose.onNodeWithTag("fixed-logo-bar").getUnclippedBoundsInRoot()
+        val expandedFeed = compose.onNodeWithTag("tabs-feed").getUnclippedBoundsInRoot()
+        compose.onNodeWithTag("tabs-feed").performTouchInput {
+            swipeUp(startY = height * .8f, endY = height * .3f, durationMillis = 450)
+        }
+        compose.runOnIdle { assertTrue(state.hidden) }
+        compose.onNodeWithText("For You").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Home").assertDoesNotExist()
+        assertEquals(logo, compose.onNodeWithTag("fixed-logo-bar").getUnclippedBoundsInRoot())
+        val collapsedFeed = compose.onNodeWithTag("tabs-feed").getUnclippedBoundsInRoot()
+        assertEquals("No empty strip remains below the logo", logo.bottom.value, collapsedFeed.top.value, .5f)
+        assertTrue(collapsedFeed.top < expandedFeed.top)
+        assertEquals(expandedFeed.right - expandedFeed.left, collapsedFeed.right - collapsedFeed.left)
+        compose.onNodeWithTag("tabs-feed").performTouchInput {
+            swipeDown(startY = height * .2f, endY = height * .7f, durationMillis = 450)
+        }
+        compose.runOnIdle { assertFalse(state.hidden) }
+        compose.onNodeWithText("For You").assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithContentDescription("Home").assertIsDisplayed()
+        assertEquals(logo, compose.onNodeWithTag("fixed-logo-bar").getUnclippedBoundsInRoot())
+        compose.onNodeWithText("Trending").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals("trending", selected) }
+    }
+
+    @Test fun returningToTopRestoresHiddenTabsWithoutChangingSelectedMode() {
+        val state = HomeNavigationScrollState().apply { scroll(-40f, 12f) }
+        compose.setContent { MaterialTheme {
+            HomeScrollFeedTabs(state.hidden) { HomeFeedTabs("following", {}) }
+        } }
+        compose.onNodeWithText("Following").assertDoesNotExist()
+        compose.runOnIdle { state.show() }
+        compose.onNodeWithText("Following").assertIsDisplayed().assertIsSelected()
     }
 
     @Test fun compactGlassTabsRetainTouchTargetsSelectionAndLargeText() {

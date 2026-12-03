@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.sautilink.nativeapp.ui.components.LocalHomeNavigationScroll
+import com.sautilink.nativeapp.ui.components.HomeScrollFeedTabs
 import com.sautilink.nativeapp.ui.components.rememberHomeNavigationScrollConnection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -792,8 +793,10 @@ fun StagingFeedScreen(
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
-            HomeFeedTabs(mode, onSelect = { mode = it },
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            HomeScrollFeedTabs(hidden = homeNavigation?.hidden == true) {
+                HomeFeedTabs(mode, onSelect = { mode = it },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            }
           }
         }
     ) { insets ->
