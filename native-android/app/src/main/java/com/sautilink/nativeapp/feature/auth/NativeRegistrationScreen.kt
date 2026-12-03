@@ -5,6 +5,7 @@ import com.sautilink.nativeapp.ui.components.SautiCopyrightFooter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import com.sautilink.nativeapp.ui.components.SautiIcon as Icon
@@ -149,7 +150,7 @@ fun NativeRegistrationScreen(
             SautiAuthHero(signup = true, onBack = onBack, onSwitch = onLogin, canSwitch = !busy && !googleBusy)
         } else {
             Row(Modifier.padding(start = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBackIosNew, "Back") }
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
                 Text("Create account", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             }
         }

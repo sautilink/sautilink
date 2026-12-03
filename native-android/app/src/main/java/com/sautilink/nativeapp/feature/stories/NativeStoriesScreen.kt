@@ -112,7 +112,7 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
     val storyItems = groups.flatMap { group -> group.stories.map { group.author to it } }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Text("Stories", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             IconButton(onClick = { refresh++ }, enabled = !loading) { Icon(Icons.Rounded.Refresh, "Refresh stories") }
             IconButton(onClick = { create = true }, enabled = accountId != null) { Icon(Icons.Rounded.Add, "Create story", tint = MaterialTheme.colorScheme.primary) }

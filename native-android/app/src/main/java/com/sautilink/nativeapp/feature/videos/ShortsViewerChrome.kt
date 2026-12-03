@@ -97,12 +97,7 @@ private fun ShortsPill(icon: ImageVector, label: String, count: String? = null,
 
 @Composable
 internal fun ShortsCircleButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(modifier.size(44.dp).clip(CircleShape).background(Color(0xFF30363B).copy(alpha = .84f))
-        .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center) {
-        SautiIcon(icon, label, Modifier.size(25.dp).sautiActionFeedback(interaction), tint = Color.White)
-    }
+    SautiHeaderAction(icon, label, onClick, modifier)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

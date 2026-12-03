@@ -19,6 +19,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.sautilink.nativeapp.ui.components.SautiHeaderAction
+import com.sautilink.nativeapp.feature.home.FeedRefreshContainer
+import com.sautilink.nativeapp.ui.components.LocalFloatingNavigationPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Edit
@@ -97,8 +102,8 @@ fun NativeProfileScreen(
     val context = LocalContext.current
     val account = auth.account
     val accountId = account?.id
-    var moreOpen by remember { mutableStateOf(false) }
-    var aboutOpen by remember { mutableStateOf(false) }
+    var moreOpen by remember(username, accountId) { mutableStateOf(false) }
+    var aboutOpen by remember(username, accountId) { mutableStateOf(false) }
     var canMessage by remember(username, accountId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ownerRoute = username == null
@@ -106,11 +111,11 @@ fun NativeProfileScreen(
     val returnKey = "profile-navigation:${username ?: "own"}"
     val returnInitial = remember(presentations, accountId, username) { readProfileReturnPresentation(presentations.store, returnKey) }
     val catalogInitial = remember(presentations, accountId) { readProfileCatalogPresentation(presentations.store) }
-    val profileScroll = rememberScrollState()
+    val profileScroll = key(accountId, username) { rememberLazyListState() }
     var returnScrollRestored by remember(username, accountId) { mutableStateOf(!returnInitial.restored) }
     var activityReady by remember(username, accountId) { mutableStateOf(false) }
     DisposableEffect(presentations, username, accountId) {
-        onDispose { presentations.save(returnKey, returnInitial.revision, ProfileReturnPresentation(profileScroll.value)) }
+        onDispose { presentations.save(returnKey, returnInitial.revision, ProfileReturnPresentation(profileScroll.firstVisibleItemScrollOffset, profileScroll.firstVisibleItemIndex)) }
     }
     var refresh by remember(username, accountId) { mutableIntStateOf(0) }
     var profile by remember(username, accountId) { mutableStateOf<NativeProfile?>(null) }
@@ -183,7 +188,7 @@ fun NativeProfileScreen(
         if (profile == null || !activityReady || returnScrollRestored) return@LaunchedEffect
         // Fresh authorization precedes restoring content position; no old privacy grant is reused.
         withFrameNanos { }; withFrameNanos { }
-        profileScroll.scrollTo(returnInitial.snapshot.scroll.coerceAtMost(profileScroll.maxValue))
+        profileScroll.scrollToItem(returnInitial.snapshot.firstIndex.coerceAtMost((profileScroll.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)), returnInitial.snapshot.scroll)
         returnScrollRestored = true
     }
 
@@ -204,36 +209,28 @@ fun NativeProfileScreen(
         catch (e: Exception) { actionError = e.message ?: "Could not load safety controls." }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-        .verticalScroll(profileScroll).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null || edit || connectionList != null) {
-                IconButton(onClick = {
-                    when {
-                        edit -> edit = false
-                        connectionList != null -> connectionList = null
-                        else -> onBack?.invoke()
+    val profileMenu: @Composable () -> Unit = {
+        Box {
+            SautiHeaderAction(Icons.Rounded.MoreHoriz, "More profile options", { moreOpen = true }, enabled = profile != null)
+            DropdownMenu(expanded = moreOpen && ownerRoute, onDismissRequest = { moreOpen = false }) {
+                DropdownMenuItem(text = { Text("Copy profile link") }, leadingIcon = { Icon(Icons.Rounded.Public, null) }, onClick = {
+                    moreOpen = false
+                    profile?.username?.let { handle ->
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("SautiLink profile", "https://sautilink.com/u/$handle"))
+                        android.widget.Toast.makeText(context, "Profile link copied", android.widget.Toast.LENGTH_SHORT).show()
                     }
-                }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                })
+                DropdownMenuItem(text = { Text("Share profile") }, leadingIcon = { Icon(com.sautilink.nativeapp.ui.components.SautiPostIcons.Share, null) }, onClick = {
+                    moreOpen = false
+                    profile?.username?.let { handle -> runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "https://sautilink.com/u/$handle") }, "Share profile")) } }
+                })
+                DropdownMenuItem(text = { Text("Edit profile") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { moreOpen = false; edit = true })
+                DropdownMenuItem(text = { Text("Dashboard") }, leadingIcon = { Icon(Icons.Rounded.Dashboard, null) }, onClick = { moreOpen = false; onOpenDashboard() })
+                DropdownMenuItem(text = { Text("Refresh profile") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { moreOpen = false; refresh++ })
             }
-            Text(when {
-                edit -> "Edit profile"
-                connectionList != null -> connectionList!!.replaceFirstChar { it.uppercase() }
-                ownerRoute -> "My Profile"
-                else -> "Profile"
-            }, style = MaterialTheme.typography.headlineSmall, fontFamily = SautiHeaderFont, modifier = Modifier.weight(1f))
-            if (!edit && account != null) {
-                if (ownerRoute) {
-                    IconButton(onClick = { refresh++ }, enabled = !loading) {
-                        Icon(Icons.Rounded.Refresh, "Refresh profile")
-                    }
-                } else {
-                    Box {
-                        IconButton(onClick = { moreOpen = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.MoreHoriz, "More profile options")
-                        }
-                        DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                        DropdownMenu(expanded = moreOpen && !ownerRoute, onDismissRequest = { moreOpen = false }) {
                             DropdownMenuItem(text = { Text("Share profile") },
                                 leadingIcon = { Icon(com.sautilink.nativeapp.ui.components.SautiPostIcons.Share, null, Modifier.size(20.dp)) }, onClick = {
                                 moreOpen = false
@@ -258,9 +255,29 @@ fun NativeProfileScreen(
                                 leadingIcon = { Icon(Icons.Rounded.Info, null, Modifier.size(20.dp)) },
                                 onClick = { moreOpen = false; aboutOpen = true })
                         }
-                    }
-                }
-            }
+        }
+    }
+    val activityItems = if (account != null && profile != null && !edit && connectionList == null)
+        rememberProfileActivityItems(auth, profile!!, ownerRoute, refresh,
+            onOpenPost, onOpenPosts, onOpenProfile, onContentReady = { activityReady = true },
+            relationshipRevision = relationshipRevision, following = following) else null
+    LaunchedEffect(edit, connectionList) { if (edit || connectionList != null) profileScroll.scrollToItem(0) }
+    val bottomSpace = LocalFloatingNavigationPadding.current + 24.dp
+    FeedRefreshContainer(isRefreshing = loading && profile != null, refreshEnabled = account != null && !loading && !edit && connectionList == null,
+        newPostsAvailable = false, onRefresh = { refresh++ }, onNewPosts = {}, modifier = Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), state = profileScroll,
+        contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    item("profile-header") {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+        .then(if (edit || connectionList != null || profile == null) Modifier.padding(horizontal = 14.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        if (edit || connectionList != null || profile == null) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", {
+                when { edit -> edit = false; connectionList != null -> connectionList = null; else -> onBack?.invoke() }
+            })
+            Spacer(Modifier.width(12.dp))
+            if (edit || connectionList != null) Text(if (edit) "Edit profile" else connectionList.orEmpty().replaceFirstChar { it.uppercase() },
+                style = MaterialTheme.typography.headlineSmall, fontFamily = SautiHeaderFont)
         }
 
         if (account == null) {
@@ -337,33 +354,17 @@ fun NativeProfileScreen(
                     IdentityEditor(client, member, onChanged = { edit = false; refresh++ })
                 } else {
                     val category = categoryCatalog.firstOrNull { it.slug == member.categorySlug }
-                    Surface(shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .3f))) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Box(Modifier.fillMaxWidth().height(176.dp)) {
-                                if (member.hasHeader) {
-                                    AuthorizedImage(
-                                        auth,
-                                        "/api/profile-media/${member.username}/header?v=${member.headerRevision}-$refresh",
-                                        "${member.displayName}'s profile cover",
-                                        modifier = Modifier.fillMaxWidth().height(140.dp)
-                                            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                                    )
-                                } else {
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth().height(140.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                                    ) { }
-                                }
-                                ProfileStoryAvatarFrame(active = activeProfileStory,
-                                    onOpen = { onOpenStories(member.username) },
-                                    modifier = Modifier.align(Alignment.BottomStart)
-                                        .padding(start = 14.dp)) {
+                    Column(Modifier.fillMaxWidth()) {
+                            ProfileCoverHeader(cover = {
+                                if (member.hasHeader) AuthorizedImage(auth,
+                                    "/api/profile-media/${member.username}/header?v=${member.headerRevision}-$refresh",
+                                    "${member.displayName}'s profile cover", Modifier.matchParentSize())
+                            }, avatar = {
+                                ProfileStoryAvatarFrame(active = activeProfileStory, onOpen = { onOpenStories(member.username) }) {
                                     ProfileAvatar(auth, member, 86, revision = refresh)
                                 }
-                            }
+                            }, back = { SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { onBack?.invoke() }) },
+                                more = profileMenu)
                             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically,
@@ -514,14 +515,15 @@ fun NativeProfileScreen(
                                 }
                             }
                         }
-                    }
-                    ProfileActivitySection(
-                        auth = auth, profile = member, owner = ownerRoute,
-                        refreshKey = refresh, onOpenPost = onOpenPost,
-                        relationshipRevision = relationshipRevision, following = following,
-                        onManagePosts = onOpenPosts, onOpenProfile = onOpenProfile,
-                        onContentReady = { activityReady = true }
-                    )
+                }
+            }
+        }
+    }
+    }
+    activityItems?.invoke(this)
+    if (account != null && profile != null && !edit && connectionList == null) item("profile-safety") {
+        val member = profile!!
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!ownerRoute && member.id != account.id) {
                         Surface(shape = SautiShape.Card, color = MaterialTheme.colorScheme.surfaceContainer) {
                             Column(Modifier.fillMaxWidth().padding(16.dp),
@@ -567,9 +569,9 @@ fun NativeProfileScreen(
                         if (safetyNote != null) Text(safetyNote.orEmpty(), color = MaterialTheme.colorScheme.primary)
                     }
                     if (actionError != null) ProfileNotice(actionError.orEmpty())
-                }
-            }
         }
+    }
+    }
     }
 
     if (aboutOpen && profile != null) {

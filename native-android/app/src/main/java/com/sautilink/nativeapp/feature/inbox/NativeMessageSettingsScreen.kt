@@ -108,9 +108,7 @@ internal fun NativeMessageSettingsScreen(
     var autoPhotos by remember { mutableStateOf(preferences.autoPhotos) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
-            }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Text("Chat settings", style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f))
         }

@@ -265,6 +265,20 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
         context.applicationContext.getSharedPreferences("sautilink_native_welcome_v1", Context.MODE_PRIVATE)
     }
     val activeAccountId = productionAuth.account?.id
+    var inlineVideoReturnDetail by rememberSaveable(activeAccountId) { mutableStateOf<String?>(null) }
+    var inlineVideoReturnProfile by rememberSaveable(activeAccountId) { mutableStateOf("") }
+    var inlineVideoReturnMemberOrigin by rememberSaveable(activeAccountId) { mutableStateOf<String?>(null) }
+    fun openVideos() { inlineVideoReturnDetail = null; detail = "videos" }
+    fun closeVideos() {
+        if (inlineVideoReturnDetail == "member-profile") {
+            viewedProfileHandle = inlineVideoReturnProfile
+            memberProfileReturn = inlineVideoReturnMemberOrigin
+        }
+        detail = inlineVideoReturnDetail
+        inlineVideoReturnDetail = null
+        inlineVideoReturnProfile = ""
+        inlineVideoReturnMemberOrigin = null
+    }
     var dmConversationOpen by remember(activeAccountId) { mutableStateOf(false) }
     LaunchedEffect(activeAccountId) { if (activeAccountId != null) showLogin = false }
     var homeRequest by remember(activeAccountId) { mutableStateOf<com.sautilink.nativeapp.feature.home.HomeFeedRequest?>(null) }
@@ -348,6 +362,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
     }
     LaunchedEffect(pendingPushRoute) {
         val route = pendingPushRoute ?: return@LaunchedEffect
+        inlineVideoReturnDetail = null
         val path = route.substringBefore('?').trimEnd('/')
         if (BuildConfig.DEBUG) Log.d("SautiPushRoute", "apply accepted route")
         when {
@@ -482,6 +497,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
             detail == "dashboard" -> detail = dashboardReturn
             detail == "production-profile" -> detail = profileReturn
             detail == "member-profile" -> detail = memberProfileReturn
+            detail == "videos" -> closeVideos()
             detail == "my-posts" -> detail = null
             detail == "post" -> detail = postReturn
             detail == "stories" -> { detail = storyReturn; storyDeepId = null; storyProfile = null }
@@ -598,6 +614,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                     unreadNotifications = unreadNotifications,
                     showComposerButton = detail == null && root == 0,
                     onTabSelected = { tab ->
+                        inlineVideoReturnDetail = null
                         entityExploreActive = false
                         menuEntryDestination = null
                         when (tab) {
@@ -608,6 +625,12 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                             4 -> { detail = "videos" }
                             5 -> { detail = null; root = 4 }
                         }
+                    },
+                    onOpenInlineVideo = {
+                        inlineVideoReturnDetail = detail
+                        inlineVideoReturnProfile = viewedProfileHandle
+                        inlineVideoReturnMemberOrigin = memberProfileReturn
+                        detail = "videos"
                     },
                     onCreatePost = { composerOpen = true },
                     destinationContent = {
@@ -768,7 +791,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                             viewedProfileHandle = handle; memberProfileReturn = "post"; detail = "member-profile"
                         }, initialComments = false)
                     "videos" -> ProductionShortVideosScreen(auth = productionAuth,
-                        onBack = { detail = null }, onSignIn = { detail = "production-auth" },
+                        onBack = ::closeVideos, onSignIn = { detail = "production-auth" },
                         onOpenProfile = { handle ->
                             viewedProfileHandle = handle; memberProfileReturn = "videos"; detail = "member-profile"
                         }, onOpenPost = { id -> notificationPostId = id; postReturn = "videos"; detail = "post" })
@@ -797,7 +820,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                             unseenStories = storiesFeed.unreadCount(activeAccountId, storiesClock),
                             onOpenNotifications = { menuEntryDestination = null; detail = "notifications" },
                             onOpenSettings = { detail = "settings" },
-                            onOpenVideos = { detail = "videos" },
+                            onOpenVideos = ::openVideos,
                             onOpenRooms = { detail = "rooms" },
                             onOpenProfile = { handle -> viewedProfileHandle = handle; memberProfileReturn = null; detail = "member-profile" },
                             onOpenPost = { id -> notificationPostId = id; postReturn = null; detail = "post" }
@@ -822,7 +845,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                             onOpenProfile = { handle -> viewedProfileHandle = handle; memberProfileReturn = null; detail = "member-profile" },
                             initialConversationId = messageDeepId,
                             onDeepLinkConsumed = { messageDeepId = null })
-                        4 -> NativeProfileScreen(auth = productionAuth,
+                        4 -> NativeProfileScreen(auth = productionAuth, onBack = { root = 0 },
                             onOpenStories = { handle -> storyProfile = handle; storyDeepId = null; storyReturn = null; detail = "stories" },
                             onSignIn = { detail = "production-auth" },
                             onOpenProfile = { handle -> viewedProfileHandle = handle; memberProfileReturn = null; detail = "member-profile" },
@@ -840,7 +863,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                             unseenStories = storiesFeed.unreadCount(activeAccountId, storiesClock),
                             onOpenNotifications = { menuEntryDestination = null; detail = "notifications" },
                             onOpenSettings = { detail = "settings" },
-                            onOpenVideos = { detail = "videos" },
+                            onOpenVideos = ::openVideos,
                             onOpenRooms = { detail = "rooms" },
                             onOpenProfile = { handle -> viewedProfileHandle = handle; memberProfileReturn = null; detail = "member-profile" },
                             onOpenPost = { id -> notificationPostId = id; postReturn = null; detail = "post" }

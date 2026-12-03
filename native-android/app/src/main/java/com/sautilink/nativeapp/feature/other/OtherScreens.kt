@@ -248,7 +248,7 @@ private fun OtherSectionHeading(title: String, icon: ImageVector) {
 @Composable
 private fun DetailHeader(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBackIosNew, "Back") }
+        com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBackIosNew, "Back", onBack)
         Spacer(Modifier.width(7.dp))
         Text(title, style = MaterialTheme.typography.headlineMedium)
     }

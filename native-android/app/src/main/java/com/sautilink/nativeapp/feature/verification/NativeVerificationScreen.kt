@@ -107,7 +107,7 @@ fun NativeVerificationScreen(auth: StagingAuthClient, onBack: () -> Unit) {
     val canApply = auth.account != null && verified == false && !active && !cooldown && !busy
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Text("Verification", fontFamily = SautiHeaderFont, style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Icon(Icons.Rounded.VerifiedUser, null, tint = MaterialTheme.colorScheme.primary)

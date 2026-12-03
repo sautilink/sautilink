@@ -309,6 +309,7 @@ internal class NativePlaybackRead {
     internal var ownerId: String? = null
     internal var sourceAttempt: Int = -1
     internal var resolvedAtMillis: Long = 0
+    internal var gatewayFallbackPath: String? = null
     var source by mutableStateOf<NativeVideoSource?>(null)
         internal set
     var loading by mutableStateOf(false)
@@ -318,7 +319,7 @@ internal class NativePlaybackRead {
     var failure by mutableStateOf(false)
         internal set
     internal var attempt by mutableIntStateOf(0)
-    fun retry() { attempt++ }
+    fun retry() { gatewayFallbackPath = null; attempt++ }
 }
 
 /** Only the open Story viewer owns this two-entry, memory-only handoff. Preparing
@@ -446,7 +447,9 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                     return awaitPlaybackMetadata(playbackMetadataClient.newCall(request), mediaId)
                 }
                 val bytes = if (metadataPermit == null) fetchMetadata() else metadataPermit.withPermit { fetchMetadata() }
-                val source = parseNativeVideoSource(auth.mediaOrigin, metadataPath, bytes, System.currentTimeMillis())
+                val descriptor = parseNativeVideoSource(auth.mediaOrigin, metadataPath, bytes, System.currentTimeMillis())
+                val source = state.gatewayFallbackPath?.takeIf { authenticatedVideoUrl(auth.mediaOrigin, auth.mediaOrigin + it) }
+                    ?.let { NativeVideoSource(descriptor.mediaId, auth.mediaOrigin + it, false) } ?: descriptor
                 currentCoroutineContext().ensureActive()
                 if (auth.account?.id != account || !latestEnabled || state.attempt != requestAttempt || source.mediaId != mediaId)
                     throw CancellationException("Playback owner changed")

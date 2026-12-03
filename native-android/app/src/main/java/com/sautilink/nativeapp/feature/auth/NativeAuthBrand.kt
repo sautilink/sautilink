@@ -131,13 +131,8 @@ internal fun SautiAuthHero(
                 fadeEnd = .94f
             )
             if (onBack != null) {
-                val interaction = remember { MutableInteractionSource() }
-                IconButton(onClick = onBack, interactionSource = interaction,
-                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
-                        .authPress(interaction).background(colors.surface, SautiShape.Pill)) {
-                    SautiIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(21.dp),
-                        tint = colors.onSurface)
-                }
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack,
+                    Modifier.align(Alignment.TopStart).padding(10.dp))
             }
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

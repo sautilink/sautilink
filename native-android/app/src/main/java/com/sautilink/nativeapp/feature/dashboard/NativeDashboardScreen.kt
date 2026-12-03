@@ -113,9 +113,7 @@ internal fun NativeDashboardScreen(
     Column(Modifier.fillMaxSize().background(colors.background)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = if (monetisation) ({ monetisation = false }) else onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = colors.ink)
-            }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", if (monetisation) ({ monetisation = false }) else onBack)
             Text(if (monetisation) "Monetisation" else "Dashboard", Modifier.weight(1f), fontFamily = SautiHeaderFont,
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.ink)
             if (!monetisation) IconButton(onClick = { refresh++ }, enabled = accountId != null && !loading) {

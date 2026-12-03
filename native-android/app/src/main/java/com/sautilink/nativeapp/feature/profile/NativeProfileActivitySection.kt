@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import com.sautilink.nativeapp.ui.components.SautiIcon as Icon
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,7 +65,7 @@ private val activityTabs = listOf(
 
 /** Web-parity profile categories from the same authorization-aware server RPCs. */
 @Composable
-internal fun ProfileActivitySection(
+internal fun rememberProfileActivityItems(
     auth: StagingAuthClient,
     profile: NativeProfile,
     owner: Boolean,
@@ -74,7 +76,7 @@ internal fun ProfileActivitySection(
     onContentReady: () -> Unit = {},
     relationshipRevision: Int = 0,
     following: Boolean? = null,
-) {
+): LazyListScope.() -> Unit {
     val client = remember(auth) { NativeProfileActivityClient(auth) }
     val presentations = rememberSessionScreenPresentationAccess()
     val returnKey = "profile-activity-navigation:${profile.id}"
@@ -167,7 +169,8 @@ internal fun ProfileActivitySection(
     }
 
     val permissions = state
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val header: @Composable () -> Unit = {
+      Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.BarChart, null, Modifier.size(21.dp),
                 tint = MaterialTheme.colorScheme.primary)
@@ -226,67 +229,7 @@ internal fun ProfileActivitySection(
                 }
             }
         }
-        if (busy && entries.isEmpty()) repeat(2) { SautiPostSkeleton() }
-        if (error != null) {
-            Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { revision++ }) { Text("Try again") }
-        }
-        if (!busy && error == null) {
-            if (selected == "posts" && pinned.isNotEmpty()) {
-                Text("Pinned", fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.labelLarge)
-                pinned.forEach { item ->
-                    ProfileActivityCard(
-                        auth, item, owner, onOpenPost, onManagePosts, onOpenProfile,
-                        onTogglePin = { itemId, next ->
-                            scope.launch {
-                                try { client.setPinned(itemId, next); revision++ }
-                                catch (e: Exception) { error = e.message ?: "Could not update pinned post." }
-                            }
-                        }
-                    )
-                }
-            }
-            if (selected == "hashtags") {
-                hashtags.forEach { tag ->
-                    Surface(shape = RoundedCornerShape(15.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            SautiEntityText("#${tag.label}", style = MaterialTheme.typography.titleMedium)
-                            Text("${tag.count} uses",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            } else {
-                entries.forEach { item ->
-                    ProfileActivityCard(
-                        auth, item, owner, onOpenPost, onManagePosts, onOpenProfile,
-                        onTogglePin = { itemId, next ->
-                            scope.launch {
-                                try { client.setPinned(itemId, next); revision++ }
-                                catch (e: Exception) { error = e.message ?: "Could not update pinned post." }
-                            }
-                        }
-                    )
-                }
-            }
-            if (hasMore) {
-                OutlinedButton(onClick = { pageIndex++ }, modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
-                    Text("Load more")
-                }
-            }
-            if (entries.isEmpty() && pinned.isEmpty() && hashtags.isEmpty()) {
-                Text("Nothing to show here yet.",
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+      }
     }
     if (privacyDialog && permissions?.owner == true) {
         var likes by remember(privacyDialog) { mutableStateOf(permissions.likesPrivacy) }
@@ -327,6 +270,55 @@ internal fun ProfileActivitySection(
             }
         )
     }
+    val postEntries = (pinned + entries).filterNot { it.isComment }.distinctBy { it.id }
+    val feedContext = com.sautilink.nativeapp.feature.videos.ShortsFeedContext(
+        postEntries.map(::profileActivityFeedPost), postEntries.associate { it.id to it.liked },
+        postEntries.associate { it.id to it.saved }, postEntries.associate { it.id to it.reposted },
+        if (following == null) emptyMap() else mapOf(profile.id to following))
+    fun togglePin(itemId: String, next: Boolean) {
+        scope.launch {
+            try { client.setPinned(itemId, next); revision++ }
+            catch (e: Exception) { error = e.message ?: "Could not update pinned post." }
+        }
+    }
+    return {
+        item("profile-activity-header") { header() }
+        if (busy && entries.isEmpty() && pinned.isEmpty()) items(2, key = { "profile-skeleton:$it" }) { SautiPostSkeleton() }
+        if (error != null) item("profile-activity-error") {
+            Column(Modifier.padding(horizontal = 14.dp)) {
+                Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { revision++ }) { Text("Try again") }
+            }
+        }
+        if (permissions?.allowed?.get(selected) == true) {
+            if (selected == "posts" && pinned.isNotEmpty()) {
+                item("profile-pinned-label") { Text("Pinned", Modifier.padding(horizontal = 14.dp),
+                    fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge) }
+                items(pinned, key = { "profile-pin:${it.id}" }) { item ->
+                    ProfileActivityCard(auth, item, owner, onOpenPost, onManagePosts, onOpenProfile, ::togglePin, feedContext)
+                }
+            }
+            if (selected == "hashtags") items(hashtags, key = { "profile-tag:${it.label}" }) { tag ->
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SautiEntityText("#${tag.label}", style = MaterialTheme.typography.titleMedium)
+                    Text("${tag.count} uses", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else items(entries, key = { "profile-activity:$selected:${it.id}" }) { item ->
+                ProfileActivityCard(auth, item, owner, onOpenPost, onManagePosts, onOpenProfile, ::togglePin, feedContext)
+            }
+            if (hasMore) item("profile-activity-more") {
+                Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
+                    if (busy) CircularProgressIndicator(Modifier.size(24.dp))
+                    else OutlinedButton(onClick = { pageIndex++ }, shape = RoundedCornerShape(16.dp)) { Text("Load more") }
+                }
+            }
+            if (!busy && error == null && entries.isEmpty() && pinned.isEmpty() && hashtags.isEmpty()) item("profile-activity-empty") {
+                Text("Nothing to show here yet.", Modifier.fillMaxWidth().padding(24.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+
 }
 
 @Composable
@@ -354,14 +346,15 @@ private fun ActivityVisibilityPicker(label: String, value: String, onSelect: (St
 }
 
 @Composable
-private fun ProfileActivityCard(
+internal fun ProfileActivityCard(
     auth: StagingAuthClient,
     item: ProfileActivityEntry,
     owner: Boolean,
     onOpenPost: (String) -> Unit,
     onManagePosts: () -> Unit,
     onOpenProfile: (String) -> Unit,
-    onTogglePin: (String, Boolean) -> Unit
+    onTogglePin: (String, Boolean) -> Unit,
+    feedContext: com.sautilink.nativeapp.feature.videos.ShortsFeedContext
 ) {
     val actions = remember(auth) { PostInteractionsClient(auth) }
     val context = LocalContext.current
@@ -388,8 +381,6 @@ private fun ProfileActivityCard(
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f)),
         modifier = Modifier.fillMaxWidth().postAudioVisibility(item.id, item.audio)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -441,9 +432,18 @@ private fun ProfileActivityCard(
                         fontSize = 15.sp, lineHeight = 21.sp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
             }
-            if (item.media.isNotEmpty()) PostMediaGallery(auth, item.media, playbackGroup = item.id,
-                originalAudioVolume = item.audio?.originalVolume ?: 1f,
-                onDoubleTapLike = if (!item.isComment && auth.account != null) ({ changeLike(likeOnly = true) }) else null)
+            if (item.media.isNotEmpty()) {
+                val shorts = com.sautilink.nativeapp.feature.videos.LocalNativeShortsSession.current
+                PostMediaGallery(auth, item.media, playbackGroup = item.id,
+                    homeVideoFraming = true, fillPhotoFrame = true, bufferingOverlayEnabled = true,
+                    originalAudioVolume = item.audio?.originalVolume ?: 1f,
+                    onOpenVideo = if (shorts != null && !item.isComment) { media, position, poster ->
+                        if (shorts.owner == auth.account?.id) shorts.open(profileActivityFeedPost(item), media.id, position, poster,
+                            feedContext.copy(likes = feedContext.likes + (item.id to liked),
+                                saves = feedContext.saves + (item.id to saved), reposts = feedContext.reposts + (item.id to reposted)))
+                    } else null,
+                    onDoubleTapLike = if (!item.isComment && auth.account != null) ({ changeLike(likeOnly = true) }) else null)
+            }
             if (failure != null) Text(failure.orEmpty(), color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodySmall)
             if (!item.isComment) SautiPostActionRow(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp), actions = {
@@ -499,3 +499,7 @@ private fun ProfileAction(
     com.sautilink.nativeapp.feature.home.CompactPostAction(icon, description, count, modifier,
         onClick = onClick, selected = selected)
 }
+
+internal fun profileActivityFeedPost(item: ProfileActivityEntry) = com.sautilink.nativeapp.feature.home.StagingFeedPost(
+    item.id, item.authorId, item.authorName, item.authorHandle, item.verified, item.badgeType,
+    item.body, item.postedAt, item.likes, item.comments, item.reposts, item.media.size, item.media, item.hasAvatar, item.audio)

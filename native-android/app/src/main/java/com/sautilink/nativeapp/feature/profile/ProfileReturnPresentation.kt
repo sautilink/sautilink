@@ -5,7 +5,7 @@ import com.sautilink.nativeapp.ui.state.SessionScreenPresentationStore
 import com.sautilink.nativeapp.ui.state.SessionPresentationInitial
 import com.sautilink.nativeapp.ui.state.readSessionPresentationInitial
 
-internal data class ProfileReturnPresentation(val scroll: Int) : SessionScreenPresentation
+internal data class ProfileReturnPresentation(val scroll: Int, val firstIndex: Int = 0) : SessionScreenPresentation
 internal data class ProfileActivityReturnPresentation(val tab: String) : SessionScreenPresentation
 /** Public taxonomy labels only; category saves still validate the live catalog. */
 internal data class ProfileCatalogPresentation(val categories: List<ProfileProfessionalCategory>) : SessionScreenPresentation

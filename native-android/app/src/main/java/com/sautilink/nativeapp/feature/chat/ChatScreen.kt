@@ -72,9 +72,7 @@ fun ChatScreen(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 9.dp, top = 6.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Rounded.ArrowBackIosNew, "Back to messages", tint = MaterialTheme.colorScheme.primary)
-            }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBackIosNew, "Back to messages", onBack)
             SautiAvatar(contactInitials, Modifier.size(43.dp), Color(0xFFAD5695))
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(contactName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

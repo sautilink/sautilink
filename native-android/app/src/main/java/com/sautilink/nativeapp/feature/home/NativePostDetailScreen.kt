@@ -109,12 +109,10 @@ fun NativePostDetailScreen(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = {
-                if (commentsMode) { commentsMode = false; highlightedComment = null }
-                else onBack()
-            }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = SautiColors.Red)
-            }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", {
+                if (commentsMode) { commentsMode = false; highlightedComment = null } else onBack()
+            })
+            Spacer(Modifier.width(8.dp))
             Text("Post", fontFamily = SautiHeaderFont,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))

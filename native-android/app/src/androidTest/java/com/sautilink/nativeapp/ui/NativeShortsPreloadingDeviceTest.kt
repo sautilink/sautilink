@@ -85,6 +85,8 @@ class NativeShortsPreloadingDeviceTest {
         val active = AtomicInteger()
         var dualVariants = false
         val manifestDelayMs = java.util.concurrent.atomic.AtomicLong()
+        val failingManifestMedia = AtomicReference<String?>()
+        val failedManifestOpens = AtomicInteger()
         val blockedMedia = AtomicReference<String?>()
         val blockedReadEntered = CountDownLatch(1)
         val releaseBlockedRead = CountDownLatch(1)
@@ -107,6 +109,10 @@ class NativeShortsPreloadingDeviceTest {
                 val number = (1..7).firstOrNull { id(it) == mediaId } ?: throw IOException("Unknown synthetic media ID")
                 val path = paths.firstOrNull { opaque(it) == spec.uri.lastPathSegment }
                     ?: throw IOException("Unknown synthetic resource")
+                if (mediaId == failingManifestMedia.get() && path.endsWith(".m3u8")) {
+                    failedManifestOpens.incrementAndGet()
+                    throw androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(502, "Fixture", null, emptyMap(), spec, byteArrayOf())
+                }
                 val bytes = when (path) {
                     "master.m3u8" -> ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=640x360,FRAME-RATE=30.0${if (dualVariants) ",CODECS=\"avc1.42c01e\"" else ""}\n${url(number, "360.m3u8")}\n" +
                         if (dualVariants) "#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=720x1280,FRAME-RATE=30.0,CODECS=\"avc1.42c01e\"\n${url(number, "720.m3u8")}\n" else "").toByteArray()
@@ -602,6 +608,26 @@ class NativeShortsPreloadingDeviceTest {
                 assertFalse(h.preload.player.playWhenReady)
             }
             assertEquals("No bytes may escape the blocked synthetic segment after cancellation", 0L, h.factory.segmentBytes(2))
+        } finally { h.close() }
+    }
+
+    @Test fun aFailedFutureManifestIsEvictedInsteadOfHandingItsCachedFatalErrorToTheViewer() {
+        val h = Harness()
+        try {
+            h.mount()
+            h.factory.failingManifestMedia.set(id(2))
+            compose.runOnIdle { h.preload.update(0, h.sources.getValue(2), true) }
+            await { h.factory.failedManifestOpens.get() > 0 && h.preload.sourceFor(h.sources.getValue(2), 1) == null }
+            compose.runOnIdle {
+                assertNull(h.preload.player.playerError)
+                assertTrue(h.preload.player.isPlaying)
+                assertNull(h.preload.sourceFor(h.sources.getValue(2), 1))
+            }
+            h.factory.failingManifestMedia.set(null)
+            await(8_000L) { h.preload.sourceFor(h.sources.getValue(2), 1) != null }
+            compose.runOnIdle { assertTrue(h.preload.attach(h.sources.getValue(2), 1, 0L, true)) }
+            await { h.frameCount(2) > 0 && h.preload.player.isPlaying }
+            compose.runOnIdle { assertNull(h.preload.player.playerError) }
         } finally { h.close() }
     }
 

@@ -62,6 +62,8 @@ import com.sautilink.nativeapp.ui.components.rememberNativeHlsQualities
 import com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe
 import com.sautilink.nativeapp.ui.components.NativeVideoStartupStage
 import com.sautilink.nativeapp.ui.components.nativePlaybackNeedsRetry
+import com.sautilink.nativeapp.ui.components.nativeVideoHttpStatus
+import com.sautilink.nativeapp.ui.components.recoverNativeVideoGatewayFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -410,8 +412,13 @@ private fun InlineFeedVideo(
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                requestError = "Video could not play. Tap retry."
                 if (adaptive) logVideoPlaybackFailure(VideoPlaybackScope.HOME, error, player)
+                if (auth.account?.id == playbackOwner && handedPlayback[0]?.owns(player) != true &&
+                    recoverNativeVideoGatewayFailure(playbackRead, playbackOwner, auth.mediaOrigin,
+                        media.id, mediaPath, nativeVideoHttpStatus(error))) {
+                    firstFrame = false
+                    requestError = null
+                } else requestError = "Video could not play. Tap retry."
             }
         }
         player.addListener(listener)

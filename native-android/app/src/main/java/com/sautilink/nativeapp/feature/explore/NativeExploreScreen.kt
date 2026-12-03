@@ -81,9 +81,7 @@ fun NativeExploreScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (onBack != null) IconButton(onClick = onBack) {
-                        Icon(Icons.Rounded.ArrowBack, "Back")
-                    }
+                    if (onBack != null) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBack, "Back", onBack)
                     NativeSearchField(query, { query = limitExploreQueryInput(it) }, Modifier.weight(1f),
                         placeholder = "Search people or posts", onSearch = { committedQuery = query.trim(); searchRevision++ })
                 }

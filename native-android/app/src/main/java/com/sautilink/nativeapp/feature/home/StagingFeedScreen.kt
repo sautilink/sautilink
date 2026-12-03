@@ -766,7 +766,7 @@ fun StagingFeedScreen(
                     }
                 },
                 navigationIcon = {
-                    if (!asHome) IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "Back") }
+                    if (!asHome) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBack, "Back", onBack)
                 },
                 actions = {
                     if (!asHome) {

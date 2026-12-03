@@ -55,6 +55,7 @@ internal fun NativeAuthenticatedAppHost(
     unreadNotifications: Int,
     showComposerButton: Boolean,
     onTabSelected: (Int) -> Unit,
+    onOpenInlineVideo: () -> Unit,
     onCreatePost: () -> Unit,
     destinationContent: @Composable () -> Unit,
     overlayContent: @Composable () -> Unit,
@@ -62,7 +63,7 @@ internal fun NativeAuthenticatedAppHost(
     val scope = rememberCoroutineScope()
     val homeNavigation = remember(auth, accountId, destination) { HomeNavigationScrollState() }
     val scrollingHome = destination == "home" && selectedTab == 0
-    val openVideos by rememberUpdatedState { onTabSelected(4) }
+    val openVideos by rememberUpdatedState(onOpenInlineVideo)
     val reactionActions = remember(auth, accountId) {
         val client = PostInteractionsClient(auth)
         ShortsReactionController(scope, { accountId != null && auth.account?.id == accountId },

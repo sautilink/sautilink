@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
 import androidx.media3.exoplayer.source.preload.PreloadManagerListener
+import androidx.media3.exoplayer.source.preload.PreloadException
 import androidx.media3.exoplayer.source.preload.TargetPreloadStatusControl
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import java.io.Closeable
@@ -112,6 +113,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
     private val historyPrepared = mutableSetOf<String>()
     private val historyDeadlines = mutableMapOf<String, Long>()
     private val sourceGenerations = mutableMapOf<String, String?>()
+    private val failedUntil = linkedMapOf<String, Long>()
     private val historyHandler = Handler(Looper.getMainLooper())
     private val expireHistory = Runnable { expireHistorySources() }
     private data class Update(val current: Int, val next: List<Pair<Int, NativeVideoSource>>, val allow: Boolean)
@@ -146,6 +148,10 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
     val player: ExoPlayer get() = checkNotNull(ownedPlayer)
     init {
         manager.addListener(object : PreloadManagerListener {
+            override fun onError(error: PreloadException) {
+                // Ignore delayed failure callbacks from a superseded capability/source.
+                if (items[error.mediaItem.mediaId]?.first == error.mediaItem) discardFailed(error.mediaItem.mediaId)
+            }
             override fun onCompleted(mediaItem: MediaItem) {
                 val entry = items[mediaItem.mediaId]?.takeIf { it.first == mediaItem } ?: return
                 val index = entry.second
@@ -199,6 +205,8 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
 
     fun sourceFor(source: NativeVideoSource, index: Int): MediaSource? {
         if (closed || !source.hls || (source.expiresAtMillis ?: 0L) <= System.currentTimeMillis() + 5_000L) return null
+        if ((failedUntil[source.mediaId] ?: 0L) > SystemClock.elapsedRealtime()) return null
+        failedUntil.remove(source.mediaId)
         val existing = items[source.mediaId]
         val item = if (existing?.first?.localConfiguration?.uri?.toString() == source.url && sourceGenerations[source.mediaId] == source.cacheKey) existing.first else {
             existing?.let { completed.remove(it.first.mediaId); historyPrepared.remove(it.first.mediaId); manager.remove(it.first) }
@@ -277,6 +285,15 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         return true
     }
 
+    /** A failed managed source can retain its fatal playlist error. Never hand it to the viewer again. */
+    fun discardFailed(mediaId: String) {
+        if (closed) return
+        removeSource(mediaId)
+        failedUntil.remove(mediaId)
+        failedUntil[mediaId] = SystemClock.elapsedRealtime() + 5_000L
+        while (failedUntil.size > 8) failedUntil.remove(failedUntil.keys.first())
+    }
+
     /** Feed uses only the loader/cache, with no offscreen ExoPlayer or decoder. */
     fun warmWindow(current: Int, next: List<Pair<Int, NativeVideoSource>>, allow: Boolean, retainPrepared: Boolean = true) {
         if (closed) return
@@ -329,6 +346,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         historyPrepared.clear()
         historyDeadlines.clear()
         sourceGenerations.clear()
+        failedUntil.clear()
         pendingUpdate = null
         incomingHandoffIndex = null
         desiredNext = emptyList()

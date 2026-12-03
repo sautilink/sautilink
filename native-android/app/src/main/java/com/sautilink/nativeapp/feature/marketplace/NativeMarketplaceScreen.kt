@@ -22,7 +22,7 @@ import com.sautilink.nativeapp.ui.theme.SautiShape
 fun NativeMarketplaceScreen(onBack: () -> Unit) {
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), topBar = {
         TopAppBar(windowInsets = WindowInsets(0, 0, 0, 0), title = { Text("Marketplace") }, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
         })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())

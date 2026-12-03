@@ -166,7 +166,7 @@ fun MediaViewerScreen(startIndex: Int, onBack: () -> Unit, onNotice: (String) ->
         }
         if (controlsVisible) {
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBackIosNew, "Close media viewer", tint = Color.White) }
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBackIosNew, "Close media viewer", onBack)
                 Spacer(Modifier.weight(1f))
                 Text("${pager.currentPage + 1} / ${gallery.size}", color = Color.White, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.weight(1f))

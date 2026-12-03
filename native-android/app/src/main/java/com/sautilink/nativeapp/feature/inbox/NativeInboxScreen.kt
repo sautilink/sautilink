@@ -446,14 +446,11 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(modifier=Modifier.size(44.dp),onClick = {
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(if (selectedMessage != null) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                    if (selectedMessage != null) "Cancel selection" else "Back to inbox", {
                     if (selectedMessage != null) selectedMessage = null
                     else { selectedId = null; thread = null; refresh++ }
-                }) {
-                    Icon(if (selectedMessage != null) Icons.Rounded.Close
-                        else Icons.AutoMirrored.Rounded.ArrowBack,
-                        if (selectedMessage != null) "Cancel selection" else "Back to inbox")
-                }
+                })
                 if (selectedMessage != null) {
                     Text("1 Selected", style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.weight(1f), maxLines = 1)
@@ -522,9 +519,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                         android.widget.Toast.makeText(context, "Video calls rolling out soon", android.widget.Toast.LENGTH_SHORT).show()
                     },modifier=Modifier.size(44.dp)) { Icon(Icons.Rounded.Videocam, "Video call") }
                     Box {
-                        IconButton(onClick = { chatMenu = true },modifier=Modifier.size(44.dp)) {
-                            Icon(Icons.Rounded.MoreHoriz, "Conversation options")
-                        }
+                        com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Conversation options", { chatMenu = true })
                         DropdownMenu(expanded = chatMenu, onDismissRequest = { chatMenu = false }) {
                             DropdownMenuItem(text = { Text("Search in chat") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, onClick = {
                                 searchingThread = true; chatMenu = false
@@ -896,9 +891,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
     if (newConversation) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { newConversation = false; newQuery = ""; accounts = emptyList() }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to inbox")
-                }
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back to inbox", { newConversation = false; newQuery = ""; accounts = emptyList() })
                 Text("New message", style = MaterialTheme.typography.titleLarge)
             }
             NativeSearchField(newQuery, { newQuery = it.take(64) }, Modifier.fillMaxWidth().padding(horizontal = 18.dp), placeholder = "Search member")

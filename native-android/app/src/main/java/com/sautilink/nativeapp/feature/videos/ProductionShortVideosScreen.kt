@@ -79,6 +79,8 @@ import com.sautilink.nativeapp.ui.components.rememberVideoPlaybackQuality
 import com.sautilink.nativeapp.ui.components.rememberNativePlaybackSource
 import com.sautilink.nativeapp.ui.components.NativeShortsPreloading
 import com.sautilink.nativeapp.ui.components.NativePlaybackRead
+import com.sautilink.nativeapp.ui.components.nativeVideoHttpStatus
+import com.sautilink.nativeapp.ui.components.recoverNativeVideoGatewayFailure
 import com.sautilink.nativeapp.ui.components.shortsPreloadEligible
 import com.sautilink.nativeapp.ui.components.videoDeviceStressed
 import com.sautilink.nativeapp.ui.components.NativeHlsQualitySelection
@@ -442,6 +444,10 @@ private fun ProductionShortVideosBody(
     var playbackError by remember(player) {
         mutableStateOf(player?.playerError?.let { "This video could not be played." })
     }
+    var recoveringGateway by remember(player) { mutableStateOf(false) }
+    val latestPlaybackRead by rememberUpdatedState(playbackRead)
+    val latestClipMediaId by rememberUpdatedState(clip?.mediaId)
+    val latestPreloading by rememberUpdatedState(preloading)
     var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
     var playbackState by remember(player) { mutableIntStateOf(player?.playbackState ?: Player.STATE_IDLE) }
     var playbackRequested by remember(player) { mutableStateOf(player?.playWhenReady == true) }
@@ -482,7 +488,8 @@ private fun ProductionShortVideosBody(
                     captionsAvailable = player.currentTracks.groups.any { group ->
                         group.type == androidx.media3.common.C.TRACK_TYPE_TEXT && (0 until group.length).any { group.isTrackSupported(it) }
                     }
-                    playbackError = player.playerError?.let { "This video could not be played." }
+                    if (player.playerError == null) recoveringGateway = false
+                    playbackError = if (recoveringGateway) null else player.playerError?.let { "This video could not be played." }
                     // Let Media3 drain the final samples and repeat. Playback may briefly
                     // pass the rounded timeline end; only explicit seek commands are clamped.
                 }
@@ -493,8 +500,15 @@ private fun ProductionShortVideosBody(
                         com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.FIRST_FRAME) }
                 }
                 override fun onPlayerError(e: PlaybackException) {
-                    playbackError = "This video could not be played."
                     logVideoPlaybackFailure(VideoPlaybackScope.SHORTS, e, player)
+                    val failedId = player.currentMediaItem?.mediaId
+                    if (failedId != null && failedId == latestClipMediaId && auth.account?.id == playbackOwner) {
+                        latestPreloading?.discardFailed(failedId)
+                        recoveringGateway = recoverNativeVideoGatewayFailure(latestPlaybackRead, playbackOwner,
+                            auth.mediaOrigin, failedId, "/api/sauti-media/$failedId", nativeVideoHttpStatus(e))
+                        if (recoveringGateway) renderedMediaId = null
+                    } else recoveringGateway = false
+                    playbackError = if (recoveringGateway) null else "This video could not be played."
                 }
             }
             player.addListener(listener)
@@ -612,8 +626,8 @@ private fun ProductionShortVideosBody(
         val uri = sourceUri ?: run { if (!sameClip) { player.stop(); player.clearMediaItems(); renderedMediaId = null }; return@LaunchedEffect }
         streamSource?.let { resources?.hlsGrants?.authorize(it) }
         val explicitChoice = !hls && appliedPreference != null && appliedPreference != preference
-        val renewedGrant = hls && player.currentMediaItem?.localConfiguration?.uri?.toString() != uri
-        if (sameClip && player.playerError != null && !explicitChoice && !renewedGrant) return@LaunchedEffect
+        val changedSource = player.currentMediaItem?.localConfiguration?.uri?.toString() != uri
+        if (sameClip && player.playerError != null && !explicitChoice && !changedSource) return@LaunchedEffect
         if (sameClip && player.playerError == null && player.currentMediaItem?.localConfiguration?.uri?.toString() == uri) {
             appliedPreference = preference
             return@LaunchedEffect
@@ -718,7 +732,7 @@ private fun ProductionShortVideosBody(
                                 reactionController.like(item.post.id, item.post.likes, likeStates[item.post.id])
                             }) else null,
                             onLongPress = downloadVideo) {
-                            val showBuffering = (playbackRead.loading || playbackState == Player.STATE_BUFFERING && playbackRequested &&
+                            val showBuffering = (recoveringGateway || playbackRead.loading || playbackState == Player.STATE_BUFFERING && playbackRequested &&
                                 !playbackSuppressed && currentMediaId == item.mediaId &&
                                 lifecycleState.isAtLeast(Lifecycle.State.STARTED)) && playbackError == null
                             if (showBuffering) VideoBufferingOverlay(true)
@@ -731,6 +745,8 @@ private fun ProductionShortVideosBody(
                                         clips.getOrNull(pager.settledPage)?.mediaId == item.mediaId) {
                                         playbackIntent = true
                                         playbackError = null
+                                        recoveringGateway = false
+                                        preloading?.discardFailed(item.mediaId)
                                         playbackRead.retry()
                                         if (sourceUri != null) replaceVideoPlaybackSource(player, MediaItem.Builder().setMediaId(item.mediaId)
                                             .setUri(sourceUri).setMimeType(if (hls) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else androidx.media3.common.MimeTypes.VIDEO_MP4).build(),
@@ -807,7 +823,7 @@ private fun ProductionShortVideosBody(
         Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 15.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             ShortsCircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-            ShortsCircleButton(Icons.Rounded.MoreVert, "Video options", { qualityOpen = true })
+            ShortsCircleButton(Icons.Rounded.MoreHoriz, "Video options", { qualityOpen = true })
         }
     }
     val selectedPost = commentsFor

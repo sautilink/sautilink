@@ -67,7 +67,7 @@ internal fun RoomGroupHeader(auth: StagingAuthClient, room: NativeRoom, status: 
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
         Row(Modifier.fillMaxWidth().heightIn(min = 63.dp).padding(end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(onClick = onInfo)
                 .padding(vertical = 7.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -86,7 +86,7 @@ internal fun RoomGroupHeader(auth: StagingAuthClient, room: NativeRoom, status: 
                 Icon(Icons.Rounded.Search, "Search discussion")
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Room options") }
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Room options", { menu = true })
                 DropdownMenu(menu, { menu = false }) {
                     RoomMenuAction("Room info", Icons.Rounded.Info) { menu = false; onInfo() }
                     if (onMembers != null) RoomMenuAction(membersLabel, Icons.Rounded.People) { menu = false; onMembers() }
@@ -191,10 +191,10 @@ internal fun RoomInfoTopBar(onBack: () -> Unit, onEdit: (() -> Unit)?, onManage:
     Surface(color = colors.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to messages") }
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back to messages", onBack)
             Text("Group info", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (onEdit != null) IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, "Edit group") }
-            if (onManage != null) IconButton(onClick = onManage) { Icon(Icons.Rounded.MoreVert, "Manage group") }
+            if (onManage != null) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Manage group", onManage)
         }
     }
 }

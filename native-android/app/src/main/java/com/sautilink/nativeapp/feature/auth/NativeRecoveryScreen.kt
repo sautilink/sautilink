@@ -134,12 +134,8 @@ private fun RecoveryNavigation(onBack: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp)) {
-        IconButton(onClick = onBack, interactionSource = interaction,
-            modifier = Modifier.align(Alignment.CenterStart).authPress(interaction)
-                .background(colors.secondaryContainer, SautiShape.Pill)) {
-            SautiIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(21.dp),
-                tint = colors.onSurface)
-        }
+        com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack,
+            Modifier.align(Alignment.CenterStart))
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Image(painterResource(R.drawable.sautilink_logo), null,
