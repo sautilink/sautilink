@@ -24,6 +24,7 @@ export function installHome57Chrome({ win = window, doc = document } = {}) {
   arrow.addEventListener('click', () => { show(); win.scrollTo({ top: 0, behavior: win.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); });
   let hidden = false, previous = win.scrollY, distance = 0, frame = 0, idle = 0, gestureUntil = 0;
   let settlingUntil = 0;
+  let previousTouchY = null;
   let tenth = null;
   const active = () => win.matchMedia('(max-width: 900px)').matches
     && !member.hidden && !surface.hidden && /^\/(?:home|app)\/?$/.test(win.location.pathname)
@@ -56,6 +57,11 @@ export function installHome57Chrome({ win = window, doc = document } = {}) {
     // An explicit upward input wins immediately, even during the collapse animation.
     if ((event.type === 'wheel' && event.deltaY < 0)
       || (event.type === 'keydown' && ['ArrowUp','PageUp','Home'].includes(event.key))) show();
+    const touchY = event.touches?.[0]?.clientY;
+    if (Number.isFinite(touchY)) {
+      if (event.type === 'touchmove' && previousTouchY !== null && touchY > previousTouchY) show();
+      previousTouchY = touchY;
+    }
     gestureUntil = Date.now() + 1800;
   };
   const refreshAnchor = () => { tenth = feed.querySelectorAll(':scope > .sauti-card')[9] || null; };
@@ -63,7 +69,7 @@ export function installHome57Chrome({ win = window, doc = document } = {}) {
   const route = () => { previous = win.scrollY; gestureUntil = 0; show(); arrow.hidden = true; };
   tabs.addEventListener('click', show);
   win.addEventListener('scroll', scroll, { passive: true });
-  for (const type of ['wheel','touchmove','keydown']) win.addEventListener(type, intent, { passive: true });
+  for (const type of ['wheel','touchstart','touchmove','keydown']) win.addEventListener(type, intent, { passive: true });
   for (const type of ['popstate','sautilink:routechange']) win.addEventListener(type, route);
   const visibility = new MutationObserver(route);
   visibility.observe(member, { attributes: true, attributeFilter: ['hidden'] });
@@ -72,7 +78,7 @@ export function installHome57Chrome({ win = window, doc = document } = {}) {
     observer.disconnect(); visibility.disconnect(); arrow.remove(); win.clearTimeout(idle);
     if (frame) win.cancelAnimationFrame(frame);
     tabs.removeEventListener('click', show); win.removeEventListener('scroll', scroll);
-    for (const type of ['wheel','touchmove','keydown']) win.removeEventListener(type, intent);
+    for (const type of ['wheel','touchstart','touchmove','keydown']) win.removeEventListener(type, intent);
     for (const type of ['popstate','sautilink:routechange']) win.removeEventListener(type, route);
     show();
   } };
