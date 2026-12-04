@@ -84,6 +84,7 @@ html body a.app-brand>span.member57-wordmark:first-of-type{background-image:none
 .sauti-canonical-icon:is([data-icon="save"],[data-icon="repost"]){stroke-width:1.9px}
 .mobile-nav .sauti-canonical-icon{width:26px;height:26px}
 .sauti-card-identity .native-post-metadata>a{flex:0 1 auto!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sauti-card-identity .native-post-metadata{flex-wrap:nowrap!important}
 .sauti-card-identity .post-music-username time{margin:0!important;width:auto!important}
 .member57-heart{z-index:8;overflow:visible}.member57-heart svg{width:clamp(100px,30vw,155px);height:auto;fill:#ff475c;stroke:#fff;stroke-width:.8;animation:member57-heart-rise 950ms cubic-bezier(.18,.75,.25,1) both}
 @keyframes member57-heart-rise{0%{opacity:0;transform:translateY(18px) rotate(var(--heart-tilt)) scale(.4)}22%{opacity:1;transform:translateY(0) rotate(var(--heart-tilt)) scale(1.08)}48%{opacity:1;transform:translateY(-12px) scale(1)}100%{opacity:0;transform:translate(var(--heart-drift),-130px) rotate(calc(var(--heart-tilt)*-1)) scale(.72)}}
