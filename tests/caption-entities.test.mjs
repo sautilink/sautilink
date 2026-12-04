@@ -59,7 +59,7 @@ test('profile bio makes only hashtags and mentions clickable', () => {
 });
 
 test('caption entities do not mistake an email address for a profile mention', () => {
-  assert.deepEqual(findCaptionEntities('Email support@sautilink.com for help.'), []);
+  assert.deepEqual(findCaptionEntities('Email support@sautilink.com for help.').map(x=>x.type), ['email']);
 });
 
 test('mention punctuation stays outside the clickable username', () => {

@@ -144,6 +144,7 @@ function queueScan(){if(!scanFrame)scanFrame=requestAnimationFrame(scanAll);}
 function mountButton(form,input,send){
  if(!form||!input||!send||form.querySelector('.sl-sticker-open'))return;
  installStickerDraftEditor(input,async part=>{await resolveIds([part.id]);const s=cache.get(part.id);return s?media(s,{preview:true,inline:part.type==='inline'}):null;});
+ if(input.id==='sauti-body')return;
  const button=el('button','sl-sticker-open','☺');
  button.type='button';button.title='Stickers and animated emoji';button.setAttribute('aria-label','Choose a sticker');
  button.addEventListener('click',()=>open(input));

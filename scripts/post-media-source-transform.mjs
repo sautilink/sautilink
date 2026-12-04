@@ -289,7 +289,9 @@ async function hydrateStreamEvents(events) {`,
     if (prefetchedMediaCount === 1) {
       const width = Number(prefetchedMediaRows[0]?.width);
       const height = Number(prefetchedMediaRows[0]?.height);
-      const ratio = width > 0 && height > 0 ? \`\${width} / \${height}\` : '4 / 5';
+      const ratio = prefetchedMediaRows[0]?.media_kind === 'video'
+        ? String(homeVideoAspect(width, height))
+        : width > 0 && height > 0 ? \`\${width} / \${height}\` : '4 / 5';
       mediaGallery.style.setProperty('--single-media-aspect-ratio', ratio);
     }
   }

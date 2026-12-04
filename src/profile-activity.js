@@ -1,6 +1,7 @@
 import { createPostActionIcon } from './social-icons.js';
 import { setEngagementCount } from './social-presentation.js';
 import { installPostAudio } from './post-music.js';
+import { homeVideoAspect } from './home57-chrome.js';
 import { createInlineVerificationSvg } from './verification-inline-svg.js';
 const PROFILE_ACTIVITY_STYLESHEET = '/app/assets/profile-activity.css?v=20261007-stable-media1';
 const PROFILE_ACTIVITY_SUPABASE_URL = 'https://rggpyiterdbbugluejcs.supabase.co';
@@ -265,22 +266,24 @@ function navigateProfileActivityCard(card, { comments = false, trigger = null } 
 }
 
 function createProfileActivityMetric(kind, count, active = false) {
-  const metric = document.createElement(kind === 'save' ? 'span' : 'button');
+  const metric = document.createElement('button');
   metric.className = `profile-activity-metric${active ? ' active' : ''}${kind === 'save' ? ' saved' : ''}`;
-  if (kind !== 'save') {
+  {
     metric.type = 'button';
     metric.dataset.profileActivityAction = kind;
     metric.dataset.active = String(active);
+    if (kind === 'save') metric.dataset.sautiAction = 'save';
     metric.setAttribute('aria-label', kind === 'reply' ? 'Comment' : active ? (kind === 'like' ? 'Unlike' : 'Undo repost') : (kind === 'like' ? 'Like' : 'Repost'));
     if (kind !== 'reply') metric.setAttribute('aria-pressed', String(active));
   }
   const svg = createPostActionIcon(kind === 'reply' ? 'comment' : kind);
   const value = document.createElement('span');
   value.className = 'profile-activity-metric-count';
-  if (kind === 'save') value.textContent = active ? 'Saved' : '';
+  if (kind === 'save' || kind === 'share') value.textContent = '';
   else setEngagementCount(value, count);
   metric.append(svg, value);
-  if (kind === 'save' && !active) metric.hidden = true;
+  if (kind === 'save') metric.setAttribute('aria-label', active ? 'Unsave post' : 'Save post');
+  if (kind === 'share') metric.setAttribute('aria-label', 'Share post');
   return metric;
 }
 
@@ -375,6 +378,8 @@ async function loadProtectedProfileActivityMedia(url, element, placeholder, requ
     }
     profileActivityObjectUrls.add(objectUrl);
     element.src = objectUrl;
+    const tile = element.closest('.profile-activity-media-item');
+    if (tile) tile.dataset.mediaObjectUrl = objectUrl;
     if (placeholder) element.hidden = false;
     if (element.tagName === 'IMG' && typeof element.decode === 'function') {
       await element.decode();
@@ -436,7 +441,7 @@ function createProfileActivityAvatar(author, requestId) {
 }
 
 function createProfileActivityMedia(mediaRows, requestId) {
-  const rows = Array.isArray(mediaRows) ? mediaRows.slice(0, 4) : [];
+  const rows = Array.isArray(mediaRows) ? mediaRows.slice(0, 10) : [];
   if (!rows.length) return null;
   const grid = document.createElement('div');
   grid.className = `profile-activity-media${rows.length === 1 ? ' single' : ''}`;
@@ -444,13 +449,20 @@ function createProfileActivityMedia(mediaRows, requestId) {
   if (rows.length === 1) {
     const width = Number(rows[0].width);
     const height = Number(rows[0].height);
-    const ratio = width > 0 && height > 0 ? Math.max(3 / 4, Math.min(16 / 9, width / height)) : 4 / 5;
+    const ratio = rows[0].kind === 'video' ? homeVideoAspect(width, height)
+      : width > 0 && height > 0 ? width / height : 4 / 5;
     grid.style.setProperty('--profile-media-ratio', String(ratio));
   }
 
   rows.forEach((media) => {
     const item = document.createElement('div');
     item.className = 'profile-activity-media-item';
+    if (media.kind === 'video') {
+      item.classList.add('sauti-media-tile');
+      item.dataset.mediaKind = 'video'; item.dataset.openMediaId = media.id;
+      item.setAttribute('role', 'button'); item.tabIndex = 0;
+      item.setAttribute('aria-label', 'Watch in Shorts');
+    }
     const placeholder = document.createElement('span');
     placeholder.className = 'profile-activity-media-placeholder';
     placeholder.setAttribute('aria-hidden', 'true');
@@ -458,7 +470,7 @@ function createProfileActivityMedia(mediaRows, requestId) {
     if (media.kind === 'video') {
       element = document.createElement('video');
       element.controls = true;
-      element.preload = 'auto';
+      element.preload = 'metadata';
       element.setAttribute('playsinline', '');
       element.setAttribute('aria-label', media.alt_text || 'Post video');
     } else {
@@ -489,6 +501,7 @@ function createProfileActivityCard(item, { pinned = false, allowPin = false, req
   card.dataset.postId = String(item.id || '');
   if (item.parent_post_id || profileActivityTab === 'replies') card.dataset.profileReply = 'true';
   card.dataset.authorId = String(item.author_id || '');
+  card.dataset.authorUsername = username; card.dataset.authorName = displayName;
   card.setAttribute('role', 'link');
   card.tabIndex = 0;
   card.setAttribute('aria-label', `Open post by @${username}`);
@@ -580,9 +593,10 @@ function createProfileActivityCard(item, { pinned = false, allowPin = false, req
   const metrics = document.createElement('div');
   metrics.className = 'profile-activity-metrics';
   metrics.append(
+    createProfileActivityMetric('like', item.like_count, Boolean(item.viewer_liked)),
     createProfileActivityMetric('reply', item.comment_count),
     createProfileActivityMetric('repost', item.repost_count, Boolean(item.viewer_reposted)),
-    createProfileActivityMetric('like', item.like_count, Boolean(item.viewer_liked)),
+    createProfileActivityMetric('share', 0),
     createProfileActivityMetric('save', 0, Boolean(item.viewer_saved)),
   );
   main.append(metrics);
@@ -989,6 +1003,8 @@ function installProfileActivity() {
       const kind = action.dataset.profileActivityAction;
       if (kind === 'reply') navigateProfileActivityCard(card, { comments: true, trigger: action });
       if (kind === 'like' || kind === 'repost') void toggleProfileActivityMetric(action, card, kind);
+      if (kind === 'save') document.dispatchEvent(new CustomEvent('sautilink:profile-save', { detail: { card, button: action } }));
+      if (kind === 'share') document.dispatchEvent(new CustomEvent('sautilink:share-short-video', { detail: { postId: card.dataset.postId, button: action } }));
       return;
     }
     const pin = event.target.closest('[data-profile-pin]');
@@ -998,6 +1014,7 @@ function installProfileActivity() {
       void toggleProfileActivityPin(pin);
       return;
     }
+    if (event.target.closest('.profile-activity-media')) return;
     const card = event.target.closest('.profile-activity-card');
     if (!card || event.target.closest('a, button, video')) return;
     navigateProfileActivityCard(card);
@@ -1020,9 +1037,7 @@ function installProfileActivity() {
   new MutationObserver(syncProfileActivityBadges)
     .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-  document.getElementById('profile-follow-button')?.addEventListener('click', () => {
-    window.setTimeout(() => scheduleProfileActivitySync(true, 0), 700);
-  });
+  // Following updates the relationship and counts, never the loaded activity feed.
 
   window.addEventListener('popstate', () => scheduleProfileActivitySync(true, 40));
   window.addEventListener('storage', (event) => {

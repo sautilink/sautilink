@@ -1,3 +1,4 @@
+import { homeVideoAspect } from '../src/home57-chrome.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -37,7 +38,7 @@ test('the actual transformed Home gallery keeps legacy video preload none throug
   }
   const gallery = new Element('gallery'); gallery.parentNode = {};
   const hydrate = vm.runInNewContext(`${code}\nhydrateSautiMediaGallery;`, {
-    document: { createElement: (kind) => kind === 'video' ? new Video() : new Element(kind) }, HTMLVideoElement: Video,
+    homeVideoAspect, document: { createElement: (kind) => kind === 'video' ? new Video() : new Element(kind) }, HTMLVideoElement: Video,
     window: { SautiLinkVideoQuality: { registerMedia() {}, qualityFor: () => 'original' } },
     getVideoAutoplayPreference: () => true,
     loadSautiMediaRows: async () => [{ id: ID, media_kind: 'video', width: 720, height: 1280 }],

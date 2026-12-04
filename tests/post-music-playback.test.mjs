@@ -1,3 +1,4 @@
+import { soundtrackClock } from '../src/audio-clip-cache.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -11,7 +12,7 @@ function harness() {
   const record = { selection:{ durationMs:5000, musicVolume:.6, originalVolume:.2 } };
   const audio = { paused:true, duration:5, currentTime:0, plays:0, pause(){this.paused=true},
     play(){this.plays++;this.paused=false;return Promise.resolve()} };
-  const context = { active:record, audio, sourceVideo:()=>video, allowed:()=>true, soundStarted(){}, needsGesture(){}, requestAnimationFrame:callback=>frames.push(callback) };
+  const context = { soundtrackClock, active:record, audio, sourceVideo:()=>video, allowed:()=>true, soundStarted(){}, needsGesture(){}, requestAnimationFrame:callback=>frames.push(callback) };
   runInNewContext(playback+'\nthis.start=()=>afterVideoFrame(active,()=>syncVideo(active,true));this.sync=()=>syncVideo(active);',context);
   return { context,record,audio,video,frames };
 }

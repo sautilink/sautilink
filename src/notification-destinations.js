@@ -4,7 +4,7 @@ export function notificationPostDestination(notification, post) {
   const type = String(notification?.notification_type || '');
   const postPath = (id) => `/post/${encodeURIComponent(id)}`;
 
-  if (type === 'like' || type === 'reshare' || type === 'quote') {
+  if (type === 'like' || type === 'reshare' || type === 'quote' || type === 'following_post') {
     return `${postPath(post.root_post_id || post.id)}?view=post`;
   }
   if (post.parent_post_id && (type === 'reply' || type === 'mention' || type === 'safety')) {

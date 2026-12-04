@@ -604,6 +604,7 @@ function enhanceSautiLinkVideo(video) {
   };
   timeline.addEventListener('pointerdown', (event) => {
     stopTimelineEvent(event);
+    timeline.classList.add('is-seeking');
     timeline.setPointerCapture?.(event.pointerId);
     seekFromTimelinePointer(event);
   });
@@ -614,8 +615,10 @@ function enhanceSautiLinkVideo(video) {
   });
   timeline.addEventListener('pointerup', (event) => {
     stopTimelineEvent(event);
+    timeline.classList.remove('is-seeking');
     timeline.releasePointerCapture?.(event.pointerId);
   });
+  timeline.addEventListener('pointercancel', () => timeline.classList.remove('is-seeking'));
   timeline.addEventListener('click', stopTimelineEvent);
   timeline.addEventListener('keydown', (event) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;

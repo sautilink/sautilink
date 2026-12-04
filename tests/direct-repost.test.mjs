@@ -148,8 +148,9 @@ function shortHarness(core) {
   const end = shorts.indexOf("  track.addEventListener('keydown'", start);
   assert.ok(start >= 0 && end > start, 'Short Videos track click path must exist');
   const context = { setEngagementCount, musicComposer: null,
+    sourceScopeId: 'stream-feed', SOURCE_CARD_SELECTOR: '.sauti-card, .profile-activity-card',
     SHORT_VIDEOS_ROOT_ID: 'sauti-short-videos',
-    document: { querySelectorAll: () => [core.card] },
+    document: { querySelectorAll: () => [core.card], getElementById: () => ({querySelectorAll:()=>[core.card]}) },
     window: { setTimeout: (callback) => callback() },
     track: { addEventListener: (type, handler) => { if (type === 'click') click = handler; } },
   };

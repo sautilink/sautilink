@@ -21,6 +21,9 @@ import { disposeDmTimeline, reconcileDmTimeline } from './messages-timeline-ui.j
 import { createMemberCommentSheet } from './member-comment-sheet.js';
 import { createMemberSurfaceRetention } from './member-surface-retention.js';
 import { installHomeFeedPagination } from './home-feed-pagination.js';
+import { installHome57Chrome, homeVideoAspect, trendingFeedEvents } from './home57-chrome.js';
+import { installMember57Ui } from './member57-ui.js';
+import { showLikeFeedback } from './like-feedback.js';
 import { normalizeOtpPhone, otpPhoneError } from './phone-number-validation.js';
 import {
   displayNameError,
@@ -203,6 +206,11 @@ const profileMediaObjectUrls = { avatar: '', header: '' };
 const STREAM_PAGE_SIZE = 20;
 const STREAM_INITIAL_PAGE_SIZE = 5;
 const HOME_FEED_COPY = Object.freeze({
+  trending: {
+    rpcMode: 'trending', ariaLabel: 'Trending Charts', loading: 'Loading Trending…',
+    error: 'Trending could not load. Please try again.', emptyTitle: 'Trending is quiet.',
+    emptyCopy: 'Popular posts from across SautiLink will appear here.',
+  },
   'for-you': {
     rpcMode: 'for_you',
     ariaLabel: 'For You feed',
@@ -967,6 +975,7 @@ function createComposerMediaRow(item) {
   alt.type = 'text';
   alt.maxLength = 1000;
   alt.placeholder = 'Describe this media (alt text)';
+  alt.hidden = true;
   alt.dataset.mediaAlt = item.localId;
   const progress = document.createElement('progress');
   progress.max = 100;
@@ -1355,7 +1364,8 @@ async function hydrateSautiMediaGallery(postId, gallery) {
     const width = Number(rows[0].width);
     const height = Number(rows[0].height);
     if (width > 0 && height > 0) {
-      gallery.style.setProperty('--single-media-aspect-ratio', `${width} / ${height}`);
+      gallery.style.setProperty('--single-media-aspect-ratio', rows[0]?.media_kind === 'video'
+        ? String(homeVideoAspect(width, height)) : `${width} / ${height}`);
     }
   }
 
@@ -2528,9 +2538,11 @@ function renderSettingsDeletion(request) {
 }
 
 async function ensureSettingsPreferences() {
+  // The initializer only fills NULL; an explicit opt-out is never overwritten.
+  if (currentMemberId) await supabase.rpc('social_initialize_following_post_alerts');
   let { data, error } = await supabase
     .from('social_member_preferences')
-    .select('user_id,read_receipts,activity_status,notify_post_activity,notify_messages,notify_followers,notify_sautify,email_digest,updated_at')
+    .select('user_id,read_receipts,activity_status,notify_post_activity,notify_messages,notify_followers,notify_sautify,notify_following_posts,email_digest,updated_at')
     .eq('user_id', currentMemberId)
     .maybeSingle();
 
@@ -2540,7 +2552,7 @@ async function ensureSettingsPreferences() {
   const inserted = await supabase
     .from('social_member_preferences')
     .insert({ user_id: currentMemberId })
-    .select('user_id,read_receipts,activity_status,notify_post_activity,notify_messages,notify_followers,notify_sautify,email_digest,updated_at')
+    .select('user_id,read_receipts,activity_status,notify_post_activity,notify_messages,notify_followers,notify_sautify,notify_following_posts,email_digest,updated_at')
     .single();
   if (inserted.error) throw inserted.error;
   return inserted.data;
@@ -2601,6 +2613,7 @@ async function loadSettings() {
     byId('settings-notify-messages').checked = Boolean(preferences.notify_messages);
     byId('settings-notify-followers').checked = Boolean(preferences.notify_followers);
     byId('settings-notify-sautify').checked = Boolean(preferences.notify_sautify);
+    byId('settings-notify-following-posts').checked = preferences.notify_following_posts === true;
     byId('settings-email-digest').value = preferences.email_digest || 'off';
 
     const user = authResult?.data?.user || null;
@@ -2666,6 +2679,7 @@ async function savePreferenceSetting(column, value) {
     'notify_messages',
     'notify_followers',
     'notify_sautify',
+    'notify_following_posts',
     'email_digest',
   ]);
   if (!allowed.has(column) || !currentMemberId) return null;
@@ -2674,7 +2688,7 @@ async function savePreferenceSetting(column, value) {
     .from('social_member_preferences')
     .update({ [column]: value })
     .eq('user_id', currentMemberId)
-    .select('user_id,read_receipts,activity_status,notify_post_activity,notify_messages,notify_followers,notify_sautify,email_digest,updated_at')
+    .select('user_id,read_receipts,activity_status,notify_post_activity,notify_messages,notify_followers,notify_sautify,notify_following_posts,email_digest,updated_at')
     .single();
   if (error) throw error;
   currentSettingsPreferences = data;
@@ -3840,18 +3854,23 @@ function syncHomeFeedModeUi() {
   byId('stream-error-copy').textContent = copy.error;
   byId('stream-empty-title').textContent = copy.emptyTitle;
   byId('stream-empty-copy').textContent = copy.emptyCopy;
+  byId('home-trending-copy').hidden = activeHomeFeed !== 'trending';
 }
 
 function requestShortVideosFromTab(postId = '', returnHomeFeed = 'for-you') {
   const tab = byId('home-feed-tab-short-videos');
   document.dispatchEvent(new CustomEvent('sautilink:open-short-videos', {
-    detail: { trigger: tab, postId, returnHomeFeed },
+    detail: { trigger: document.querySelector('[data-mobile-shorts]') || tab, postId, returnHomeFeed },
   }));
 }
 
 async function selectHomeFeed(mode, { focus = false } = {}) {
   if (!HOME_FEED_COPY[mode] || !currentMember) return;
   const previousMode = activeHomeFeed;
+  if (mode === 'short-videos' && byId('stream-feed').querySelector('[data-media-kind="video"]')) {
+    requestShortVideosFromTab('', previousMode === 'short-videos' ? 'for-you' : previousMode);
+    return;
+  }
   const selectedTab = document.querySelector(`[data-home-feed-tab="${mode}"]`);
   if (focus) selectedTab?.focus();
 
@@ -4767,7 +4786,9 @@ async function loadStream({ reset = false } = {}) {
     const modeAtRequest = activeHomeFeed;
     const offsetAtRequest = streamOffset;
     const pageSize = offsetAtRequest === 0 ? STREAM_INITIAL_PAGE_SIZE : STREAM_PAGE_SIZE;
-    const { data, error: queryError } = await supabase.rpc('social_home_feed', {
+    const { data, error: queryError } = modeAtRequest === 'trending'
+      ? await trendingFeedEvents(supabase, pageSize + 1, offsetAtRequest)
+      : await supabase.rpc('social_home_feed', {
       p_mode: HOME_FEED_COPY[modeAtRequest].rpcMode,
       p_limit: pageSize + 1,
       p_offset: offsetAtRequest,
@@ -4803,7 +4824,7 @@ async function loadStream({ reset = false } = {}) {
 }
 
 function sautiCardsForPost(postId) {
-  return [...document.querySelectorAll('.sauti-card')]
+  return [...document.querySelectorAll('.sauti-card'), ...document.querySelectorAll('.profile-activity-card')]
     .filter((card) => card.dataset.postId === postId);
 }
 
@@ -6261,7 +6282,8 @@ function renderProfile(profile, { owner = true } = {}) {
   renderedProfileOwner = owner;
   renderedProfileUsername = username;
   renderedProfileId = profile.id || '';
-  if (!profileSurface.hidden) viewTitle.textContent = owner ? 'My Profile' : 'Profile';
+  if (!profileSurface.hidden) viewTitle.textContent = '';
+  profileSurface.dataset.profileOwner = String(owner);
   byId('profile-card').hidden = false;
   byId('profile-route-state').hidden = true;
   byId('profile-edit-button').hidden = !owner;
@@ -6363,6 +6385,7 @@ function notificationCopy(notification, actorName, circleName = '', post) {
     : post?.thread_depth > 1 ? 'replied to your comment' : 'replied in a conversation';
   const copy = {
     follow: [actor, ' followed you.'],
+    following_post: [actor, ' shared a new post. Take a look and join the conversation.'],
     like: [actor, ` liked ${likedContent}${location}.`],
     reply: [actor, ` ${replyAction}${location}.`],
     mention: [actor, post?.id ? (post.parent_post_id ? ' tagged you in a comment.' : ' tagged you in a post.') : ' tagged you in a bio.'],
@@ -8211,7 +8234,7 @@ function renderCircleCard(circle, membershipMap, requestMap) {
 
   const description = document.createElement('p');
   description.className = 'circle-card-description';
-  description.textContent = circle.description || 'No description yet.';
+  description.textContent = stickerPreviewText(circle.description) || 'No description yet.';
 
   const meta = document.createElement('span');
   meta.className = 'circle-card-meta';
@@ -8543,7 +8566,7 @@ function setRoomReplyTarget(card) {
     ? `Reply to ${card.dataset.authorName || 'this message'}`
     : '';
   byId('room-reply-preview-text').textContent = card
-    ? (card.querySelector('.sauti-card-body')?.textContent || 'Attachment').slice(0, 160)
+    ? stickerPreviewText(card.querySelector('.sauti-card-body')?.textContent || 'Attachment').slice(0, 160)
     : '';
   preview.hidden = !card;
   if (card) field.focus();
@@ -11035,6 +11058,7 @@ for (const [id, column] of [
   ['settings-notify-messages', 'notify_messages'],
   ['settings-notify-followers', 'notify_followers'],
   ['settings-notify-sautify', 'notify_sautify'],
+  ['settings-notify-following-posts', 'notify_following_posts'],
 ]) {
   byId(id).addEventListener('change', async (event) => {
     const input = event.currentTarget;
@@ -11413,7 +11437,7 @@ byId('home-feed-tabs').addEventListener('click', (event) => {
 });
 byId('home-feed-tabs').addEventListener('keydown', (event) => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-  const tabs = [...event.currentTarget.querySelectorAll('[data-home-feed-tab]')];
+  const tabs = [...event.currentTarget.querySelectorAll('[data-home-feed-tab]')].filter(tab => !tab.hidden);
   const current = Math.max(0, tabs.indexOf(event.target.closest('[data-home-feed-tab]')));
   const next = event.key === 'Home'
     ? 0
@@ -11431,7 +11455,7 @@ document.addEventListener('sautilink:short-videos-closing', (event) => {
   if (!/^\/(?:home|app)\/?$/.test(window.location.pathname)) return;
   byId('sauti-composer').hidden = false;
   syncHomeFeedModeUi();
-  void loadStream({ reset: true });
+  if (!byId('stream-feed').childElementCount) void loadStream({ reset: true });
 });
 memberCommentSheet = createMemberCommentSheet({
   load: (postId) => { void loadConversation(postId); },
@@ -11464,13 +11488,7 @@ byId('conversation-reply-form').addEventListener('submit', (event) => {
   void submitThreadReply();
 });
 function showDoubleTapLikeFeedback(card, target) {
-  card.querySelector('.sauti-double-tap-heart')?.remove();
-  const feedback = document.createElement('span');
-  feedback.className = 'sauti-double-tap-heart';
-  feedback.setAttribute('aria-hidden', 'true');
-  feedback.append(sautiActionIcon('like'));
-  (target?.closest?.('.sauti-media-tile') || card).append(feedback);
-  window.setTimeout(() => feedback.remove(), 720);
+  showLikeFeedback(target?.closest?.('.sauti-media-tile') || card);
 }
 
 function likeSautiFromDoubleTap(card, target) {
@@ -11613,6 +11631,7 @@ function handleSautiFeedClick(event) {
 
   const media = event.target.closest('[data-open-media-id]');
   if (media) {
+    if (media.dataset.mediaKind !== 'video') return;
     openHomeMediaAfterTap(event, media);
     return;
   }
@@ -11982,6 +12001,12 @@ installHomeFeedPagination({
 musicComposer = createMusicComposer({ supabase, getMemberId: () => currentMemberId,
   onChange: () => updateComposerState(), onCreate: () => openSautiComposer() });
 configurePostMusic({ details: selection => musicComposer.details(selection) });
+installHome57Chrome();
+installMember57Ui();
+document.addEventListener('sautilink:profile-save', event => {
+  const { card, button } = event.detail || {};
+  if (currentMember && card?.matches('.profile-activity-card') && card.contains(button)) void toggleSave(card, button);
+});
 installSocialIcons();
 installCommentEmojis();
 installForegroundTones(() => currentMemberId);

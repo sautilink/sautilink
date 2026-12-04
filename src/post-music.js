@@ -1,12 +1,16 @@
 import { audioClipUrl } from './social-presentation.js';
 import { getActivePlaybackVideo } from './video-playback-coordinator.js';
+import { createAudioClipCache, soundtrackClock } from './audio-clip-cache.js';
 let settings = null, audio = null, active = null, generation = 0, observer = null, commentsOpen = false;
+const clipCache = createAudioClipCache();
+let audioLease = null;
 const records = new Map();
 const ratios = new Map();
 
 function stop() {
   generation++; audio?.pause();
   if (audio) { audio.removeAttribute('src'); audio.load(); }
+  audioLease?.release(); audioLease = null;
   audio = null; active = null;
 }
 function allowed(record) {
@@ -60,11 +64,12 @@ function syncVideo(record, force = false) {
   if (record !== active || !audio || !video) return;
   if (!record.presented || !allowed(record) || video.paused || video.seeking || video.readyState < 2) { audio.pause(); return; }
   const duration = record.selection.durationMs / 1000;
-  const position = Math.max(0, video.currentTime % duration);
-  if (Number.isFinite(audio.duration) && (force || Math.abs(audio.currentTime - position) > .22)) audio.currentTime = Math.min(position, Math.max(0, audio.duration - .01));
+  const clock = soundtrackClock(video.currentTime, audio.currentTime, duration, video.playbackRate || 1, force);
+  if (Number.isFinite(audio.duration) && clock.seek) audio.currentTime = Math.min(clock.position, Math.max(0, audio.duration - .01));
   audio.volume = record.selection.musicVolume ?? 1; audio.muted = video.muted;
-  audio.playbackRate = video.playbackRate || 1;
-  video.volume = record.selection.originalVolume ?? 0;
+  audio.playbackRate = clock.playbackRate;
+  const originalVolume = record.selection.originalVolume ?? 0;
+  if (video.volume !== originalVolume) video.volume = originalVolume;
   if (audio.paused) void audio.play().then(() => soundStarted(record)).catch(() => needsGesture(record));
   else soundStarted(record);
 }
@@ -79,7 +84,7 @@ function begin(record, { gesture = false } = {}) {
     return;
   }
   stop(); const own = generation; active = record;
-  audio = new Audio(audioClipUrl(record.selection)); audio.preload = 'auto'; audio.loop = true;
+  audio = new Audio(); audio.preload = 'auto'; audio.loop = true;
   audio.volume = record.selection.musicVolume ?? 1;
   audio.muted = record.muted || video?.muted || false;
   audio.addEventListener('loadedmetadata', () => { if (own === generation && video) syncVideo(record, true); }, { once: true });
@@ -89,9 +94,16 @@ function begin(record, { gesture = false } = {}) {
     if (video) syncVideo(record, true);
     else void audio.play().then(() => soundStarted(record)).catch(() => needsGesture(record));
   };
-  // Start a video soundtrack only once an actual video frame is presented.
-  if (video) afterVideoFrame(record, play);
-  else if (gesture || !video) play(); else requestAnimationFrame(play);
+  const clip = { ...record.selection };
+  if (video && Number.isFinite(video.duration) && video.duration >= 1)
+    clip.durationMs = Math.min(clip.durationMs, Math.floor(video.duration * 1000));
+  void clipCache.acquire(audioClipUrl(clip)).then(lease => {
+    if (own !== generation || active !== record || !allowed(record)) { lease.release(); return; }
+    audioLease = lease; audio.src = lease.url;
+    // The clip may arrive after buffering: recheck a real presented video frame.
+    if (video) afterVideoFrame(record, play);
+    else if (gesture || !video) play(); else requestAnimationFrame(play);
+  }).catch(() => { if (own === generation) { record.button.dataset.unavailable = 'true'; stop(); } });
 }
 function choosePhoto() {
   if (document.hidden || document.querySelector('dialog[open]')) { stop(); return; }

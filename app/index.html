@@ -67,6 +67,7 @@
   <script src="/assets/lottie-loader.js?v=20260917-lottie1" defer></script>
   <link rel="stylesheet" href="/app/assets/sticker-engine.css?v=20261124-stickers1">
   <link rel="stylesheet" href="/app/assets/app54.css">
+  <link rel="stylesheet" href="/app/assets/app57.css">
 </head>
 <body>
   <a class="skip-link" href="#stream">Skip to main content</a>
@@ -492,7 +493,7 @@
 
               <label class="sr-only" for="sauti-body">Post text</label>
               <textarea id="sauti-body" name="body" rows="3" maxlength="2000" placeholder="What’s on your mind?" disabled></textarea>
-              <div class="composer-format-bar" role="toolbar" aria-label="Format post text">
+              <div class="composer-format-bar" role="toolbar" aria-label="Format post text" hidden>
                 <span>Text style</span>
                 <button type="button" data-post-format="bold" title="Bold" aria-label="Bold selected text"><strong>B</strong></button>
                 <button type="button" data-post-format="italic" title="Italic" aria-label="Italic selected text"><em>I</em></button>
@@ -514,7 +515,7 @@
                   <span id="sauti-media-count">0 / 10</span>
                 </div>
                 <div class="composer-media-list" id="sauti-media-list"></div>
-                <p class="composer-media-note">Up to 10 photos, 5 MiB each. MP4 videos up to 3 minutes and 250 MiB; trim a longer video before uploading. Add alternative text for accessibility.</p>
+                <p class="composer-media-note">Up to 10 photos, 5 MiB each. MP4 videos up to 3 minutes and 250 MiB; trim a longer video before uploading.</p>
               </section>
               <input id="sauti-media-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple hidden>
               <input id="sauti-camera-file" type="file" accept="image/jpeg" capture="environment" hidden>
@@ -580,11 +581,13 @@
             <button class="home-feed-tab active" id="home-feed-tab-for-you" type="button" role="tab" aria-selected="true" aria-controls="stream-feed" data-home-feed-tab="for-you">
               <span>For You</span>
             </button>
-            <button class="home-feed-tab" id="home-feed-tab-short-videos" type="button" role="tab" aria-selected="false" aria-controls="stream-feed" tabindex="-1" data-home-feed-tab="short-videos">
+            <button class="home-feed-tab" id="home-feed-tab-trending" type="button" role="tab" aria-selected="false" aria-controls="stream-feed" tabindex="-1" data-home-feed-tab="trending"><span>Trending</span></button>
+            <button hidden class="home-feed-tab" id="home-feed-tab-short-videos" type="button" role="tab" aria-selected="false" aria-controls="stream-feed" tabindex="-1" data-home-feed-tab="short-videos">
               <span>Short Videos</span>
             </button>
           </nav>
 
+          <p id="home-trending-copy" class="home57-trending-copy" hidden>Most popular on SautiLink right now</p>
           <section class="stream-state" id="stream-loading" role="status" aria-live="polite" hidden>
             <span class="loading-mark"></span>
             <p id="stream-loading-copy">Loading the latest posts…</p>
@@ -1243,6 +1246,7 @@
               <small class="settings-note">Permission is requested only after you choose Enable. You can turn it off for this device at any time.</small>
             </article>
             <article class="settings-card settings-toggle-list">
+              <label class="settings-toggle-row"><span><strong>Posts from people you follow</strong><small>Know when someone you follow shares a new post.</small></span><input id="settings-notify-following-posts" type="checkbox"><i aria-hidden="true"><b></b></i></label>
               <label class="settings-toggle-row"><span><strong>Post activity</strong><small>Comments, Likes and Reposts involving your posts.</small></span><input id="settings-notify-post" type="checkbox"><i aria-hidden="true"><b></b></i></label>
               <label class="settings-toggle-row"><span><strong>Messages</strong><small>Show unread message badges.</small></span><input id="settings-notify-messages" type="checkbox"><i aria-hidden="true"><b></b></i></label>
               <label class="settings-toggle-row"><span><strong>New followers</strong><small>When another member follows you.</small></span><input id="settings-notify-followers" type="checkbox"><i aria-hidden="true"><b></b></i></label>

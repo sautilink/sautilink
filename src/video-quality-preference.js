@@ -53,7 +53,7 @@ export function selectAdaptiveVideoQuality(connection = {}, stallCount = 0) {
 
 export function videoQualityForPreference(preference, connection = {}, context = 'home', stallCount = 0) {
   const normalized = normalizeVideoQualityPreference(preference);
-  if (context === 'short' || normalized === 'auto') {
+  if (normalized === 'auto') {
     return selectAdaptiveVideoQuality(connection, stallCount);
   }
   if (normalized === 'data-saver') return 'data-saver';
@@ -225,7 +225,7 @@ async function applyVideoQuality(video, state, quality) {
 }
 
 function targetQuality(state) {
-  state.preference = state.context === 'short' ? 'auto' : getVideoQualityPreference();
+  state.preference = state.context === 'short' ? state.video?.dataset.sautiShortQuality || 'auto' : getVideoQualityPreference();
   const requested = videoQualityForPreference(state.preference, currentConnection(), state.context, state.stalls);
   return resolveVideoQuality(requested, mediaMetadata.get(state.mediaId));
 }
@@ -249,9 +249,10 @@ export function enhanceSautiVideoQuality(video, { context = 'home' } = {}) {
 
   const inferred = new URL(video.currentSrc || video.src || window.location.origin, window.location.origin).searchParams.get('quality');
   const state = {
+    video,
     mediaId,
     context: context === 'short' ? 'short' : 'home',
-    preference: context === 'short' ? 'auto' : getVideoQualityPreference(),
+    preference: context === 'short' ? video.dataset.sautiShortQuality || 'auto' : getVideoQualityPreference(),
     quality: VIDEO_QUALITY_LEVELS.includes(inferred) ? inferred : (video.dataset.sautiQuality || 'original'),
     stalls: 0,
     switching: false,
@@ -295,6 +296,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     enhance: enhanceSautiVideoQuality,
     getPreference: getVideoQualityPreference,
     setPreference: setVideoQualityPreference,
+    setShortPreference(video, value) {
+      if (!['auto', 'data-saver'].includes(value) || !video?.closest('#sauti-short-videos')) return;
+      video.dataset.sautiShortQuality = value;
+      document.dispatchEvent(new Event(VIDEO_QUALITY_EVENT));
+    },
     qualityFor({ context = 'home', stalls = 0, mediaId = '' } = {}) {
       const preference = context === 'short' ? 'auto' : getVideoQualityPreference();
       return resolveVideoQuality(videoQualityForPreference(preference, currentConnection(), context, stalls), mediaMetadata.get(mediaId));

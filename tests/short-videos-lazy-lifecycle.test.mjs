@@ -182,6 +182,7 @@ async function harness({ posts = ['a', 'b'], pathname = '/home', more = false } 
   const scope = { document, window, location, Element, HTMLElement: Element, HTMLMediaElement: Media, HTMLVideoElement: Media,
     Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 }, CustomEvent: Event, Event, PopStateEvent: Event,
     countedCreate, countedSync, getVideoAutoplayPreference: () => false, VIDEO_AUTOPLAY_EVENT: 'autoplay',
+    installShortOptions() {}, installShortLikeFeedback() {}, transferVideoPosition() {},
     updateShortsMediaReadiness() {}, refreshClonedVerificationSvgs() {},
     queueMicrotask: fn => fn(), requestAnimationFrame: fn => { frames.push(fn); return frames.length; }, cancelAnimationFrame() {},
     IntersectionObserver: class {
