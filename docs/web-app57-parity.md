@@ -28,4 +28,12 @@ The existing web upload queue survives closing its composer and SPA navigation. 
 - `verify-dm-realtime-runtime.mjs` and production Wrangler dry-run passed, using the existing production routing and bindings.
 - Read-only live schema verification confirmed the all-time chart RPC, following-post initializer and preference exist.
 - Browser QA used actual app styles/modules with local test posts, a generated 5-second video and no production posts/messages. Checked 390px mobile and 1440px desktop, light/dark styling, wordmark background suppression, 42px feed tabs, full-width media, profile cover/actions, Shorts playback/looping, like/save state, caption expansion, speed selection, scroll chrome and smooth return to top. No browser console errors were observed.
-- Signed-in live-account validation remains separate from the local fixture: the current browser session is signed out and requires the account owner to sign in.
+- Signed-in live-account validation resumed after the browser session restored; findings are recorded below.
+
+## Live validation follow-up
+
+The browser session subsequently restored successfully. Actual Room opening, typing/clearing an empty draft without sending, 34px Back/Search/More controls, and rendered stickers without wire tokens were verified in the Developers Room with no console errors. Live Trending exposed a production-only integration issue: the bootstrap resilience transform replaced the source feed loader and discarded the new chart branch. The transform now routes Trending through the same authorized chart adapter. A regression executes both source and transformed loaders; it reproduced the production failure before the fix and passes afterward. No database change is required.
+
+The release post-check also identified an existing broad Cloudflare redirect on `tz.sautilink.com` intercepting the association files. Only the existing Android/PWA association paths on that host were excluded from the redirect. Both return JSON without redirection; normal root and other paths still return the same 301 to `www.sautilink.com`.
+
+The correction passed full `npm run check`: 1,960 tests; 1,955 passed, 5 skipped, 0 failed. Live Profile owner menu exposes Share/Copy profile link; its video opens in Shorts and plays. The options sheet confirms manual advance. Existing DM stickers render as images and conversation previews say Sticker instead of exposing tokens. No posts or messages were sent during these checks.
