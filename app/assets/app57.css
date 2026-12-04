@@ -1,6 +1,8 @@
 /* Release 57: shared native hierarchy, with desktop navigation retained. */
 @font-face{font-family:"Google Sans Tabs";src:url('/assets/fonts/google-sans/GoogleSans-Latin.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
 html:not([data-theme="dark"]){--app-bg:#fff;--app-panel:#fff}
+html[data-theme="dark"]:has(#member-view:not([hidden])){--app-bg:#15202b;--app-panel:#15202b}
+body:not(.auth-entry):has(#member-view:not([hidden])){--sl54-surface:var(--ios-surface);--sl54-soft:var(--ios-secondary);--sl54-ink:var(--ios-ink);--sl54-muted:var(--ios-muted);--sl54-line:var(--ios-line)}
 .composer-format-bar[hidden], [data-media-alt][hidden]{display:none!important}
 .sautilink-caption-email{color:#e85b43!important;text-decoration:none}
 .sautilink-caption-email:hover{text-decoration:underline}
