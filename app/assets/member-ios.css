@@ -321,7 +321,7 @@ body:not(.auth-entry):has(#member-view:not([hidden])) .app-footer { gap: 7px 13p
   }
   body:not(.auth-entry):has(#member-view:not([hidden])) .mobile-header .app-brand { gap: 8px; color: var(--ios-ink); font-size: 21px; font-weight: 700; letter-spacing: -.05em; }
   body:not(.auth-entry):has(#member-view:not([hidden])) .mobile-header .app-brand img { width: 35px; }
-  body:not(.auth-entry):has(#member-view:not([hidden])) .mobile-compose-button { width: 39px; height: 39px; border-radius: 13px; background: var(--app-accent-strong); color: #fff; }
+  body:not(.auth-entry):has(#member-view:not([hidden])) .mobile-compose-button { width: 39px; height: 39px; border-radius: 13px; background: transparent; color: var(--ios-ink); box-shadow: none; }
   body:not(.auth-entry):has(#member-view:not([hidden])) .stream-header { top: max(64px, calc(55px + env(safe-area-inset-top))); min-height: 66px; padding: 12px 18px 13px; }
   body:not(.auth-entry):has(#member-view:not([hidden])) .stream-header h1 { font-size: 28px; }
   body:not(.auth-entry):has(#member-view:not([hidden])) .home-feed-tabs { top: max(130px, calc(121px + env(safe-area-inset-top))); margin: 0 13px 14px; border-radius: 14px; }
