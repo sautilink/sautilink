@@ -57,14 +57,14 @@ test('all supported qualities request their own media rendition', () => {
   }
 });
 
-test('Home respects manual preference while Short Videos always stays adaptive', () => {
+test('manual choices are respected while the default stays adaptive', () => {
   const fast = { effectiveType: '4g', downlink: 12 };
   assert.equal(normalizeVideoQualityPreference('DATA-SAVER'), 'data-saver');
   assert.equal(normalizeVideoQualityPreference('invalid'), 'auto');
   assert.equal(videoQualityForPreference('data-saver', fast, 'home'), 'data-saver');
   assert.equal(videoQualityForPreference('720', fast, 'home'), '720');
   assert.equal(videoQualityForPreference('original', fast, 'home'), 'original');
-  assert.equal(videoQualityForPreference('360', fast, 'short'), '720');
+  assert.equal(videoQualityForPreference('360', fast, 'short'), '360');
 });
 
 test('only advertised Stream resolutions extend the preference boundary; MP4 qualities stay unchanged', () => {

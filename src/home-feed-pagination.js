@@ -10,7 +10,7 @@ export function installHomeFeedPagination({ feed, more, button, state, loadMore,
   const key = value => JSON.stringify([value.ownerId, value.mode, value.epoch]);
   const connected = () => feed.isConnected && more.isConnected && button.isConnected;
   const eligible = value => connected() && value.active && value.authorized && Boolean(value.ownerId)
-    && ['for-you', 'following'].includes(value.mode) && !value.busy && value.hasMore
+    && ['for-you', 'following', 'trending'].includes(value.mode) && !value.busy && value.hasMore
     && !more.hidden && !button.disabled && Number.isSafeInteger(value.offset) && value.offset > 0;
   function cancel() { if (timer !== null) win.clearTimeout(timer); timer = null; }
   function current() {
@@ -56,7 +56,7 @@ export function installHomeFeedPagination({ feed, more, button, state, loadMore,
     for (const entry of entries) if (entry.target === more) near = entry.isIntersecting;
     if (!near) cancel();
     queue();
-  }, { rootMargin: '0px 0px 700px 0px', threshold: 0 });
+  }, { rootMargin: '0px 0px 1800px 0px', threshold: 0 });
   const reconcile = () => { if (!stopped) current(); };
   const scroll = () => {
     if (stopped) return;

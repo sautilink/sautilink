@@ -75,7 +75,7 @@ test('shared post card reservation applies beyond Home and preserves exact singl
   assert.match(card, /article\.classList\.add\('has-media'\)/);
   assert.match(card, /if \(caption\) caption\.hidden = false/);
   assert.match(card, /mediaGallery\.dataset\.mediaReserved = 'true'/);
-  assert.match(card, /const ratio = width > 0 && height > 0 \? `\$\{width\} \/ \$\{height\}` : '4 \/ 5'/);
+  assert.match(card, /String\(homeVideoAspect\(width, height\)\)/);
   assert.match(card, /hydrateSautiMediaGallery\(post\.id, mediaGallery, prefetchedMediaRows\)/);
 });
 

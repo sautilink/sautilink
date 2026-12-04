@@ -2,9 +2,13 @@ import { installShortPostAudio } from './post-music.js';
 import { getVideoAutoplayPreference, VIDEO_AUTOPLAY_EVENT } from './video-autoplay-preference.js';
 import { refreshClonedVerificationSvgs } from './verification-inline-svg.js';
 import { updateShortsMediaReadiness } from './web-media-readiness.js';
+import { transferVideoPosition, installShortOptions } from './shorts57-controls.js';
+import { installShortLikeFeedback } from './like-feedback.js';
 
 const SHORT_VIDEOS_STYLESHEET = '/app/assets/short-videos-feed.css?v=20261004-repost-icon1';
-const HOME_VIDEO_TILE_SELECTOR = '#stream-feed .sauti-media-tile[data-media-kind="video"][data-open-media-id]';
+const HOME_VIDEO_TILE_SELECTOR = '#stream-feed .sauti-media-tile[data-media-kind="video"][data-open-media-id], #profile-surface .sauti-media-tile[data-media-kind="video"][data-open-media-id]';
+const SOURCE_CARD_SELECTOR = '.sauti-card, .profile-activity-card';
+let sourceScopeId = 'stream-feed';
 const SHORT_VIDEOS_ROOT_ID = 'sauti-short-videos';
 const SHORT_VIDEO_PREFETCH_DISTANCE = 1;
 const SHORT_VIDEO_ROUTE = /^\/(?:app\/)?videos(?:\/[^/?#]+)?\/?$/;
@@ -36,7 +40,7 @@ function shortVideoMutationPostId(change) {
 }
 
 const SHORT_ICONS = Object.freeze({
-  close: '<path d="m6 6 12 12M18 6 6 18"></path>',
+  close: '<path d="M20 12H4m7-7-7 7 7 7"></path>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"></path>',
   comment: '<path d="M4 5.5h16v11H8l-4 3v-14Z"></path>',
   repost: '<path d="m2 9 3-3 3 3M5 6h11a2 2 0 0 1 2 2v2m4 5-3 3-3-3m3 3H8a2 2 0 0 1-2-2v-2"></path>',
@@ -92,7 +96,7 @@ function profileHrefFor(card) {
 }
 
 function sourceCardForPost(postId) {
-  return [...document.querySelectorAll('#stream-feed .sauti-card')]
+  return [...document.getElementById(sourceScopeId)?.querySelectorAll(SOURCE_CARD_SELECTOR) || []]
     .find((card) => card.dataset.postId === postId) || null;
 }
 
@@ -117,17 +121,18 @@ function sourceTileForSlide(slide) {
 
 function actionSourceFor(card, action) {
   if (!card) return null;
-  return card.querySelector(`[data-sauti-action="${action}"]`);
+  return card.querySelector(`[data-sauti-action="${action}"]`)
+    || card.querySelector(`[data-profile-activity-action="${action === 'comments' ? 'reply' : action}"]`);
 }
 
 function actionStateSourceFor(card, action) {
   if (!card) return null;
-  return card.querySelector(`[data-sauti-action="${action}"]`);
+  return actionSourceFor(card, action);
 }
 
 function sourceActionCount(card, action) {
   const source = actionStateSourceFor(card, action);
-  const count = source?.querySelector('[data-count-for]');
+  const count = source?.querySelector('[data-count-for]') || source?.querySelector('.profile-activity-metric-count');
   return count?.textContent?.trim() || '';
 }
 
@@ -143,7 +148,7 @@ function createActionButton(action, label) {
 }
 
 function cloneSourceAvatar(card, target) {
-  const source = card?.querySelector('.sauti-card-avatar');
+  const source = card?.querySelector('.sauti-card-avatar, .profile-activity-card-avatar');
   if (!source || !target) return;
 
   const fallback = document.createElement('span');
@@ -190,7 +195,7 @@ function cloneVerificationBadge(card) {
 }
 
 function captionForCard(card) {
-  const text = card?.querySelector('.sauti-caption-text');
+  const text = card?.querySelector('.sauti-caption-text, .profile-activity-body');
   return String(text?.dataset.fullCaption || text?.textContent || '').trim();
 }
 
@@ -204,7 +209,7 @@ function compactCaption(value, limit = 150) {
 }
 
 function createShortVideoSlide(tile) {
-  const card = tile.closest('.sauti-card');
+  const card = tile.closest(SOURCE_CARD_SELECTOR);
   if (!card) return null;
   const postId = String(card.dataset.postId || '');
   const mediaId = String(tile.dataset.openMediaId || 'video');
@@ -305,7 +310,7 @@ function createShortVideoSlide(tile) {
     more.className = 'sauti-short-caption-more';
     more.dataset.shortCaptionMore = '';
     more.setAttribute('aria-expanded', 'false');
-    more.textContent = 'See more';
+    more.setAttribute('aria-label', 'Expand caption');
     captionNode.append(document.createTextNode(' '), more);
   }
 
@@ -321,8 +326,8 @@ function createShortVideoSlide(tile) {
     createActionButton('heart', 'Like video'),
     createActionButton('comment', 'View comments'),
     createActionButton('repost', 'Repost video'),
-    createActionButton('save', 'Save video'),
     createActionButton('share', 'Share video'),
+    createActionButton('save', 'Save video'),
   );
   rail.querySelector('[data-short-action="heart"]').dataset.shortAction = 'like';
   rail.querySelector('[data-short-action="comment"]').dataset.shortAction = 'comments';
@@ -378,7 +383,7 @@ function syncSlideFromSource(slide) {
     const pending = source?.dataset.pending === 'true' || source?.getAttribute('aria-busy') === 'true';
     button.dataset.active = String(active);
     button.dataset.pending = String(pending);
-    button.disabled = !source || Boolean(source.disabled);
+    button.disabled = action === 'share' ? false : !source || Boolean(source.disabled);
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', ['like', 'repost', 'save'].includes(action) ? String(active) : 'false');
     button.setAttribute('aria-busy', String(pending));
@@ -409,8 +414,8 @@ function installShortVideosFeed() {
   root.innerHTML = `
     <header class="sauti-short-videos-header">
       <button class="sauti-short-close" type="button" aria-label="Close Short Videos">${shortIcon('close')}</button>
-      <strong>Short Videos</strong>
-      <span aria-hidden="true"></span>
+      <span></span>
+      <button class="sauti-short-more" type="button" aria-label="Video options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg></button>
     </header>
     <div class="sauti-short-videos-track" tabindex="0" aria-label="Short Videos feed"></div>`;
   document.body.append(root);
@@ -439,6 +444,7 @@ function installShortVideosFeed() {
   }
 
   function endIsKnown() {
+    if (sourceScopeId === 'profile-surface') return true;
     const streamMore = document.getElementById('stream-more');
     return Boolean(streamMore && streamMore.hidden);
   }
@@ -462,8 +468,9 @@ function installShortVideosFeed() {
   }
 
   function currentSourceTiles() {
-    return new Map([...document.querySelectorAll(HOME_VIDEO_TILE_SELECTOR)].map((tile) => {
-      const card = tile.closest('.sauti-card');
+    const scope = document.getElementById(sourceScopeId);
+    return new Map([...scope?.querySelectorAll('.sauti-media-tile[data-media-kind="video"][data-open-media-id]') || []].map((tile) => {
+      const card = tile.closest(SOURCE_CARD_SELECTOR);
       return [`${card?.dataset.postId || ''}:${tile.dataset.openMediaId || tile.dataset.mediaObjectUrl || 'video'}`, tile];
     }));
   }
@@ -619,6 +626,7 @@ function installShortVideosFeed() {
   }
 
   function requestMoreIfNeeded(index = activeSlideIndex()) {
+    if (sourceScopeId !== 'stream-feed') return;
     const list = videoSlides();
     if (index < 0 || index < list.length - 1 - SHORT_VIDEO_PREFETCH_DISTANCE || endIsKnown() || loadingMore) return;
     const streamMore = document.getElementById('stream-more');
@@ -681,8 +689,9 @@ function installShortVideosFeed() {
 
   function openShortVideos(tile, { restoreTarget = tile, returnFeed = '' } = {}) {
     cancelPendingOpen();
+    sourceScopeId = tile.closest('#profile-surface') ? 'profile-surface' : 'stream-feed';
     addAvailableSlides({ opening: true });
-    const card = tile.closest('.sauti-card');
+    const card = tile.closest(SOURCE_CARD_SELECTOR);
     const key = `${card?.dataset.postId || ''}:${tile.dataset.openMediaId || tile.dataset.mediaObjectUrl || 'video'}`;
     const slide = slides.get(key);
     if (!slide) return;
@@ -693,6 +702,7 @@ function installShortVideosFeed() {
       returnHomeFeed = returnFeed || (selectedFeed === 'short-videos' ? 'for-you' : selectedFeed) || 'for-you';
     }
     restoreFocus = restoreTarget;
+    transferVideoPosition(tile.querySelector('video'), slide.querySelector('video'));
     root.hidden = false;
     document.documentElement.classList.add('sauti-short-videos-open');
     root.setAttribute('aria-hidden', 'false');
@@ -749,6 +759,7 @@ function installShortVideosFeed() {
   }
 
   function openFirstShortVideo(trigger = null, postId = '', returnFeed = 'for-you') {
+    sourceScopeId = 'stream-feed';
     if (trigger?.getAttribute?.('aria-selected') === 'false') {
       cancelPendingOpen();
       return;
@@ -767,6 +778,8 @@ function installShortVideosFeed() {
   function closeShortVideos({ restore = true } = {}) {
     cancelPendingOpen(); clearSourceSync();
     if (root.hidden) return;
+    const current = track.querySelector('.sauti-short-video-slide.active');
+    transferVideoPosition(current?.querySelector('video'), sourceTileForSlide(current)?.querySelector('video'));
     pauseShortVideos();
     root.hidden = true;
     root.setAttribute('aria-hidden', 'true');
@@ -824,11 +837,16 @@ function installShortVideosFeed() {
   }
 
   document.addEventListener('click', (event) => {
-    const tile = event.target?.matches?.(HOME_VIDEO_TILE_SELECTOR) ? event.target : null;
+    const tile = event.target.closest?.(HOME_VIDEO_TILE_SELECTOR);
     if (!tile) return;
+    if (event.target.closest('.sauti-video-control, .sauti-video-timeline, .sauti-video-rate, .sauti-video-quality')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     openShortVideos(tile);
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (!['Enter', ' '].includes(event.key) || !event.target.matches?.(HOME_VIDEO_TILE_SELECTOR)) return;
+    event.preventDefault(); event.stopImmediatePropagation(); openShortVideos(event.target);
   }, true);
 
   document.addEventListener('sautilink:open-short-videos', (event) => {
@@ -840,6 +858,8 @@ function installShortVideosFeed() {
   });
 
   close.addEventListener('click', () => leaveShortVideos());
+  installShortOptions(root, { sourceCardForPost, leave: leaveShortVideos });
+  installShortLikeFeedback(track, sourceCardForPost);
 
   document.addEventListener('play', (event) => {
     if (root.contains(event.target)) {
@@ -895,14 +915,15 @@ function installShortVideosFeed() {
       return;
     }
 
-    const more = event.target.closest('[data-short-caption-more]');
+    const more = event.target.closest('.sauti-short-caption')?.querySelector('[data-short-caption-more]');
     if (more) {
       const text = more.parentElement?.querySelector('span');
       if (!text) return;
       const expanded = more.getAttribute('aria-expanded') === 'true';
       text.textContent = expanded ? text.dataset.previewCaption : text.dataset.fullCaption;
       more.setAttribute('aria-expanded', String(!expanded));
-      more.textContent = expanded ? 'See more' : 'See less';
+      more.setAttribute('aria-label', expanded ? 'Expand caption' : 'Collapse caption');
+      more.closest('.sauti-short-video-slide')?.classList.toggle('caption-expanded', !expanded);
       return;
     }
 

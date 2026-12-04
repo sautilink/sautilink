@@ -18,7 +18,7 @@ test('Home exposes three accessible feeds with For You selected by default', asy
   assert.match(html, /<button[^>]*aria-selected="true"[^>]*data-home-feed-tab="for-you"/);
   assert.match(html, /data-home-feed-tab="short-videos"/);
   assert.deepEqual([...html.matchAll(/data-home-feed-tab="([^"]+)"/g)].map((match) => match[1]),
-    ['following', 'for-you', 'short-videos']);
+    ['following', 'for-you', 'trending', 'short-videos']);
   assert.match(source, /let activeHomeFeed = 'for-you'/);
   assert.match(source, /ArrowLeft.*ArrowRight.*Home.*End/);
   assert.match(css, /\.home-feed-tabs[\s\S]*grid-template-columns: repeat\(3/);
@@ -58,9 +58,9 @@ test('raw and built Home reject app-only feed selection before navigation or net
     const end = source.indexOf('function authorFromPost(', start);
     const context = vm.createContext({ currentMember: { id: 'owner' }, activeHomeFeed: 'for-you' });
     vm.runInContext(`${source.slice(copyStart, copyEnd)}\n${source.slice(start, end)}`, context);
-    await vm.runInContext("selectHomeFeed('trending')", context);
+    await vm.runInContext("selectHomeFeed('unsupported')", context);
     assert.equal(context.activeHomeFeed, 'for-you');
-    assert.deepEqual(Array.from(vm.runInContext('Object.keys(HOME_FEED_COPY)', context)), ['for-you', 'following', 'short-videos']);
+    assert.deepEqual(Array.from(vm.runInContext('Object.keys(HOME_FEED_COPY)', context)), ['trending', 'for-you', 'following', 'short-videos']);
     assert.doesNotMatch(source, /loadTrendingStream|loadDiscoverTrendingCandidates|__sautilinkShortVideoTrendingRanks/);
   }
 });

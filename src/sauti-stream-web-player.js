@@ -119,7 +119,7 @@ function validDescriptor(state) {
 }
 function notify(video) { video.dispatchEvent(new CustomEvent('sautilink:video-quality-applied')); }
 function selectedPreference(video, levels = []) {
-  return video.closest('#sauti-short-videos') ? 'auto' : getVideoQualityPreference({ streamLevels: levels });
+  return video.closest('#sauti-short-videos') ? video.dataset.sautiShortQuality || 'auto' : getVideoQualityPreference({ streamLevels: levels });
 }
 function applyPreference(state, { preserveInitialAuto = false } = {}) {
   if (!state.hls || !state.ready) return;
