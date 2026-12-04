@@ -661,7 +661,7 @@ private fun ProductionShortVideosBody(
             hasError = player.playerError != null)
     }
 
-    val downloadAction = clip?.let { rememberShortVideoDownloadAction(auth, it.mediaId, it.post.id) }
+    val downloadAction = clip?.let { rememberShortVideoDownloadAction(auth, it.mediaId, it.post.id, it.post.authorHandle, it.post.audio) }
     val navClearance = LocalFloatingNavigationPadding.current
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         // Keep full-sized actions below the toolbar when landscape reduces height.
@@ -713,7 +713,7 @@ private fun ProductionShortVideosBody(
                         if (renderedMediaId != item.mediaId && recentFrames[item.mediaId]==null &&
                             entry?.takeIf {it.mediaId==item.mediaId}?.poster==null)
                             ShortVideoCover(auth, item.mediaId, Modifier.fillMaxSize())
-                        val downloadVideo = rememberShortVideoDownloadAction(auth, item.mediaId, item.post.id)
+                        val downloadVideo = rememberShortVideoDownloadAction(auth, item.mediaId, item.post.id, item.post.authorHandle, item.post.audio)
                         SautiVideoGestureSurface(Modifier.fillMaxSize(),
                             playbackLabel = if (playbackRequested) "Pause video" else "Play video",
                             onPlayback = {

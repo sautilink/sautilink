@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The system launch window has no duplicate logo; Compose owns the animation. -->
+    <!-- Show the same mark immediately while Compose prepares its animated frame. -->
     <style name="Theme.SautiLink.Launch" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/sautilink_launch_charcoal</item>
+        <item name="android:windowBackground">@drawable/sautilink_launch_background</item>
         <item name="android:windowSplashScreenBackground">@color/sautilink_launch_charcoal</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/sautilink_splash_icon</item>
     </style>

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import com.sautilink.nativeapp.feature.auth.StagingSessionState
+import com.sautilink.nativeapp.feature.music.NativeAudioSelection
 import com.sautilink.nativeapp.ui.components.SautiIcon as Icon
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,7 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * an opaque, single-use in-memory ticket ID, never a bearer or account secret.
  */
 internal class NativeShortVideoDownloadTicket(val auth: StagingAuthClient, val owner: String,
-    val mediaId: String, val postId: String, val offline: Boolean = false) {
+    val mediaId: String, val postId: String, val offline: Boolean = false,
+    val authorHandle: String = "", val audio: NativeAudioSelection? = null) {
     val id: String = UUID.randomUUID().toString()
     val cancelled = AtomicBoolean(false)
     @Volatile var cancelNetwork: (() -> Unit)? = null
@@ -37,10 +39,11 @@ internal class NativeShortVideoDownloadTicket(val auth: StagingAuthClient, val o
 internal object NativeShortVideoDownloads {
     private var current: NativeShortVideoDownloadTicket? = null
     @Synchronized fun reserve(auth: StagingAuthClient, owner: String, mediaId: String, postId: String,
-        offline: Boolean = false): NativeShortVideoDownloadTicket? {
+        offline: Boolean = false, authorHandle: String = "", audio: NativeAudioSelection? = null): NativeShortVideoDownloadTicket? {
         if (current != null || auth.account?.id != owner || auth.sessionState != StagingSessionState.SIGNED_IN ||
             !nativeShortVideoDownloadIdentityValid(mediaId, postId)) return null
-        return NativeShortVideoDownloadTicket(auth, owner, mediaId, postId, offline).also { current = it }
+        if (!offline && !Regex("[A-Za-z0-9_.-]{1,80}").matches(authorHandle.removePrefix("@"))) return null
+        return NativeShortVideoDownloadTicket(auth, owner, mediaId, postId, offline, authorHandle.removePrefix("@"), audio).also { current = it }
     }
     @Synchronized fun find(id: String?): NativeShortVideoDownloadTicket? = current?.takeIf { it.id == id }
     @Synchronized fun release(ticket: NativeShortVideoDownloadTicket) { if (current === ticket) current = null }
@@ -48,7 +51,8 @@ internal object NativeShortVideoDownloads {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun rememberShortVideoDownloadAction(auth: StagingAuthClient, mediaId: String, postId: String): () -> Unit {
+internal fun rememberShortVideoDownloadAction(auth: StagingAuthClient, mediaId: String, postId: String,
+    authorHandle: String, audio: NativeAudioSelection?): () -> Unit {
     val context = LocalContext.current
     val owner = auth.account?.id
     var open by remember(auth, owner, mediaId, postId) { mutableStateOf(false) }
@@ -57,7 +61,8 @@ internal fun rememberShortVideoDownloadAction(auth: StagingAuthClient, mediaId: 
     var permissionOwner by remember(auth, mediaId, postId) { mutableStateOf<String?>(null) }
     val start: () -> Unit = {
         val account = owner
-        val ticket = if (account == null) null else NativeShortVideoDownloads.reserve(auth, account, mediaId, postId)
+        val ticket = if (account == null) null else NativeShortVideoDownloads.reserve(auth, account, mediaId, postId,
+            authorHandle = authorHandle, audio = audio)
         if (ticket == null) Toast.makeText(context, "A download is already running, or this video is unavailable.", Toast.LENGTH_SHORT).show()
         else try {
             ContextCompat.startForegroundService(context, Intent(context, NativeShortVideoDownloadService::class.java)
@@ -81,7 +86,7 @@ internal fun rememberShortVideoDownloadAction(auth: StagingAuthClient, mediaId: 
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(Icons.Rounded.Download, null, Modifier.size(28.dp))
             Text("Download video", style = MaterialTheme.typography.titleLarge)
-            Text("Save this video to your device. You can follow its progress or cancel from notifications.", style = MaterialTheme.typography.bodyMedium)
+            Text("Save this video with SautiLink branding and the creator’s username. Follow its progress or cancel from notifications.", style = MaterialTheme.typography.bodyMedium)
             Button(onClick = {
                 open = false
                 val needed = mutableListOf<String>()

@@ -99,6 +99,7 @@ class NativeShortVideoDownloadService : Service() {
         var target: PendingVideo? = null
         var complete = false
         var saved: Uri? = null
+        var staging: File? = null
         try {
             val url = nativeShortVideoDownloadUrl(selected.auth.mediaOrigin, selected.mediaId)
             suspend fun request(method: String, etag: String? = null): okhttp3.Response {
@@ -124,24 +125,50 @@ class NativeShortVideoDownloadService : Service() {
                 if (actual != metadata) throw IOException("Video version changed")
                 ensureCurrent(selected)
                 val body = response.body ?: throw IOException("Missing video")
-                target = createPendingVideo(selected)
-                val output = checkNotNull(target).output
+                val output = if(selected.offline) {
+                    target = createPendingVideo(selected)
+                    checkNotNull(target).output
+                } else {
+                    val folder=File(cacheDir,"branded-short-${selected.id}")
+                    staging=folder
+                    if(!folder.mkdir() || folder.usableSpace < metadata.bytes*2+40L*1024*1024)
+                        throw IOException("Not enough storage")
+                    FileOutputStream(File(folder,"source.mp4"))
+                }
                 var notifiedAt = 0L
                 output.use {
                     copyNativeShortVideoDownload(body.byteStream(), output, metadata.bytes, selected::active) { bytes ->
                         val now = SystemClock.elapsedRealtime()
                         if (now - notifiedAt >= 500 || bytes == metadata.bytes) {
                             notifiedAt = now
-                            val percent = (bytes * 100 / metadata.bytes).toInt().coerceIn(0, 100)
+                            val percent = (bytes * (if(selected.offline)100 else 45) / metadata.bytes).toInt().coerceIn(0, 100)
                             notifyProgress(notification("$percent% · ${sizeLabel(bytes)} / ${sizeLabel(metadata.bytes)}", percent, false))
                         }
                     }
                 }
                 ensureCurrent(selected)
-                saved = checkNotNull(target).publish(selected::active)
-                ensureCurrent(selected)
-                complete = true
             }
+            if(!selected.offline) {
+                val folder=checkNotNull(staging)
+                val music=downloadSoundtrack(selected,folder)
+                ensureCurrent(selected)
+                val rendered=File(folder,"branded.mp4")
+                notifyProgress(notification("Adding watermark and outro",45,true))
+                exportBrandedShort(this,File(folder,"source.mp4"),rendered,selected.authorHandle,
+                    selected.audio,music,selected::active) {progress->
+                    notifyProgress(notification("Adding watermark and outro",45+progress*52/100,false))
+                }
+                ensureCurrent(selected)
+                target=createPendingVideo(selected)
+                FileInputStream(rendered).use {input->checkNotNull(target).output.use {output->
+                    copyNativeShortVideoDownload(input,output,rendered.length(),selected::active)
+                }}
+                notifyProgress(notification("Saving video",99,false))
+            }
+            ensureCurrent(selected)
+            saved = checkNotNull(target).publish(selected::active)
+            ensureCurrent(selected)
+            complete = true
         } catch (_: Exception) {
             // Fixed user-facing status below; transport exception text may carry
             // request details and is deliberately never logged or displayed.
@@ -150,6 +177,8 @@ class NativeShortVideoDownloadService : Service() {
                 ownerWatch.cancel()
                 selected.cancelNetwork = null
                 if (!complete) runCatching { target?.abort() }
+                // This UUID folder is created solely for this ticket. Never walk shared storage.
+                staging?.let {folder->listOf("source.mp4","music.audio","branded.mp4").forEach {File(folder,it).delete()};folder.delete()}
                 // Serialize release and service shutdown with onStartCommand.
                 // A second ticket cannot be stranded against the finishing job.
                 withContext(Dispatchers.Main.immediate) {
@@ -173,6 +202,41 @@ class NativeShortVideoDownloadService : Service() {
 
     private fun ensureCurrent(selected: NativeShortVideoDownloadTicket) {
         if (!selected.active()) throw IOException("Download cancelled")
+    }
+
+    private fun downloadSoundtrack(selected: NativeShortVideoDownloadTicket,folder: File): File? {
+        val audio=selected.audio ?: return null
+        if(audio.musicVolume<=0f)return null
+        require(Regex("[a-z0-9-]{1,80}").matches(audio.trackId) && audio.startMs>=0 && audio.durationMs in 1000..180000)
+        ensureCurrent(selected)
+        // Public, bounded clip endpoint. Never attach the app's account bearer here.
+        val call=client.newCall(Request.Builder().url(audio.previewUrl()).build())
+        selected.cancelNetwork={call.cancel()}
+        val destination=File(folder,"music.audio")
+        call.execute().use {response->
+            ensureCurrent(selected)
+            val body=response.body ?: throw IOException("Missing soundtrack")
+            if(!response.isSuccessful || response.header("Content-Type")?.startsWith("audio/")!=true)
+                throw IOException("Soundtrack unavailable")
+            val maximum=64L*1024*1024
+            if(body.contentLength()>maximum)throw IOException("Soundtrack too large")
+            var total=0L
+            body.byteStream().use {input->FileOutputStream(destination).use {output->
+                val buffer=ByteArray(64*1024)
+                while(true) {
+                    ensureCurrent(selected)
+                    val count=input.read(buffer)
+                    ensureCurrent(selected)
+                    if(count<0)break
+                    total+=count
+                    if(total>maximum)throw IOException("Soundtrack too large")
+                    output.write(buffer,0,count)
+                }
+            }}
+            if(total<=0 || (body.contentLength()>=0 && total!=body.contentLength()))throw IOException("Incomplete soundtrack")
+        }
+        selected.cancelNetwork=null
+        return destination
     }
 
     private interface PendingVideo {

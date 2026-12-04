@@ -3,6 +3,6 @@
     <!-- Matches the Compose startup surface so no white window is exposed at launch. -->
     <color name="sautilink_launch_charcoal">#111214</color>
     <style name="Theme.SautiLink.Launch" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/sautilink_launch_charcoal</item>
+        <item name="android:windowBackground">@drawable/sautilink_launch_background</item>
     </style>
 </resources>

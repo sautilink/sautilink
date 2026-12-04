@@ -51,8 +51,8 @@ import kotlinx.coroutines.launch
 fun SautiStartupSplash() {
     val animation = rememberInfiniteTransition(label = "SautiLink startup")
     val opacity by animation.animateFloat(
-        initialValue = .35f,
-        targetValue = 1f,
+        initialValue = 1f,
+        targetValue = .65f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 850),
             repeatMode = RepeatMode.Reverse

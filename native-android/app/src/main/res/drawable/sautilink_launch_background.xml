@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-Android 12 launch window, matching the first Compose frame exactly. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/sautilink_launch_charcoal" />
+    <item android:width="176dp" android:height="84.5dp" android:gravity="center">
+        <bitmap android:src="@drawable/sautilink_logo" android:gravity="fill" android:filter="true" />
+    </item>
+</layer-list>
