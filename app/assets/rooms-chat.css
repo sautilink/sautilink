@@ -1,7 +1,7 @@
 /* One presentation for Rooms: directory, conversations, information and management. */
 body.rooms-facebook-view #circles-surface {
-  --room-panel: #fff;
-  --room-canvas: #dce6de;
+  --room-panel: var(--ios-surface, #fff);
+  --room-canvas: var(--ios-bg, #fff);
   --room-input: #f0f5f9;
   --room-bubble: #fff;
   --room-own: #d9f7c5;
@@ -31,8 +31,8 @@ body.rooms-facebook-view #circles-surface {
 }
 
 :root[data-theme="dark"] body.rooms-facebook-view #circles-surface {
-  --room-panel: #17212b;
-  --room-canvas: #0e1621;
+  --room-panel: var(--ios-surface, #15202b);
+  --room-canvas: var(--ios-bg, #15202b);
   --room-input: #202c3a;
   --room-bubble: #182b3a;
   --room-own: #285170;
