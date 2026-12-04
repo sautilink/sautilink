@@ -88,6 +88,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(Build.VERSION.SDK_INT>=31) {
+            splashScreen.setOnExitAnimationListener {view->
+                view.iconAnimationStart?.toEpochMilli()?.let(com.sautilink.nativeapp.feature.auth.NativeStartupMotion::alignToSystem)
+                view.remove()
+            }
+        }
         com.sautilink.nativeapp.ui.components.NativePublicAssets.configure(applicationContext)
         playUpdate = NativePlayUpdate(this)
         NativePlaybackPreferences.restore(this)

@@ -43,22 +43,31 @@ import com.sautilink.nativeapp.ui.theme.SautiShape
 import com.sautilink.nativeapp.R
 import com.sautilink.nativeapp.feature.notifications.NativePushManager
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.PI
+
+/** Matches the launch AnimationDrawable. The system supplies its actual start
+ * time at handoff, so Compose continues the current breath rather than restarting. */
+internal object NativeStartupMotion {
+    @Volatile private var startedAt = System.currentTimeMillis()
+    fun alignToSystem(epochMillis: Long) {
+        if(System.currentTimeMillis()-epochMillis in 0..60_000)startedAt=epochMillis
+    }
+    fun opacityNow(): Float {
+        val phase=(System.currentTimeMillis()-startedAt).coerceAtLeast(0)%1700
+        return (.35+.65*(1+cos(2*PI*phase/1700))/2).toFloat()
+    }
+}
 
 /** One lightweight branded frame while the encrypted session is restored.
  * This deliberately does not render any Home UI underneath the splash.
  */
 @Composable
 fun SautiStartupSplash() {
-    val animation = rememberInfiniteTransition(label = "SautiLink startup")
-    val opacity by animation.animateFloat(
-        initialValue = 1f,
-        targetValue = .65f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "Logo breathing"
-    )
+    var opacity by remember { mutableFloatStateOf(NativeStartupMotion.opacityNow()) }
+    LaunchedEffect(Unit) {
+        while(true)withFrameNanos {opacity=NativeStartupMotion.opacityNow()}
+    }
     Box(Modifier.fillMaxSize().background(Color(0xFF111214)),
         contentAlignment = Alignment.Center) {
         Image(painter = painterResource(R.drawable.sautilink_logo),

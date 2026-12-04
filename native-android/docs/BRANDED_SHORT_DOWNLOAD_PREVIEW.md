@@ -18,9 +18,9 @@ The existing user-started foreground service reports download, branding and savi
 
 ## Startup logo correction
 
-The transparent Android launch icon left an empty background until Compose drew the animation. The launch window now shows the same original mark immediately, and Compose starts at full opacity. Fractional icon insets preserve the full logo inside Samsung's system mask and match the animated mark's size.
+The transparent Android launch icon left an empty background until Compose drew the animation. Android 12+ now starts a breathing AnimationDrawable immediately using the unchanged original logo. Its cached frame resources repeat across a cold process start. Compose continues the same 1.7-second breath, aligned to the system icon's actual animation start time at handoff; there is no static-logo waiting phase. The animation duration does not hold the splash open: the launch view is removed as soon as the first app frame is ready. Fractional icon insets preserve the full logo inside Samsung's system mask and match the animated mark's size.
 
-Cold launch recordings were compared at 750, 1250, 2000, 2750 and 3500 milliseconds. Before the fix, the first four sampled frames had no logo. After the fix, all sampled frames show the complete logo. At 360-pixel inspection width, the system mark measures approximately 132×62 and the Compose mark 131×63, with no size jump or clipping.
+Cold launch recordings were compared at 750, 1250, 2000, 2750 and 3500 milliseconds. Before the fix, the first four sampled frames had no logo. After the fix, all sampled frames show the complete logo. The first three measured average red values are 137.3, 242.5 and 98.2: the system icon is visibly animating before Compose appears. At 360-pixel inspection width, the system mark measures approximately 132×62 and the Compose mark 131×63, with no size jump or clipping. The on-device startup check asserts both complete geometry and changing brightness during the initial system splash.
 
 ## Delivery
 

@@ -53,12 +53,12 @@ class ShortDownloadBrandExportTest {
             for(time in listOf(750L,1250L,2000L,2750L,3500L)) {
                 val frame=reader.getScaledFrameAtTime(time*1000,MediaMetadataRetriever.OPTION_CLOSEST,360,800)!!
                 context.openFileOutput("startup-$variant-$time.png",0).use {frame.compress(Bitmap.CompressFormat.PNG,100,it)}
-                var minX=frame.width;var maxX=0;var minY=frame.height;var maxY=0;var count=0
+                var minX=frame.width;var maxX=0;var minY=frame.height;var maxY=0;var count=0;var redTotal=0L
                 for(y in frame.height*3/10 until frame.height*7/10)for(x in frame.width/5 until frame.width*4/5) {
                     val c=frame.getPixel(x,y);val r=android.graphics.Color.red(c);val g=android.graphics.Color.green(c);val b=android.graphics.Color.blue(c)
-                    if(r>120 && r>g*1.35 && r>b*1.15) {count++;minX=minOf(minX,x);maxX=maxOf(maxX,x);minY=minOf(minY,y);maxY=maxOf(maxY,y)}
+                    if(r>60 && r>g*1.35 && r>b*1.15) {count++;redTotal+=r;minX=minOf(minX,x);maxX=maxOf(maxX,x);minY=minOf(minY,y);maxY=maxOf(maxY,y)}
                 }
-                result.put("${time}ms",JSONObject().put("logoPixels",count).put("width",if(count>0)maxX-minX+1 else 0).put("height",if(count>0)maxY-minY+1 else 0))
+                result.put("${time}ms",JSONObject().put("logoPixels",count).put("meanRed",if(count>0)redTotal.toDouble()/count else 0).put("width",if(count>0)maxX-minX+1 else 0).put("height",if(count>0)maxY-minY+1 else 0))
                 frame.recycle()
             }
         } finally {reader.release()}
@@ -67,6 +67,8 @@ class ShortDownloadBrandExportTest {
             assertTrue("Launch must show the logo immediately",first.getInt("logoPixels")>0)
             assertEquals("The system mask must preserve the complete logo",656.0/315,
                 first.getDouble("width")/first.getDouble("height"),.1)
+            val brightness=listOf(750,1250,2000).map {result.getJSONObject("${it}ms").getDouble("meanRed")}
+            assertTrue("The system logo must animate before Compose appears",brightness.max()-brightness.min()>20)
         }
         context.openFileOutput("startup-$variant-proof.json",0).use {it.write(result.toString(2).toByteArray())}
         instrumentation.sendStatus(0,Bundle().apply {putString("startup_$variant",result.toString())})

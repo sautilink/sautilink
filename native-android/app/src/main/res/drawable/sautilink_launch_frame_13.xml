@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="19.444444%" android:insetRight="19.444444%"
+    android:insetTop="35.327744%" android:insetBottom="35.327744%">
+    <bitmap android:src="@drawable/sautilink_logo" android:gravity="fill" android:filter="true" android:alpha="0.434822" />
+</inset>
