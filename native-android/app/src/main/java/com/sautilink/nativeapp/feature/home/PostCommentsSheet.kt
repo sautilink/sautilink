@@ -48,13 +48,13 @@ private val commentTrailSaver = listSaver<List<NativePostComment>, String>(
         put("id", comment.id); put("author", comment.author); put("handle", comment.handle)
         put("body", comment.body); put("createdAt", comment.createdAt); put("authorId", comment.authorId)
         put("replyCount", comment.replyCount); put("verified", comment.verified); put("badgeType", comment.badgeType)
-        put("likes", comment.likes); put("dislikes", comment.dislikes); put("hasAvatar", comment.hasAvatar)
+        put("likes", comment.likes); put("dislikes", comment.dislikes); put("hasAvatar", comment.hasAvatar); put("editCount", comment.editCount)
     }.toString() } },
     restore = { saved -> saved.map { text -> val item = JSONObject(text)
         NativePostComment(item.getString("id"), item.getString("author"), item.getString("handle"),
             item.getString("body"), item.getString("createdAt"), item.getString("authorId"),
             item.getInt("replyCount"), item.getBoolean("verified"), item.getString("badgeType"),
-            item.optInt("likes"), item.optInt("dislikes"), item.optBoolean("hasAvatar"))
+            item.optInt("likes"), item.optInt("dislikes"), item.optBoolean("hasAvatar"), item.optInt("editCount"))
     } }
 )
 
@@ -120,6 +120,9 @@ internal fun PostCommentsSheet(
     var busySend by remember(post.id) { mutableStateOf(false) }
     var deletingId by remember(post.id) { mutableStateOf<String?>(null) }
     var confirmDelete by remember(post.id) { mutableStateOf<NativePostComment?>(null) }
+    var editingComment by remember(post.id) { mutableStateOf<NativePostComment?>(null) }
+    var busyEdit by remember(post.id) { mutableStateOf(false) }
+    var editError by remember(post.id) { mutableStateOf<String?>(null) }
     var refresh by remember(post.id) { mutableIntStateOf(0) }
     var selectedReactions by rememberSaveable(post.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busyReactionId by remember(post.id) { mutableStateOf<String?>(null) }
@@ -127,7 +130,7 @@ internal fun PostCommentsSheet(
     var reactionRetry by remember(post.id) { mutableIntStateOf(0) }
     var reactionRevision by remember(post.id) { mutableIntStateOf(0) }
     var reactionStatusLoading by remember(post.id, targetId) { mutableStateOf(allowWrite) }
-    val mutating = busySend || deletingId != null || busyReactionId != null
+    val mutating = busySend || deletingId != null || busyReactionId != null || busyEdit
 
     LaunchedEffect(post.id, targetId, refresh) {
         loading = true
@@ -280,7 +283,9 @@ internal fun PostCommentsSheet(
                             PostCommentContent(auth, comment, Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
                                 enabled = !mutating, onOpenProfile = onOpenProfile,
                                 onDelete = if (allowWrite && comment.authorId == signedInUserId)
-                                    ({ confirmDelete = comment }) else null) {
+                                    ({ confirmDelete = comment }) else null,
+                                onEdit = if (allowWrite && comment.authorId == signedInUserId && comment.editCount == 0)
+                                    ({ editingComment = comment; editError = null }) else null) {
                                 SautiCommentActions(likes = comment.likes, dislikes = comment.dislikes,
                                     replyCount = comment.replyCount,
                                     liked = selectedReactions[comment.id] == "like",
@@ -379,6 +384,31 @@ internal fun PostCommentsSheet(
                 }
             }
         }
+    }
+    editingComment?.let { original ->
+        CommentEditDialog(original, busyEdit, editError,
+            onDismiss = { if (!busyEdit) editingComment = null },
+            onSave = { body ->
+                if (!mutating && allowWrite && original.authorId == signedInUserId) {
+                    busyEdit = true
+                    editError = null
+                    scope.launch {
+                        try {
+                            val edited = withTimeout(20_000L) { actions.editOwnComment(original, body) }
+                            comments = comments.map { if (it.id == edited.id) edited else it }
+                            trail = trail.map { if (it.id == edited.id) edited else it }
+                            focusPath = focusPath.map { if (it.id == edited.id) edited else it }
+                            editingComment = null
+                            onCommentChanged()
+                        } catch (_: TimeoutCancellationException) {
+                            editError = "Confirmation timed out. Refresh comments to check your edit before trying again."
+                        } catch (cancelled: CancellationException) { throw cancelled
+                        } catch (e: Exception) {
+                            editError = e.message ?: "Could not edit comment. Try again."
+                        } finally { busyEdit = false }
+                    }
+                }
+            })
     }
     val toDelete = confirmDelete
     if (toDelete != null) {

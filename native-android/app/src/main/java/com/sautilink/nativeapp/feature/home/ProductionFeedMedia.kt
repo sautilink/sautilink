@@ -622,7 +622,7 @@ private fun InlineFeedVideo(
                     true
                 } else false
             }, onLike = onDoubleTapLike) {
-            if (playPrompt && !showBufferingOverlay) Surface(shape = CircleShape,
+            if (onOpenVideo == null && playPrompt && !showBufferingOverlay) Surface(shape = CircleShape,
                 color = Color.Black.copy(alpha = .58f), modifier = Modifier.size(60.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.PlayArrow, "Play video in post",
@@ -645,7 +645,9 @@ private fun InlineFeedVideo(
                     modifier = Modifier.padding(10.dp))
             }
         }
-        if (player != null && started && requestError == null) {
+        // Home/Profile video taps hand the prepared player to Shorts, which owns
+        // the transport controls. Other inline-only surfaces retain their HUD.
+        if (onOpenVideo == null && player != null && started && requestError == null) {
             VideoPlaybackControls(player, playbackRequested && !manualPaused, muted,
                 onTogglePlayback = { if (pauseRequested) pausePlayback() else startPlayback() },
                 onToggleSound = NativePlaybackPreferences::toggleSessionSound,

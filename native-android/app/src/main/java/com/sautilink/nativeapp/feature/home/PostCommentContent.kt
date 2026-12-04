@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +36,7 @@ internal fun PostCommentContent(
     enabled: Boolean = true,
     onOpenProfile: ((String) -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
     maxBodyLines: Int = Int.MAX_VALUE,
     actions: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -68,13 +70,18 @@ internal fun PostCommentContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (onDelete != null) Box {
+                if (comment.editCount > 0) Text("Edited", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 3.dp))
+                if (onDelete != null || onEdit != null) Box {
                     Box(Modifier.size(24.dp).clickable(enabled = enabled, role = Role.Button,
                         onClick = { menuOpen = true }), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.MoreHoriz, "Comment options", Modifier.size(18.dp))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Delete your comment") },
+                        if (onEdit != null && comment.editCount == 0) DropdownMenuItem(text = { Text("Edit comment") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, null) }, enabled = enabled,
+                            onClick = { menuOpen = false; onEdit() })
+                        if (onDelete != null) DropdownMenuItem(text = { Text("Delete your comment") },
                             leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null,
                                 tint = MaterialTheme.colorScheme.error) },
                             enabled = enabled,

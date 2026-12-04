@@ -30,7 +30,8 @@ data class NativePostComment(
     val badgeType: String,
     val likes: Int = 0,
     val dislikes: Int = 0,
-    val hasAvatar: Boolean = false
+    val hasAvatar: Boolean = false,
+    val editCount: Int = 0
 )
 
 class PostInteractionsClient(private val auth: StagingAuthClient) {
@@ -205,7 +206,7 @@ class PostInteractionsClient(private val auth: StagingAuthClient) {
         }
     }
 
-    private val commentFields = "id,author_id,parent_post_id,body,created_at,comment_count,like_count,dislike_count"
+    private val commentFields = "id,author_id,parent_post_id,body,created_at,comment_count,like_count,dislike_count,edit_count"
 
     internal suspend fun resolvePostRoot(id: String): String? {
         val checked = checkedPostId(id)
@@ -274,7 +275,8 @@ class PostInteractionsClient(private val auth: StagingAuthClient) {
                 profile?.optString("verification_badge_type", "standard") ?: "standard",
                 c.optInt("like_count").coerceAtLeast(0),
                 c.optInt("dislike_count").coerceAtLeast(0),
-                profile?.optString("avatar_key")?.takeIf { it.isNotBlank() && it != "null" } != null
+                profile?.optString("avatar_key")?.takeIf { it.isNotBlank() && it != "null" } != null,
+                c.optInt("edit_count").coerceAtLeast(0)
             )
         }
     }
@@ -352,6 +354,24 @@ class PostInteractionsClient(private val auth: StagingAuthClient) {
         }
     }
 
+    /** The authenticated RPC enforces ownership and the single edit atomically. */
+    suspend fun editOwnComment(comment: NativePostComment, message: String): NativePostComment {
+        val id = checkedPostId(comment.id)
+        val text = message.trim()
+        if (text.isEmpty() || text.length > 500) throw AuthRequestException("Comment must be 1–500 characters.")
+        val (account, token) = writingAccess()
+        if (account != comment.authorId || comment.editCount > 0) throw AuthRequestException("This comment cannot be edited again.")
+        return withContext(Dispatchers.IO) {
+            val payload = JSONObject().put("p_comment_id", id).put("p_body", text)
+            val rows = JSONArray(request("${rest}rpc/edit_social_comment_once", "POST", token, payload.toString()))
+            val row = rows.optJSONObject(0) ?: throw AuthRequestException("Comment edit was not confirmed. Refresh before trying again.")
+            if (row.optString("id") != id || row.optInt("edit_count") != 1 || row.optString("body") != text) {
+                throw AuthRequestException("Comment edit was not confirmed. Refresh before trying again.")
+            }
+            comment.copy(body = text, editCount = 1)
+        }
+    }
+
     /** Existing SautiLink DELETE endpoint enforces ownership and rate limits server-side. */
     suspend fun deleteOwnComment(id: String) {
         val commentId = checkedPostId(id)
@@ -402,7 +422,13 @@ class PostInteractionsClient(private val auth: StagingAuthClient) {
                 val code = (parsedError?.optJSONObject("error")?.optString("code")
                     ?: parsedError?.optString("code")).orEmpty()
                     .takeIf { Regex("^[A-Za-z0-9_:-]{1,55}$").matches(it) }
-                val human = when (status) {
+                val commentEditError = when (parsedError?.optString("message")) {
+                    "COMMENT_ALREADY_EDITED" -> "You can edit a comment only once. Refresh to see the latest version."
+                    "COMMENT_EDIT_UNAVAILABLE" -> "This comment is no longer available to edit."
+                    "COMMENT_EDIT_BODY_REQUIRED", "COMMENT_EDIT_BODY_TOO_LONG" -> "Comment must be 1–500 characters."
+                    else -> null
+                }
+                val human = commentEditError ?: when (status) {
                     400, 403 -> remote?.takeIf { it.length in 1..220 } ?: "This interaction is not allowed."
                     401 -> "Session expired. Sign in and try again."
                     404 -> "The post or comment is unavailable."
