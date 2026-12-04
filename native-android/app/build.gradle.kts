@@ -48,8 +48,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "STAGING_SUPABASE_PUBLISHABLE_KEY", "\"${stagingPublishableKey}\"")
         buildConfigField("String", "PRODUCTION_SUPABASE_PUBLISHABLE_KEY", "\"${productionPublishableKey}\"")
-        versionCode = 57
-        versionName = "1.1.12-preview"
+        versionCode = 58
+        versionName = "1.1.13-preview"
     }
     flavorDimensions += "distribution"
     productFlavors {
@@ -60,7 +60,7 @@ android {
         create("production") {
             dimension = "distribution"
             applicationId = "com.sautilink.app"
-            versionName = "1.1.12"
+            versionName = "1.1.13"
         }
     }
     signingConfigs {
