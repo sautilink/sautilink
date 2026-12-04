@@ -479,6 +479,9 @@ const resilientStreamBlock = `async function loadStream({ reset = false } = {}) 
         error.code = 'HOME_STARTUP_INVALIDATED';
         throw error;
       }
+      if (modeAtRequest === 'trending') {
+        return trendingFeedEvents(supabase, pageSize + 1, offsetAtRequest);
+      }
       return supabase.rpc('social_home_feed', {
         p_mode: HOME_FEED_COPY[modeAtRequest].rpcMode,
         p_limit: pageSize + 1,
