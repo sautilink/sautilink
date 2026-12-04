@@ -136,6 +136,7 @@ async function harness({ posts = ['a', 'b'], pathname = '/home', more = false } 
     querySelectorAll: selector => html.querySelectorAll(selector), querySelector: selector => html.querySelector(selector) });
   const member = new Element(); member.id = 'member-view'; body.append(member);
   const feed = new Element(); feed.id = 'stream-feed'; member.append(feed);
+  const profile = new Element(); profile.id = 'profile-surface'; member.append(profile);
   const streamMore = new Element(); streamMore.id = 'stream-more'; streamMore.hidden = !more; member.append(streamMore);
   const loadMore = new Element('button'); loadMore.id = 'stream-load-more'; streamMore.append(loadMore);
   const tab = new Element('button'); tab.dataset.homeFeedTab = 'short-videos'; tab.setAttribute('aria-selected', 'true'); member.append(tab);
@@ -147,7 +148,7 @@ async function harness({ posts = ['a', 'b'], pathname = '/home', more = false } 
     pushState(state, _, path) { this.state = state; navigate(path); }, back() { navigate('/home'); } },
     setTimeout(fn, delay = 0) { timers.set(++nextTimer, { fn, at: clock + delay, delay }); return nextTimer; },
     clearTimeout(id) { timers.delete(id); }, matchMedia: () => ({ matches: false }) });
-  const sourceCards = () => feed.querySelectorAll('.sauti-card');
+  const sourceCards = () => member.querySelectorAll('.sauti-card, .profile-activity-card');
   function card(postId) { return sourceCards().find(item => item.dataset.postId === postId); }
   function addPost(postId) {
     const post = new Element('article'); post.className = 'sauti-card'; post.dataset.postId = postId;
@@ -165,7 +166,7 @@ async function harness({ posts = ['a', 'b'], pathname = '/home', more = false } 
   const countedCreate = tile => {
     clones.push(tile);
     const slide = new Element('article'); slide.className = 'sauti-short-video-slide';
-    const source = tile.closest('.sauti-card');
+    const source = tile.closest('.sauti-card, .profile-activity-card');
     Object.assign(slide.dataset, { postId: source.dataset.postId, mediaId: tile.dataset.openMediaId,
       shortVideoKey: `${source.dataset.postId}:${tile.dataset.openMediaId}` });
     const frame = new Element(); frame.className = 'sauti-short-video-frame'; frame.append(new Media()); slide.append(frame);
@@ -174,8 +175,8 @@ async function harness({ posts = ['a', 'b'], pathname = '/home', more = false } 
   const countedSync = slide => {
     syncs.push(slide.dataset.postId);
     const source = card(slide.dataset.postId);
-    slide.latestState = source ? { like: source.querySelector('[data-sauti-action="like"]').dataset.active,
-      count: source.querySelector('[data-count-for="like"]').textContent,
+    slide.latestState = source ? { like: source.querySelector('[data-sauti-action="like"], [data-profile-activity-action="like"]').dataset.active,
+      count: source.querySelector('[data-count-for="like"], .profile-activity-metric-count').textContent,
       following: source.querySelector('[data-home-follow]')?.dataset.following,
       url: source.querySelector('.sauti-media-tile').dataset.mediaObjectUrl } : null;
   };
@@ -200,7 +201,14 @@ async function harness({ posts = ['a', 'b'], pathname = '/home', more = false } 
   function mutation(target, type = 'attributes', attributeName = 'data-active', nodes = {}) {
     return { target, type, attributeName, oldValue: null, addedNodes: [], removedNodes: [], ...nodes };
   }
-  return { document, window, root, feed, member, streamMore, loadMore, tab, clones, syncs, timers, intersections, card, addPost, notify, mutation,
+  return { document, window, root, feed, profile, member, streamMore, loadMore, tab, clones, syncs, timers, intersections, card, addPost, notify, mutation,
+    openProfile(postId) {
+      const post = card(postId); post.className = 'profile-activity-card'; profile.append(post);
+      const like = post.querySelector('[data-sauti-action="like"]');
+      delete like.dataset.sautiAction; like.dataset.profileActivityAction = 'like';
+      const count = like.querySelector('[data-count-for]'); delete count.dataset.countFor; count.className = 'profile-activity-metric-count';
+      document.dispatchEvent(new Event('click', { target: post.querySelector('.sauti-media-tile') }));
+    },
     slides: () => root.querySelectorAll('.sauti-short-video-slide'),
     open(postId = '', trigger = tab) { document.dispatchEvent(new Event('sautilink:open-short-videos', { detail: { postId, trigger, returnHomeFeed: 'for-you' } })); },
     close() { navigate('/home'); window.dispatchEvent(new Event('popstate')); },
@@ -280,6 +288,20 @@ test('navigation or deselecting the pending trigger prevents late pagination fro
     assert.equal(h.root.hidden, true, change); assert.equal(h.clones.length, 0, change);
     assert.equal(h.slides().length, 0, change);
   }
+});
+
+test('profile-origin Shorts mirrors reaction updates and rollback without rebuilding its player', async () => {
+  const h = await harness(); h.openProfile('a'); await h.advance(); h.syncs.length = 0;
+  const source = h.card('a'), like = source.querySelector('[data-profile-activity-action="like"]');
+  const count = like.querySelector('.profile-activity-metric-count');
+  like.dataset.active = 'true'; count.textContent = '1';
+  h.notify(h.profile, [h.mutation(like), h.mutation(count, 'characterData')]); await h.advance();
+  const slide = h.slides()[0]; assert.equal(slide.latestState.like, 'true'); assert.equal(slide.latestState.count, '1');
+  const video = slide.querySelector('video');
+  like.dataset.active = 'false'; count.textContent = '';
+  h.notify(h.profile, [h.mutation(like), h.mutation(count, 'characterData')]); await h.advance();
+  assert.equal(slide.latestState.like, 'false'); assert.equal(slide.latestState.count, '');
+  assert.equal(slide.querySelector('video'), video); assert.equal(h.clones.length, 1);
 });
 
 test('open source actions and readiness sync only their own slide while HUD and icons do no work', async () => {

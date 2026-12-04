@@ -13,9 +13,9 @@ const SHORT_VIDEOS_ROOT_ID = 'sauti-short-videos';
 const SHORT_VIDEO_PREFETCH_DISTANCE = 1;
 const SHORT_VIDEO_ROUTE = /^\/(?:app\/)?videos(?:\/[^/?#]+)?\/?$/;
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const SHORT_SOURCE_STRUCTURE = '.sauti-card, .sauti-media-gallery, .sauti-media-tile[data-media-kind="video"][data-open-media-id]';
-const SHORT_SOURCE_ACTION = '[data-sauti-action], [data-home-follow]';
-const SHORT_SOURCE_COUNT = '[data-count-for], [data-home-follow], [data-sauti-action]';
+const SHORT_SOURCE_STRUCTURE = '.sauti-card, .profile-activity-card, .sauti-media-gallery, .sauti-media-tile[data-media-kind="video"][data-open-media-id]';
+const SHORT_SOURCE_ACTION = '[data-sauti-action], [data-profile-activity-action], [data-home-follow]';
+const SHORT_SOURCE_COUNT = '[data-count-for], .profile-activity-metric-count, [data-home-follow], [data-sauti-action], [data-profile-activity-action]';
 
 function changesShortVideoStructure(change) {
   return change.type === 'childList' && [...change.addedNodes, ...change.removedNodes].some((node) =>
@@ -30,13 +30,13 @@ function shortVideoMutationPostId(change) {
       if (!target.matches?.('.sauti-media-tile[data-media-kind="video"][data-open-media-id]')) return '';
     } else if (!target.matches?.(SHORT_SOURCE_ACTION)) return '';
   } else if (change.type === 'childList' || change.type === 'characterData') {
-    const count = target.closest?.('[data-count-for]');
+    const count = target.closest?.('[data-count-for], .profile-activity-metric-count');
     const follow = target.matches?.('[data-home-follow]');
     const changedControl = change.type === 'childList' && [...change.addedNodes, ...change.removedNodes].some((node) =>
       node.nodeType === Node.ELEMENT_NODE && (node.matches?.(SHORT_SOURCE_COUNT) || node.querySelector?.(SHORT_SOURCE_COUNT)));
     if (!count && !follow && !changedControl) return '';
   } else return '';
-  return target.closest?.('.sauti-card')?.dataset.postId || '';
+  return target.closest?.(SOURCE_CARD_SELECTOR)?.dataset.postId || '';
 }
 
 const SHORT_ICONS = Object.freeze({
@@ -821,6 +821,11 @@ function installShortVideosFeed() {
       childList: true,
       attributes: true,
       characterData: true,
+      attributeFilter: ['data-active', 'data-pending', 'aria-busy', 'aria-label', 'disabled', 'data-following', 'data-media-object-url', 'data-media-poster-object-url'],
+    });
+    const profileSurface = document.getElementById('profile-surface');
+    if (profileSurface) sourceObserver.observe(profileSurface, {
+      subtree: true, childList: true, attributes: true, characterData: true,
       attributeFilter: ['data-active', 'data-pending', 'aria-busy', 'aria-label', 'disabled', 'data-following', 'data-media-object-url', 'data-media-poster-object-url'],
     });
   }
