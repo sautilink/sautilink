@@ -27,6 +27,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
         with:
           gradle-version: '8.13'
+          cache-read-only: false
       - name: Confirm release source matches the approved Preview
         # Exact native source tree from approved Preview 4c69726, with version identity bumped to 58 / 1.1.13. This works with
         # checkout's shallow history without fetching older commits or credentials.
@@ -59,6 +60,7 @@ jobs:
           unset KEYSTORE_BASE64
           trap 'rm -f "$SAUTILINK_KEYSTORE_PATH"' EXIT
           gradle :app:testPreviewDebugUnitTest :app:lintProductionRelease :app:bundleProductionRelease --no-daemon --max-workers=2 --no-parallel \
+            -I ../.github/scripts/play-candidate/central-mirror.init.gradle \
             -Pkotlin.compiler.execution.strategy=in-process '-Dorg.gradle.jvmargs=-Xmx8192m -Dfile.encoding=UTF-8'
       - name: Verify the upload certificate and seal the artifact
         run: |
