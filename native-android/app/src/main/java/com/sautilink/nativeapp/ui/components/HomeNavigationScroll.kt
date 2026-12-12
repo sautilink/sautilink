@@ -27,18 +27,30 @@ internal class HomeNavigationScrollState {
     var hidden by mutableStateOf(false)
         private set
     private var distance = 0f
+    private var firstPost = 0
+    private var upwardStartPost: Int? = null
     var returnToTopVisible by mutableStateOf(false)
     var returnToTop: (() -> Unit)? = null
 
     fun scroll(consumedY: Float, threshold: Float) {
         if (!consumedY.isFinite() || !threshold.isFinite() || threshold <= 0f || consumedY == 0f) return
+        if (consumedY < 0f) upwardStartPost = null
+        else if (hidden && upwardStartPost == null) upwardStartPost = firstPost
         if ((consumedY > 0f && distance < 0f) || (consumedY < 0f && distance > 0f)) distance = 0f
         distance = (distance + consumedY).coerceIn(-threshold, threshold)
         if (distance <= -threshold) hidden = true
-        else if (distance >= threshold) hidden = false
+        else if (distance >= threshold && (firstPost <= 1 || upwardStartPost?.let { it - firstPost >= 2 } == true)) show()
     }
 
-    fun show() { distance = 0f; hidden = false }
+    /** Post indices come from the real feed keys, so media heights and headers
+     * do not turn the two-post return threshold into an arbitrary pixel count. */
+    fun updateFirstPost(index: Int, moving: Boolean = true) {
+        if (index < 0) return
+        firstPost = index
+        if (moving && hidden && upwardStartPost?.let { index <= 1 || it - index >= 2 } == true) show()
+    }
+
+    fun show() { distance = 0f; upwardStartPost = null; hidden = false }
 }
 
 internal val LocalHomeNavigationScroll = staticCompositionLocalOf<HomeNavigationScrollState?> { null }
@@ -48,8 +60,8 @@ internal val LocalHomeNavigationScroll = staticCompositionLocalOf<HomeNavigation
 @Composable
 internal fun HomeScrollFeedTabs(hidden: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(visible = !hidden,
-        enter = expandVertically(tween(240, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) +
-            fadeIn(tween(240)),
+        enter = expandVertically(tween(320, easing = FastOutSlowInEasing), expandFrom = Alignment.Top) +
+            fadeIn(tween(240, delayMillis = 60)),
         exit = shrinkVertically(tween(240, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Top) +
             fadeOut(tween(180)),
         modifier = Modifier.testTag("home-scroll-tabs")) {
@@ -76,7 +88,7 @@ internal fun rememberHomeNavigationScrollConnection(state: HomeNavigationScrollS
 @Composable
 internal fun HomeScrollNavigation(hidden: Boolean, enabled: Boolean, content: @Composable () -> Unit) {
     val progress by animateFloatAsState(if (hidden && enabled) 1f else 0f,
-        tween(240, easing = FastOutSlowInEasing), label = "Home navigation visibility")
+        tween(if (hidden) 240 else 320, easing = FastOutSlowInEasing), label = "Home navigation visibility")
     val shadowClearance = with(LocalDensity.current) { 12.dp.toPx() }
     Box(Modifier.testTag("home-navigation-slot")) {
         Box(Modifier.graphicsLayer {

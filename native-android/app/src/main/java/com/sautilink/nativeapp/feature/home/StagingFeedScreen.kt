@@ -286,8 +286,9 @@ fun StagingFeedScreen(
     LaunchedEffect(homeNavigation, feedListState, postPositions) {
         if (homeNavigation != null) snapshotFlow {
             val first = feedListState.layoutInfo.visibleItemsInfo.mapNotNull { postPositions[it.key] }.minOrNull() ?: -1
-            homeCanReturnToTop(first) to feedListState.isScrollInProgress
-        }.collectLatest { (eligible, moving) ->
+            Triple(first, homeCanReturnToTop(first), feedListState.isScrollInProgress)
+        }.collectLatest { (first, eligible, moving) ->
+            homeNavigation.updateFirstPost(first, moving)
             if (!eligible) homeNavigation.returnToTopVisible = false
             else if (moving) homeNavigation.returnToTopVisible = true
             else { delay(900); homeNavigation.returnToTopVisible = false }

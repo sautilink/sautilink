@@ -4,6 +4,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HomeNavigationScrollStateTest {
+    @Test fun mediaRelayoutWhileIdleDoesNotBringChromeBack() {
+        val state = HomeNavigationScrollState()
+        state.updateFirstPost(12); state.scroll(-20f, 12f); state.scroll(20f, 12f)
+        state.updateFirstPost(10, moving = false)
+        assertTrue(state.hidden)
+        state.updateFirstPost(10, moving = true)
+        assertFalse(state.hidden)
+    }
+    @Test fun deepFeedWaitsForTwoActualPostsIncludingFlingMovement() {
+        val state = HomeNavigationScrollState()
+        state.updateFirstPost(12)
+        state.scroll(-20f, 12f)
+        state.scroll(20f, 12f)
+        assertTrue(state.hidden)
+        state.updateFirstPost(11); assertTrue(state.hidden)
+        state.updateFirstPost(10); assertFalse(state.hidden)
+    }
+    @Test fun returningDownResetsTheTwoPostUpwardJourney() {
+        val state = HomeNavigationScrollState()
+        state.updateFirstPost(10); state.scroll(-20f, 12f)
+        state.scroll(20f, 12f); state.updateFirstPost(9)
+        state.scroll(-20f, 12f); state.updateFirstPost(10)
+        state.scroll(20f, 12f); state.updateFirstPost(9)
+        assertTrue(state.hidden)
+        state.updateFirstPost(8); assertFalse(state.hidden)
+    }
+    @Test fun nearTheBeginningChromeReturnsWithoutWaitingForTwoMorePosts() {
+        val state = HomeNavigationScrollState()
+        state.updateFirstPost(1); state.scroll(-20f, 12f); state.scroll(20f, 12f)
+        assertFalse(state.hidden)
+    }
     @Test fun deliberateDownwardScrollHidesAndUpwardScrollShows() {
         val state = HomeNavigationScrollState()
         state.scroll(-8f, 12f); assertFalse(state.hidden)
