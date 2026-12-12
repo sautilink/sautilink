@@ -21,29 +21,39 @@ class SautiFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        if (!NativePushManager.permissionGranted(this)) return
-        val tone = NativePushSound.forType(message.data["type"])
-        val route = NativePushManager.safeRoute(message.data["route"]) ?: "/notifications"
-        val copy = nativePushCopy(message.data, message.notification?.title, message.notification?.body)
-        val intent = Intent(this, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_PUSH_ROUTE, route)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val id = (System.currentTimeMillis() and 0x7fffffff).toInt()
-        val pending = PendingIntent.getActivity(this, id, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(this, tone.channelId)
-            .setSmallIcon(R.drawable.ic_stat_sautilink)
-            .setContentTitle(copy.title).setContentText(com.sautilink.nativeapp.feature.stickers.stickerSummary(copy.body))
-            .setContentIntent(pending).setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
-        try {
-            NotificationManagerCompat.from(this).notify(id, notification)
-        } catch (_: SecurityException) {
-            // Permission can be revoked between the check and posting the notification.
-        }
+        showNativePushNotification(this, message.data, message.notification?.title, message.notification?.body)
+    }
+}
+
+internal fun showNativePushNotification(context: android.content.Context, data: Map<String, String>, title: String?, body: String?) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    if (!NativePushManager.permissionGranted(context)) return
+    val tone = NativePushSound.forType(data["type"])
+    val route = NativePushManager.safeRoute(data["route"]) ?: "/notifications"
+    val copy = nativePushCopy(data, title, body)
+    val intent = Intent(context, MainActivity::class.java)
+        .putExtra(MainActivity.EXTRA_PUSH_ROUTE, route)
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    val tag = nativePushNotificationTag(data)
+    // PendingIntent identity includes the group, avoiding hash collisions.
+    if (tag != null) intent.data = android.net.Uri.parse("sautilink://notification/$tag")
+    val id = if (tag != null) 0 else (System.currentTimeMillis() and 0x7fffffff).toInt()
+    val pending = PendingIntent.getActivity(context, id, intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val notification = NotificationCompat.Builder(context, tone.channelId)
+        .setSmallIcon(R.drawable.ic_stat_sautilink)
+        .setContentTitle(copy.title).setContentText(com.sautilink.nativeapp.feature.stickers.stickerSummary(copy.body))
+        .setContentIntent(pending).setAutoCancel(true)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(com.sautilink.nativeapp.feature.stickers.stickerSummary(copy.body)))
+        .setOnlyAlertOnce(tag != null)
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .build()
+    try {
+        if (tag != null) NotificationManagerCompat.from(context).notify(tag, id, notification)
+        else NotificationManagerCompat.from(context).notify(id, notification)
+    } catch (_: SecurityException) {
+        // Permission can be revoked between the check and posting the notification.
     }
 }

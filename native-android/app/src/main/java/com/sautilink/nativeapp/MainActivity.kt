@@ -355,8 +355,8 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
         if (productionAuth.account != null) {
             NativePushManager.sync(context, productionAuth)
             runCatching { com.sautilink.nativeapp.feature.settings.NativeSettingsClient(productionAuth).initializeFollowingPostAlerts() }
-            runCatching { NativeNotificationsClient(productionAuth).load() }
-                .onSuccess { notices -> unreadNotifications = notices.count { !it.isRead } }
+            runCatching { NativeNotificationsClient(productionAuth).loadPage() }
+                .onSuccess { page -> unreadNotifications = page.unreadCount }
         } else unreadNotifications = 0
     }
     // A sampled background observation only; auth, navigation, and content never wait for it.

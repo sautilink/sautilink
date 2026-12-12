@@ -277,20 +277,45 @@ async function buildSocialPayload(sourceId: string, recipientId: string) {
     if (!access.ok || access.body !== true) return null;
   }
   let relatedPost: Record<string, unknown> | null = null;
-  if (postId && isUuid(postId) && ["mention", "like", "reshare", "quote"].includes(type)) {
+  if (postId && isUuid(postId) && ["mention", "like", "reply", "reshare", "quote", "save", "share"].includes(type)) {
     const postResult = await adminRest(
-      `social_posts?id=eq.${encodeURIComponent(postId)}&select=id,parent_post_id,root_post_id&limit=1`,
+      `social_posts?id=eq.${encodeURIComponent(postId)}&select=id,parent_post_id,root_post_id,thread_depth&limit=1`,
       { method: "GET" },
     );
     if (postResult.ok && Array.isArray(postResult.body)) relatedPost = postResult.body[0] || null;
   }
 
+  let notificationTag = "";
+  let groupedName = name;
+  if (!event && ["like", "reply", "reshare", "save", "share"].includes(type)) {
+    const preference = await adminRest(`social_member_preferences?user_id=eq.${encodeURIComponent(recipientId)}&select=notification_grouping_v2&limit=1`, { method: "GET" });
+    if (!preference.ok) throw new Error("notification_preference_unavailable");
+    const groupingEnabled = Array.isArray(preference.body) && preference.body[0]?.notification_grouping_v2 === true;
+    if (groupingEnabled) {
+      const groupResult = await adminRest("rpc/social_push_notification_group_v2", {
+        method: "POST", body: JSON.stringify({ p_head: sourceId, p_recipient: recipientId }),
+      });
+      if (!groupResult.ok) throw new Error("notification_group_unavailable");
+      const group = groupResult.body as Record<string, unknown> | null;
+      // An older queued event must never overwrite a newer aggregate.
+      if (!group || String(group.head_id) !== sourceId) return null;
+      notificationTag = clean(group.notification_tag);
+      const names = Array.isArray(group.actor_names) ? group.actor_names.map(clean).filter(Boolean).slice(0, 2) : [];
+      const count = Math.max(1, Number(group.actor_count) || 1);
+      const lead = names[0] || name;
+      groupedName = count === 1 ? lead : count === 2
+        ? `${lead} and ${names[1] || "1 other"}` : `${lead} and ${count - 1} others`;
+    }
+  }
   let body = memberNoticeCopy(event) || "You have a new SautiLink notification.";
   if (!event && type === "follow") body = `${name} followed you.`;
-  else if (!event && type === "like") body = `${name} liked your post.`;
-  else if (!event && type === "reply") body = `${name} replied to your post.`;
+  else if (!event && type === "like") body = `${groupedName} liked your ${clean(relatedPost?.parent_post_id) ? "comment" : "post"}.`;
+  else if (!event && type === "reply") body = Number(relatedPost?.thread_depth) > 1
+    ? `${groupedName} replied to your comment.` : `${groupedName} commented on your post.`;
   else if (!event && type === "mention") body = `${name} mentioned you.`;
-  else if (!event && type === "reshare") body = `${name} reposted your post.`;
+  else if (!event && type === "reshare") body = `${groupedName} reposted your post.`;
+  else if (!event && type === "save") body = `${groupedName} saved your post.`;
+  else if (!event && type === "share") body = `${groupedName} shared your post.`;
   else if (!event && type === "story_like") body = `${name} liked your story.`;
   else if (!event && type === "story_dislike") body = `${name} disliked your story.`;
 
@@ -341,6 +366,7 @@ async function buildSocialPayload(sourceId: string, recipientId: string) {
     event,
     sourceId,
     storyId: storyReaction ? storyId : "",
+    notificationTag,
   };
 }
 
@@ -405,10 +431,11 @@ async function sendFcm(token: string, payload: Record<string, string>) {
               event: payload.event || "",
               source_id: payload.sourceId,
               story_id: payload.storyId || "",
+              notification_tag: payload.notificationTag || "",
             },
             android: {
               priority: "high",
-              notification: { channel_id: "sautilink_updates" },
+              notification: { channel_id: "sautilink_updates", ...(payload.notificationTag ? { tag: payload.notificationTag } : {}) },
             },
           },
         }),

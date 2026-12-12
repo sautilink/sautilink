@@ -12,3 +12,9 @@ internal fun nativePushCopy(data: Map<String, String>, title: String?, body: Str
             .orEmpty().trim().take(180).ifBlank { "New activity on SautiLink." }
     return NativePushCopy(displayedTitle, displayedBody)
 }
+
+/** Matches the FCM background tag and id=0, so foreground delivery replaces
+ * that exact group instead of creating another panel entry. */
+internal fun nativePushNotificationTag(data: Map<String, String>): String? = data["notification_tag"]?.takeIf {
+    Regex("^sl:[0-9a-fA-F-]{36}:(like|reply|reshare|save|share):[0-9a-fA-F-]{36}$").matches(it)
+}
