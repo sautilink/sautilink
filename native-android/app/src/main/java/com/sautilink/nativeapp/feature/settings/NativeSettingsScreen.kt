@@ -5,6 +5,10 @@ import com.sautilink.nativeapp.ui.components.SautiPreferenceHeading
 import com.sautilink.nativeapp.ui.components.SautiPreferenceDivider
 import com.sautilink.nativeapp.ui.components.SautiPreferenceChevron
 import com.sautilink.nativeapp.ui.components.SautiPreferenceRow
+import com.sautilink.nativeapp.feature.home.AuthorizedImage
+import com.sautilink.nativeapp.ui.components.SautiAvatar
+import com.sautilink.nativeapp.ui.theme.SautiColors
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -121,13 +125,13 @@ fun NativeSettingsScreen(auth: StagingAuthClient, isDark: Boolean, onToggleTheme
                     Row(Modifier.fillMaxWidth().clickable(onClick = onOpenProfile).padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                        Surface(Modifier.size(52.dp), shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.PersonOutline, null, Modifier.size(25.dp),
-                                    tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
+                        val initials = state.displayName.split(" ").filter { it.isNotBlank() }
+                            .take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "SL" }
+                        if (state.hasAvatar && state.handle.isNotBlank()) {
+                            AuthorizedImage(auth, "/api/profile-media/${state.handle}/avatar?v=${state.avatarRevision}",
+                                "Your profile picture", Modifier.size(52.dp).clip(CircleShape),
+                                fallback = { SautiAvatar(initials, Modifier.size(52.dp), SautiColors.Blue) })
+                        } else SautiAvatar(initials, Modifier.size(52.dp), SautiColors.Blue)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(state.displayName.ifBlank { "SautiLink member" },
                                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

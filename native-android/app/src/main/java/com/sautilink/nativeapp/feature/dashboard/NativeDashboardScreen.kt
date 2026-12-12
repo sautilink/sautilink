@@ -23,7 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.sautilink.nativeapp.ui.theme.SautiHeaderFont
+import com.sautilink.nativeapp.ui.theme.SautiCategoryHeaderFont as SautiHeaderFont
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color

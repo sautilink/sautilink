@@ -6,6 +6,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -24,27 +30,31 @@ import androidx.compose.ui.unit.dp
 import com.sautilink.nativeapp.ui.theme.SautiColors
 
 @Composable
-internal fun CreatePostFloatingButton(onCreate: () -> Unit) {
+internal fun CreatePostFloatingButton(onCreate: () -> Unit, expanded: Boolean = false,
+    onAnchor: (Rect) -> Unit = {}) {
+    val rotation by animateFloatAsState(if (expanded) 45f else 0f, tween(220), label = "Create rotation")
     FloatingActionButton(onClick = onCreate, shape = CircleShape,
         containerColor = Color.Transparent, contentColor = Color.White,
-        modifier = Modifier.size(58.dp),
+        modifier = Modifier.size(58.dp).onGloballyPositioned { onAnchor(it.boundsInWindow()) },
         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp, pressedElevation = 10.dp)) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(
             listOf(SautiColors.LogoOrange, SautiColors.LogoPink)), CircleShape), contentAlignment = Alignment.Center) {
-            SautiIcon(Icons.Rounded.Add, "Create a post", Modifier.size(28.dp))
+            SautiIcon(Icons.Rounded.Add, if (expanded) "Close creation options" else "Create a post",
+                Modifier.size(28.dp).graphicsLayer { rotationZ = rotation })
         }
     }
 }
 
 /** One measured row keeps the new action level with the unchanged composer FAB. */
 @Composable
-internal fun HomePostFloatingActions(showTop: Boolean, onTop: () -> Unit, onCreate: () -> Unit) {
+internal fun HomePostFloatingActions(showTop: Boolean, onTop: () -> Unit, onCreate: () -> Unit,
+    expanded: Boolean = false, onAnchor: (Rect) -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
             HomeTopButton(showTop, onTop)
         }
-        CreatePostFloatingButton(onCreate)
+        CreatePostFloatingButton(onCreate, expanded, onAnchor)
     }
 }
 

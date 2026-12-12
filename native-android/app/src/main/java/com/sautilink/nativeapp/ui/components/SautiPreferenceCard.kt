@@ -28,7 +28,8 @@ internal fun SautiPreferenceCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun SautiPreferenceHeading(title: String) {
     Text(title, Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleSmall,
+        fontFamily = com.sautilink.nativeapp.ui.theme.SautiCategoryHeaderFont, fontWeight = FontWeight.Black,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

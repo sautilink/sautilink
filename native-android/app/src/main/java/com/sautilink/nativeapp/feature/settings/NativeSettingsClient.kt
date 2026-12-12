@@ -22,6 +22,7 @@ data class NativeAccountSettings(
     val exportStatus: String, val deletionStatus: String, val deletionDeadline: String,
     val blocked: List<SafetyAccount>, val muted: List<SafetyAccount>,
     val ownerId: String = "", val verified: Boolean = false, val notifyFollowingPosts: Boolean = true,
+    val hasAvatar: Boolean = false, val avatarRevision: String = "",
 )
 
 data class SafetyAccount(val id: String, val label: String)
@@ -89,7 +90,7 @@ class NativeSettingsClient(private val auth: StagingAuthClient) {
     suspend fun load(): NativeAccountSettings {
         val own = viewer()
         val profile = JSONArray(request(auth.restOrigin +
-            "social_profiles?id=eq.$own&select=id,username,display_name,is_verified,is_discoverable,allow_external_indexing,dm_access&limit=1"))
+            "social_profiles?id=eq.$own&select=id,username,display_name,is_verified,is_discoverable,allow_external_indexing,dm_access,avatar_key&limit=1"))
             .optJSONObject(0) ?: throw AuthRequestException("Your profile is unavailable.")
         if (profile.opt("id") != own) throw AuthRequestException("Profile identity did not match.")
         val prefs = JSONArray(request(auth.restOrigin +
@@ -118,6 +119,7 @@ class NativeSettingsClient(private val auth: StagingAuthClient) {
             }
         }
         if (auth.account?.id != own) throw AuthRequestException(NativeVerificationRemovalPolicy.changedAccount)
+        val avatarKey = profile.optString("avatar_key").takeIf { it.isNotBlank() && it != "null" }
         return NativeAccountSettings(profile.optString("username"), profile.optString("display_name"),
             profile.optBoolean("is_discoverable"), profile.optBoolean("allow_external_indexing"),
             profile.optString("dm_access").ifBlank { "following" },
@@ -129,7 +131,9 @@ class NativeSettingsClient(private val auth: StagingAuthClient) {
             deletion?.optString("scheduled_for").orEmpty(),
             entries(blockRows, "blocked_id"), entries(muteRows, "muted_id"),
             ownerId = own, verified = NativeVerificationRemovalPolicy.verifiedOwner(
-                own, profile.opt("id"), profile.opt("is_verified")), notifyFollowingPosts = prefs.optBoolean("notify_following_posts", true))
+                own, profile.opt("id"), profile.opt("is_verified")), notifyFollowingPosts = prefs.optBoolean("notify_following_posts", true),
+            hasAvatar = avatarKey != null,
+            avatarRevision = avatarKey?.hashCode()?.toUInt()?.toString(16).orEmpty())
     }
 
     suspend fun setProfileBoolean(column: String, value: Boolean) {

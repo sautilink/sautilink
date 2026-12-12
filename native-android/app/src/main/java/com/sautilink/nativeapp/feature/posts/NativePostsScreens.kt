@@ -21,7 +21,7 @@ import com.sautilink.nativeapp.ui.components.SautiIcon as Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.sautilink.nativeapp.ui.theme.SautiHeaderFont
+import com.sautilink.nativeapp.ui.theme.SautiCategoryHeaderFont as SautiHeaderFont
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester

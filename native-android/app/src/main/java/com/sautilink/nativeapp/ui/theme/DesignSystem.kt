@@ -40,10 +40,20 @@ private val interFamily = FontFamily(
 )
 
 internal val SautiHeaderFont = FontFamily(BundledFont(R.font.google_sans))
+// The project owner confirmed separate Android usage permission for these SF Pro files.
+internal val SautiCategoryHeaderFont = FontFamily(BundledFont(R.font.sf_pro_display_black, FontWeight.Black))
 
 @Composable
 internal fun SautiSettingsTypography(content: @Composable () -> Unit) {
-    val typography = remember { appTypography(SautiHeaderFont) }
+    val text = MaterialTheme.typography
+    val typography = remember(text) {
+        text.copy(
+            headlineLarge = text.headlineLarge.copy(fontFamily = SautiCategoryHeaderFont, fontWeight = FontWeight.Black),
+            headlineMedium = text.headlineMedium.copy(fontFamily = SautiCategoryHeaderFont, fontWeight = FontWeight.Black),
+            headlineSmall = text.headlineSmall.copy(fontFamily = SautiCategoryHeaderFont, fontWeight = FontWeight.Black),
+            titleLarge = text.titleLarge.copy(fontFamily = SautiCategoryHeaderFont, fontWeight = FontWeight.Black)
+        )
+    }
     MaterialTheme(typography = typography, content = content)
 }
 

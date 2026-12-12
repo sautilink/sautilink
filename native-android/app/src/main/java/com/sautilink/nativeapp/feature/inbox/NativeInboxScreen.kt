@@ -20,6 +20,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -43,7 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.sautilink.nativeapp.ui.components.SautiEntityText
-import com.sautilink.nativeapp.ui.theme.SautiHeaderFont
+import com.sautilink.nativeapp.ui.theme.SautiCategoryHeaderFont as SautiHeaderFont
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -189,6 +190,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(auth.account?.id, selectedId) { selectedMessage = null }
     BackHandler(chatSettings) {
         wallpaper = appearance.wallpaperFor(selectedId)
         bubble = appearance.bubbleFor(selectedId)
@@ -443,19 +445,13 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
     }
     val active = thread?.takeIf { it.conversation.id == selectedId }
     if (selectedId != null) {
-        Column(Modifier.fillMaxSize()) {
+        val showMessageMenu = selectedMessage != null && !editing && !forwarding && !deleteConfirm
+        Column(Modifier.fillMaxSize().blur(if (showMessageMenu) 10.dp else 0.dp)) {
             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                com.sautilink.nativeapp.ui.components.SautiHeaderAction(if (selectedMessage != null) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
-                    if (selectedMessage != null) "Cancel selection" else "Back to inbox", {
-                    if (selectedMessage != null) selectedMessage = null
-                    else { selectedId = null; thread = null; refresh++ }
-                })
-                if (selectedMessage != null) {
-                    Text("1 Selected", style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.weight(1f), maxLines = 1)
-                } else {
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack,
+                    "Back to inbox", { selectedId = null; thread = null; refresh++ })
                 active?.conversation?.let { peer ->
                     val initials = peer.name.split(" ").filter { it.isNotBlank() }
                         .take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "SL" }
@@ -491,56 +487,33 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                                 else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                }
-                if (selectedMessage != null) {
-                    IconButton(onClick = {
-                        val message = selectedMessage
-                        if (message != null && message.senderId == auth.account?.id && message.kind == "text") {
-                            editing = true; editedText = message.body
-                        }
-                    }, enabled = selectedMessage?.senderId == auth.account?.id &&
-                            selectedMessage?.kind == "text") {
-                        Icon(Icons.Rounded.Edit, "Edit selected message")
-                    }
-                    IconButton(onClick = {
-                        selectedMessage?.let { clipboard.setText(AnnotatedString(it.body)) }
-                        selectedMessage = null
-                    }) { Icon(Icons.Rounded.ContentCopy, "Copy selected message") }
-                    IconButton(onClick = { forwarding = true }) {
-                        Icon(Icons.Rounded.Forward, "Forward selected message")
-                    }
-                    IconButton(onClick = { deleteEverywhere = false; deleteConfirm = true }) {
-                        Icon(Icons.Rounded.DeleteOutline, "Delete selected message")
-                    }
-                } else {
-                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Phone, "Audio call", {
-                        android.widget.Toast.makeText(context, "Audio calls rolling out soon", android.widget.Toast.LENGTH_SHORT).show()
-                    })
-                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Videocam, "Video call", {
-                        android.widget.Toast.makeText(context, "Video calls rolling out soon", android.widget.Toast.LENGTH_SHORT).show()
-                    })
-                    Box {
-                        com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Conversation options", { chatMenu = true })
-                        DropdownMenu(expanded = chatMenu, onDismissRequest = { chatMenu = false }) {
-                            DropdownMenuItem(text = { Text("Search in chat") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, onClick = {
-                                searchingThread = true; chatMenu = false
-                            })
-                            DropdownMenuItem(text = { Text("Chat theme") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = {
-                                chatSettings = true; chatMenu = false
-                            })
-                            DropdownMenuItem(text = { Text("Block account") }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = {
-                                chatMenu = false
-                                val handle = active?.conversation?.handle
-                                if (!handle.isNullOrBlank()) scope.launch {
-                                    try { safety.setBlocked(handle, true); error = "Account blocked." }
-                                    catch (e: Exception) { error = e.message }
-                                }
-                            })
-                            DropdownMenuItem(text = { Text("Clear chat for me") }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) }, onClick = {
-                                clearEveryone = false
-                                clearConfirm = true; chatMenu = false
-                            })
-                        }
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Phone, "Audio call", {
+                    android.widget.Toast.makeText(context, "Audio calls rolling out soon", android.widget.Toast.LENGTH_SHORT).show()
+                })
+                com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Videocam, "Video call", {
+                    android.widget.Toast.makeText(context, "Video calls rolling out soon", android.widget.Toast.LENGTH_SHORT).show()
+                })
+                Box {
+                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Conversation options", { chatMenu = true })
+                    DropdownMenu(expanded = chatMenu, onDismissRequest = { chatMenu = false }) {
+                        DropdownMenuItem(text = { Text("Search in chat") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, onClick = {
+                            searchingThread = true; chatMenu = false
+                        })
+                        DropdownMenuItem(text = { Text("Chat theme") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = {
+                            chatSettings = true; chatMenu = false
+                        })
+                        DropdownMenuItem(text = { Text("Block account") }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = {
+                            chatMenu = false
+                            val handle = active?.conversation?.handle
+                            if (!handle.isNullOrBlank()) scope.launch {
+                                try { safety.setBlocked(handle, true); error = "Account blocked." }
+                                catch (e: Exception) { error = e.message }
+                            }
+                        })
+                        DropdownMenuItem(text = { Text("Clear chat for me") }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null) }, onClick = {
+                            clearEveryone = false
+                            clearConfirm = true; chatMenu = false
+                        })
                     }
                 }
             }
@@ -733,6 +706,17 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                     })
                 }
             }
+        }
+        if (showMessageMenu) selectedMessage?.let { target ->
+            NativeDmMessageContextMenu(target, target.senderId == auth.account?.id, bubble,
+                messageWallpaper(wallpaper), peerReceipts, chatClock(target.sentAt),
+                onDismiss = { selectedMessage = null },
+                onReply = { replyTo = target; selectedMessage = null },
+                onForward = { forwarding = true },
+                onCopy = { clipboard.setText(AnnotatedString(target.body)); selectedMessage = null },
+                onEdit = { editedText = target.body; editing = true },
+                onDelete = { deleteEverywhere = false; deleteConfirm = true },
+                onReport = { reportNote = null; reportMessageId = target.id; selectedMessage = null })
         }
         if (deleteConfirm && selectedMessage != null) {
             val target = selectedMessage!!
@@ -934,8 +918,6 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
             Text("Chats", fontFamily = SautiHeaderFont, style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Settings, "Chat settings", { chatSettings = true })

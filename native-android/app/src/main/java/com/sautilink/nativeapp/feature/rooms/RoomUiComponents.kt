@@ -33,7 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.sautilink.nativeapp.ui.theme.SautiHeaderFont
+import com.sautilink.nativeapp.ui.theme.SautiCategoryHeaderFont as SautiHeaderFont
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer

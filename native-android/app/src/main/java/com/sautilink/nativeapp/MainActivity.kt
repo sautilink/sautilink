@@ -214,6 +214,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
     var postsRefresh by remember { mutableIntStateOf(0) }
     var unreadNotifications by remember { mutableIntStateOf(0) }
     var storiesRevision by remember { mutableIntStateOf(0) }
+    var storyCreateRequested by rememberSaveable { mutableStateOf(false) }
     var storyReturn by rememberSaveable { mutableStateOf<String?>(null) }
     var storyDeepId by rememberSaveable { mutableStateOf<String?>(null) }
     var storyProfile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -652,6 +653,10 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                         detail = "videos"
                     },
                     onCreatePost = { composerOpen = true },
+                    onCreateStory = {
+                        storyReturn = null; storyDeepId = null; storyProfile = null
+                        storyCreateRequested = true; detail = "stories"
+                    },
                     destinationContent = {
                 val sessionPresentations = checkNotNull(LocalSessionScreenPresentation.current)
                 when (detail) {
@@ -696,6 +701,8 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                         menuEntryDestination = null
                     })
                     "stories" -> NativeStoriesScreen(auth = productionAuth,
+                        initialCreate = storyCreateRequested,
+                        onCreateConsumed = { storyCreateRequested = false },
                         onBack = { detail = storyReturn; storyDeepId = null; storyProfile = null },
                         onSignIn = { detail = "production-auth" }, initialStoryId = storyDeepId,
                         initialUsername = storyProfile, onChanged = { storiesRevision++ },
@@ -703,7 +710,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                     "appeals" -> NativeAppealsScreen(auth = productionAuth,
                         onBack = { menuEntryDestination = null; detail = "menu" },
                         onSignIn = { detail = "production-auth" })
-                    "menu" -> NativeMenuScreen(
+                    "menu" -> SautiSettingsTypography { NativeMenuScreen(
                         auth = productionAuth,
                         isDark = isDark,
                         confirmedProfile = menuProfile,
@@ -754,7 +761,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                                 }.onFailure { notice("Could not complete sign out. Try again.") }
                             }
                         }
-                    )
+                    ) }
                     "production-auth" -> NativeAuthScreen(client = productionAuth, onBack = { detail = null; root = 0 },
                         onViewProfile = { profileReturn = "production-auth"; detail = "production-profile" },
                         onRegister = { detail = "production-signup" },

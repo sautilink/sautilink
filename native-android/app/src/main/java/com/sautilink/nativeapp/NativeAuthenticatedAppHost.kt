@@ -57,10 +57,13 @@ internal fun NativeAuthenticatedAppHost(
     onTabSelected: (Int) -> Unit,
     onOpenInlineVideo: () -> Unit,
     onCreatePost: () -> Unit,
+    onCreateStory: () -> Unit = {},
     destinationContent: @Composable () -> Unit,
     overlayContent: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    var createMenuOpen by remember(accountId, destination) { mutableStateOf(false) }
+    var createAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val homeNavigation = remember(auth, accountId, destination) { HomeNavigationScrollState() }
     val scrollingHome = destination == "home" && selectedTab == 0
     val openVideos by rememberUpdatedState(onOpenInlineVideo)
@@ -98,8 +101,10 @@ internal fun NativeAuthenticatedAppHost(
                 if (showComposerButton) {
                     if (scrollingHome) HomePostFloatingActions(homeNavigation.returnToTopVisible,
                         onTop = { homeNavigation.returnToTopVisible = false; homeNavigation.returnToTop?.invoke() },
-                        onCreate = onCreatePost)
-                    else CreatePostFloatingButton(onCreatePost)
+                        onCreate = { createMenuOpen = !createMenuOpen }, expanded = createMenuOpen,
+                        onAnchor = { if (createAnchor != it) createAnchor = it })
+                    else CreatePostFloatingButton({ createMenuOpen = !createMenuOpen }, createMenuOpen,
+                        onAnchor = { if (createAnchor != it) createAnchor = it })
                 }
             },
             floatingActionButtonPosition = if (scrollingHome) FabPosition.Center else FabPosition.End,
@@ -121,6 +126,8 @@ internal fun NativeAuthenticatedAppHost(
             }
         }
         // Composer remains a replay-session sibling of Scaffold, outside destination retention.
+        if (showComposerButton) com.sautilink.nativeapp.ui.components.HomeCreationMenu(
+            createMenuOpen, createAnchor, { createMenuOpen = false }, onCreatePost, onCreateStory)
         overlayContent()
     }
 }

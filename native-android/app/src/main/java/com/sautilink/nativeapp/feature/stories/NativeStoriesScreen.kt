@@ -64,7 +64,8 @@ internal fun StoryAvatarRing(active: Boolean, onOpen: () -> Unit, modifier: Modi
 @Composable
 internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, onSignIn: () -> Unit,
     onOpenProfile: (String) -> Unit, onChanged: () -> Unit = {}, initialStoryId: String? = null,
-    initialUsername: String? = null) {
+    initialUsername: String? = null, initialCreate: Boolean = false,
+    onCreateConsumed: () -> Unit = {}) {
     val accountId = auth.account?.id
     val client = remember(auth) { NativeStoriesClient(auth) }
     var feed by remember(accountId) { mutableStateOf(NativeStoriesFeed()) }
@@ -73,6 +74,12 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
     var error by remember(accountId) { mutableStateOf<String?>(null) }
     var selected by remember(accountId) { mutableStateOf<String?>(null) }
     var create by remember(accountId) { mutableStateOf(false) }
+    LaunchedEffect(accountId, initialCreate) {
+        if (initialCreate && accountId != null) {
+            create = true
+            onCreateConsumed()
+        }
+    }
     var ownProfile by remember(accountId) { mutableStateOf<NativeProfile?>(null) }
     LaunchedEffect(accountId) {
         if (accountId == null) return@LaunchedEffect
