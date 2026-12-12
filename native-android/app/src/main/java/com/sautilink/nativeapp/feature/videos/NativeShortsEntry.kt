@@ -19,9 +19,43 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
     }
     var entry by mutableStateOf<NativeShortsEntry?>(null);private set
     val positions=mutableMapOf<String,Long>()
+    val displayGeometry = com.sautilink.nativeapp.feature.home.NativeVideoDisplayGeometry()
     private var pendingPlayback:HomeShortsPlayback?=null
+    private var homePlayback: HomeShortsPlayback? = null
+    fun offerHomePlayback(playback: HomeShortsPlayback) {
+        if (homePlayback !== playback) homePlayback?.close()
+        homePlayback = playback
+    }
+    fun peekHomePlayback(auth: com.sautilink.nativeapp.feature.auth.StagingAuthClient, mediaId: String): HomeShortsPlayback? =
+        homePlayback?.takeIf { it.mediaId == mediaId }?.forHome(auth, owner)
+    private var returnedRead: Pair<String, com.sautilink.nativeapp.ui.components.NativePlaybackRead>? = null
+    fun offerReturnRead(mediaId: String, read: com.sautilink.nativeapp.ui.components.NativePlaybackRead?) {
+        returnedRead?.second?.source?.bootstrap?.clear()
+        returnedRead = read?.takeIf { owner != null && it.ownerId == owner && it.source?.mediaId == mediaId }?.let { mediaId to it }
+        com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(mediaId,
+            if (returnedRead != null) com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.RETURN_READ_CACHED
+            else com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.RETURN_READ_MISS)
+    }
+    fun readForReturn(mediaId: String, origin: String): com.sautilink.nativeapp.ui.components.NativePlaybackRead? {
+        val match = returnedRead?.takeIf { it.first == mediaId && it.second.ownerId == owner } ?: return null
+        // Composition may restart before applying, or the same video may occur
+        // in a repost too. Reading must not consume the only return snapshot.
+        // Each mounted renderer gets independent single-use bootstrap bytes.
+        val copy = com.sautilink.nativeapp.ui.components.nativePlaybackReturnSnapshot(match.second,
+            owner ?: return null, mediaId, origin, System.currentTimeMillis())
+        com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(mediaId,
+            if (copy != null) com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.RETURN_READ_ADOPTED
+            else com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.RETURN_READ_MISS)
+        return copy
+    }
     fun offerPlayback(playback:HomeShortsPlayback) {pendingPlayback?.close();pendingPlayback=playback}
-    fun close() {pendingPlayback?.close();pendingPlayback=null;entry?.playback?.close()}
+    fun close() {
+        displayGeometry.clear()
+        pendingPlayback?.close();pendingPlayback=null;entry?.playback?.close()
+        homePlayback?.close(); homePlayback=null
+        entry?.playback?.read?.returnBootstrap?.clear()
+        returnedRead?.second?.source?.bootstrap?.clear(); returnedRead?.second?.returnBootstrap?.clear(); returnedRead=null
+    }
 
     fun open(post:StagingFeedPost, mediaId:String, position:Long, poster:Bitmap?, feed:ShortsFeedContext) {
         val account=owner ?: return
@@ -35,7 +69,7 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
         val playback=pendingPlayback?.takeIf {it.owner==account && it.mediaId==mediaId}
         if(pendingPlayback!==playback) pendingPlayback?.close()
         pendingPlayback=null
-        entry?.playback?.close()
+        if (entry?.playback !== playback) entry?.playback?.close()
         entry=NativeShortsEntry(java.util.UUID.randomUUID().toString(),account,posts,mediaId,
             position.coerceAtLeast(0),poster,feed.follows,playback)
         positions[mediaId]=position.coerceAtLeast(0)

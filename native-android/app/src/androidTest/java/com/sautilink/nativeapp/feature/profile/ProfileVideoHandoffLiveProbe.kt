@@ -36,13 +36,19 @@ class ProfileVideoHandoffLiveProbe {
     @Test fun myProfileVideoHasNoTransportControlsAndKeepsItsShortsHandoff() {
         checkInlineHandoff("/profile", "my-profile-inline-video-proof.json", profile = true)
     }
-    private fun checkInlineHandoff(path: String, proofFile: String, profile: Boolean) {
+    @Test fun returningHomeAfterWatchingTheNextShortKeepsTheOriginalVideosReadAndPosition() {
+        checkInlineHandoff("/home", "home-return-after-next-short-proof.json", profile = false, swipeBeforeReturn = true)
+    }
+    private fun checkInlineHandoff(path: String, proofFile: String, profile: Boolean, swipeBeforeReturn: Boolean = false) {
         assumeTrue(InstrumentationRegistry.getArguments().getString("live_profile_media") == "true")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val session = AtomicReference<NativeShortsSession?>()
         val oldSession = NativeShortsSession.testObserver
         val oldStartup = NativeVideoStartupProbe.observer
         val startup = CopyOnWriteArrayList<NativeVideoStartupEvent>()
+        val previousReplay = com.sautilink.nativeapp.ui.components.NativeVideoReplayProbe.observer
+        val replay = CopyOnWriteArrayList<com.sautilink.nativeapp.ui.components.NativeVideoReplayEvent>()
+        com.sautilink.nativeapp.ui.components.NativeVideoReplayProbe.observer = { replay += it }
         fun capture(label: String) {
             val image = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
             instrumentation.targetContext.openFileOutput(proofFile.replace(".json", "-$label.png"), 0).use {
@@ -106,6 +112,15 @@ class ProfileVideoHandoffLiveProbe {
             assertEquals(media, session.get()?.entry?.mediaId)
             val descriptors = startup.count { it.mediaId == media && it.stage == NativeVideoStartupStage.DESCRIPTOR_BEGIN }
             assertEquals("A warm handoff must not refetch the playback descriptor", 0, descriptors)
+            if (swipeBeforeReturn) {
+                compose.onNodeWithTag("shorts-pager").performTouchInput { swipeUp(durationMillis = 450) }
+                compose.waitUntil(20_000) { playing()?.let { next ->
+                    var different = false
+                    instrumentation.runOnMainSync { different = next.currentMediaItem?.mediaId != media }
+                    different
+                } == true }
+            }
+            val returningSince = System.nanoTime()
             compose.onNodeWithContentDescription("Back").performClick()
             compose.waitUntil(30_000) { !visible("Video options") &&
                 runCatching {
@@ -116,11 +131,32 @@ class ProfileVideoHandoffLiveProbe {
                     else { inline.assertIsDisplayed(); true }
                 }.getOrDefault(false) }
             compose.onNodeWithTag("post-media:$media").assertIsDisplayed()
+            compose.waitUntil(20_000) { playing(media) != null && startup.any {
+                it.mediaId == media && it.stage == NativeVideoStartupStage.FIRST_FRAME && it.elapsedNanos >= returningSince
+            } }
+            val returnedPosition = position(requireNotNull(playing(media)))
+            assertTrue("Home must keep the watched position on return", returnedPosition >= after - 700L)
+            val returnDescriptors = startup.count { it.mediaId == media && it.stage == NativeVideoStartupStage.DESCRIPTOR_BEGIN && it.elapsedNanos >= returningSince }
+            assertEquals("Home return must reuse the valid playback descriptor", 0, returnDescriptors)
+            val returnManifests = startup.count { it.mediaId == media && it.stage == NativeVideoStartupStage.HTTP_BEGIN &&
+                it.request == com.sautilink.nativeapp.ui.components.NativeVideoStartupRequest.MANIFEST && it.elapsedNanos >= returningSince }
+            assertEquals("Home return must use its reserved manifests instead of fetching them again", 0, returnManifests)
+            val returnTap = startup.firstOrNull { it.mediaId == media && it.stage.name == "RETURN_TAP" && it.elapsedNanos >= returningSince }?.elapsedNanos ?: returningSince
+            val returnFrame = startup.first { it.mediaId == media && it.stage == NativeVideoStartupStage.FIRST_FRAME && it.elapsedNanos >= returningSince }.elapsedNanos
             compose.onAllNodesWithTag("home-video-controls", useUnmergedTree = true).assertCountEquals(0)
             val proof = JSONObject().put("samePlayer", true).put("positionBeforeMs", before)
                 .put("positionAfterMs", after).put("descriptorRequests", descriptors)
                 .put("returnedToProfileMedia", true).put("profileScrollRestored", true).put("writes", 0)
                 .put("surface", path).put("inlineControlsAbsent", true).put("shortsControlsPresent", true)
+                .put("returnFrameMs", (returnFrame - returnTap) / 1_000_000L).put("returnDescriptorRequests", returnDescriptors)
+                .put("returnManifestRequests", returnManifests).put("returnPositionMs", returnedPosition).put("swipeBeforeReturn", swipeBeforeReturn)
+                .put("returnNetworkBytes", startup.filter { it.mediaId == media && it.elapsedNanos >= returningSince &&
+                    it.stage == NativeVideoStartupStage.HTTP_COMPLETE }.sumOf { it.bytes })
+                .put("returnCacheBytes", replay.filter { it.mediaId == media && it.elapsedNanos >= returningSince &&
+                    it.stage.name == "CACHE_HIT" }.sumOf { it.bytes })
+                .put("returnStages", org.json.JSONArray(startup.filter { it.mediaId == media && it.elapsedNanos >= returningSince }
+                    .map { JSONObject().put("stage", it.stage.name).put("ms", (it.elapsedNanos - returnTap) / 1_000_000L)
+                        .put("request", it.request.name).put("durationMs", it.durationMillis).put("bytes", it.bytes) }))
             instrumentation.targetContext.openFileOutput(proofFile, 0).use {
                 it.write(proof.toString(2).toByteArray())
             }
@@ -128,6 +164,7 @@ class ProfileVideoHandoffLiveProbe {
         } finally {
             NativeShortsSession.testObserver = oldSession
             NativeVideoStartupProbe.observer = oldStartup
+            com.sautilink.nativeapp.ui.components.NativeVideoReplayProbe.observer = previousReplay
             instrumentation.runOnMainSync { activity?.finish() }
         }
     }

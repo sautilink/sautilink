@@ -45,6 +45,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** Exercise the production PreloadManager and real H264 decoder. All apparent
  * HTTPS requests terminate in existing synthetic native-hls assets in memory.
@@ -174,8 +176,10 @@ class NativeShortsPreloadingDeviceTest {
         val incomingFirstSegmentLoads = AtomicInteger()
         lateinit var resources: NativeVideoPlaybackResources
         lateinit var preload: NativeShortsPreloading
+        lateinit var pager: androidx.compose.foundation.pager.PagerState
+        lateinit var pagerScope: CoroutineScope
         var view: PlayerView? = null
-        fun mount(feedView: Boolean = false, tallFrame: Boolean = false) {
+        fun mount(feedView: Boolean = false, tallFrame: Boolean = false, shortsSurface: Boolean = false) {
             val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
             assertFalse("Unlock the device before checking a real decoder Surface", keyguard.isKeyguardLocked)
             compose.setContent {
@@ -209,7 +213,17 @@ class NativeShortsPreloadingDeviceTest {
                         closeOnMain()
                     }
                 }
-                AndroidView(factory = { (if (feedView) com.sautilink.nativeapp.feature.home.createNativeFeedPlayerView(it) else PlayerView(it)).apply { useController = false; player = manager.player }.also { view = it } },
+                if (shortsSurface) {
+                    val pages = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 7 })
+                    pager = pages
+                    pagerScope = androidx.compose.runtime.rememberCoroutineScope()
+                    androidx.compose.foundation.layout.Box(Modifier.requiredSize(320.dp, 180.dp)) {
+                        com.sautilink.nativeapp.feature.videos.NativeShortsVideoSurface(manager.player, id(1), true, pages,
+                            onView = { view = it }, modifier = Modifier.requiredSize(320.dp, 180.dp))
+                        androidx.compose.foundation.pager.VerticalPager(state = pages,
+                            modifier = Modifier.requiredSize(320.dp, 180.dp)) { }
+                    }
+                } else AndroidView(factory = { (if (feedView) com.sautilink.nativeapp.feature.home.createNativeFeedPlayerView(it) else PlayerView(it)).apply { useController = false; player = manager.player }.also { view = it } },
                     onRelease = { it.player = null }, modifier = Modifier.requiredSize(320.dp, if (tallFrame) 320.dp else 180.dp))
             }
             await {
@@ -248,6 +262,47 @@ class NativeShortsPreloadingDeviceTest {
             compose.runOnIdle(assertion)
             SystemClock.sleep(25)
         }
+    }
+
+    @Test fun aTransferredHomeDecoderCannotAccidentallyStartThePreloadManagersInvisiblePlayer() {
+        val h = Harness()
+        var external: androidx.media3.exoplayer.ExoPlayer? = null
+        try {
+            h.mount()
+            compose.runOnIdle {
+                external = androidx.media3.exoplayer.ExoPlayer.Builder(h.context).build()
+                val current = h.preload.player.currentMediaItem
+                val position = h.preload.player.currentPosition
+                assertFalse(h.preload.attachTo(requireNotNull(external), h.sources.getValue(2), 1, 0, true))
+                assertEquals(current, h.preload.player.currentMediaItem)
+                assertTrue(h.preload.player.currentPosition >= position)
+                assertNull(external?.currentMediaItem)
+                assertFalse(external?.playWhenReady == true)
+            }
+        } finally {
+            compose.runOnIdle { external?.release() }
+            h.close()
+        }
+    }
+
+    @Test fun shortsSurfaceFollowsAHeldDragWithoutRecreatingItsDecoderView() {
+        val h = Harness()
+        try {
+            h.mount(shortsSurface = true)
+            val original = requireNotNull(h.view)
+            compose.runOnIdle { h.pagerScope.launch { h.pager.scrollToPage(0, .3f) } }
+            await { kotlin.math.abs(requireNotNull(h.view).translationY + original.height * .3f) < 1f }
+            compose.runOnIdle {
+                assertSame(original, h.view)
+                assertTrue(h.preload.attach(h.sources.getValue(2), 1, 0, true))
+            }
+            await { h.frameCount(2) > 0 }
+            compose.runOnIdle {
+                assertSame("A new video must keep the existing native Surface", original, h.view)
+                assertSame(h.preload.player, original.player)
+                assertNull(h.preload.player.playerError)
+            }
+        } finally { h.close() }
     }
 
     @Test fun landscapeVideoRemainsCenteredInsideATallerFeedFrame() {

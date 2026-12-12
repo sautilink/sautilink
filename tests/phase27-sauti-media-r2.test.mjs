@@ -34,18 +34,23 @@ function box(type, payload) {
   return concat(u32(payload.length + 8), ascii(type), payload);
 }
 
-function validMp4({ seconds = 30, width = 1280, height = 720, movieDuration = seconds, trackSeconds = 0 } = {}) {
+function validMp4({ seconds = 30, width = 1280, height = 720, movieDuration = seconds, trackSeconds = 0, rotation = 0, version = 0 } = {}) {
   const mvhdData = new Uint8Array(96);
   const mvhdView = new DataView(mvhdData.buffer);
   mvhdView.setUint32(8, 1000, false);
   mvhdView.setUint32(12, movieDuration === 'unknown' ? 0xffffffff : movieDuration * 1000, false);
   const mvhd = box('mvhd', concat(new Uint8Array(4), mvhdData));
 
-  const tkhdData = new Uint8Array(80);
+  const dimensionOffset = version === 1 ? 84 : 72;
+  const tkhdData = new Uint8Array(dimensionOffset + 8);
   const tkhdView = new DataView(tkhdData.buffer);
-  tkhdView.setUint32(72, width * 65536, false);
-  tkhdView.setUint32(76, height * 65536, false);
-  const tkhd = box('tkhd', concat(new Uint8Array(4), tkhdData));
+  const matrix = dimensionOffset - 36;
+  const transforms = { 0: [1, 0, 0, 1], 90: [0, 1, -1, 0], 180: [-1, 0, 0, -1], 270: [0, -1, 1, 0] };
+  const [a, b, c, d] = transforms[rotation];
+  for (const [offset, value] of [[0, a], [4, b], [12, c], [16, d]]) tkhdView.setInt32(matrix + offset, value * 65536, false);
+  tkhdView.setUint32(dimensionOffset, width * 65536, false);
+  tkhdView.setUint32(dimensionOffset + 4, height * 65536, false);
+  const tkhd = box('tkhd', concat(Uint8Array.of(version, 0, 0, 0), tkhdData));
   let mdia = new Uint8Array();
   if (trackSeconds) {
     const mdhdData = new Uint8Array(20);
@@ -81,6 +86,17 @@ test('Phase 27 MP4 inspector validates duration and dimensions', () => {
   assert.equal(inspectMp4Bytes(validMp4({ seconds: 120 }))?.durationMs, 120000);
   assert.equal(inspectMp4Bytes(validMp4({ seconds: 121 })), null);
   assert.equal(inspectMp4Bytes(new Uint8Array(64)), null);
+});
+
+test('MP4 attachment dimensions follow quarter-turn display transforms in both tkhd versions', () => {
+  for (const version of [0, 1]) {
+    for (const rotation of [0, 90, 180, 270]) {
+      const inspected = inspectMp4Bytes(validMp4({ width: 1920, height: 1080, rotation, version }));
+      assert.equal(inspected?.width, rotation % 180 ? 1080 : 1920);
+      assert.equal(inspected?.height, rotation % 180 ? 1920 : 1080);
+      assert.equal(inspected?.durationMs, 30000);
+    }
+  }
 });
 
 test('Phase 27 defines owner-scoped R2 metadata and explicit RLS grants', async () => {

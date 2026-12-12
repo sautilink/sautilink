@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var playUpdate: NativePlayUpdate
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        configureSamsungVideoUiCompatibility()
         super.onCreate(savedInstanceState)
         if(Build.VERSION.SDK_INT>=31) {
             splashScreen.setOnExitAnimationListener {view->
@@ -152,6 +153,18 @@ class MainActivity : ComponentActivity() {
         super.onPostResume()
         playUpdate.check()
     }
+}
+
+/** Compose 1.10 submits two unset (NaN) refresh votes per draw on API35+.
+ * Samsung's implementation logs a caller stack for each repeated unset vote,
+ * adding UI-thread work during video swipes. Opt out of this experimental
+ * voting API before the first ComposeView is constructed; system refresh
+ * policy and Media3's video-surface frame-rate selection remain in control.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun configureSamsungVideoUiCompatibility() {
+    if (Build.VERSION.SDK_INT >= 35 && Build.MANUFACTURER.equals("samsung", ignoreCase = true))
+        androidx.compose.ui.ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
 }
 
 /** Live production feed is the main Home; demo content remains an explicit design sandbox. */

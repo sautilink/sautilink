@@ -67,13 +67,12 @@ import com.sautilink.nativeapp.ui.components.recoverNativeVideoGatewayFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-/** Size is fixed from attachment metadata, before poster/decoder readiness.
- * Home videos use their own 2:3 height limit; other media retain their layout. */
-private fun stableFeedAspect(media: FeedMedia, homeVideoFraming: Boolean = false): Float {
+/** Metadata frames the poster; decoder display geometry corrects rotated legacy
+ * attachments without replacing their source/player. Home retains its 2:3 cap. */
+private fun stableFeedAspect(media: FeedMedia, homeVideoFraming: Boolean = false, observedAspect: Float? = null): Float {
+    val original = observedAspect ?: displayedVideoAspect(media.width, media.height) ?: .8f
     if (homeVideoFraming && media.kind == "video")
-        return homeFeedVideoFrame(media.width, media.height).aspectRatio
-    val original = if (media.width > 0 && media.height > 0)
-        media.width.toFloat() / media.height else .8f
+        return homeFeedVideoFrame(original).aspectRatio
     return original.coerceIn(.8f, 3f)
 }
 
@@ -99,8 +98,12 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
     if (media.isEmpty()) return
     var expandedPhoto by remember(auth) { mutableStateOf<FeedMedia?>(null) }
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { media.size })
-    // Use one measured frame across carousel pages, preventing vertical layout jumps on swipe.
-    val carouselAspect = media.minOf { stableFeedAspect(it, homeVideoFraming) }
+    val session = com.sautilink.nativeapp.feature.videos.LocalNativeShortsSession.current
+    val geometry = session?.takeIf { it.owner == auth.account?.id }?.displayGeometry
+        ?: remember(auth, auth.account?.id) { NativeVideoDisplayGeometry() }
+    // One frame across pages, including decoded rotation/SAR where available.
+    val carouselAspect = media.minOf { stableFeedAspect(it, homeVideoFraming,
+        if (it.kind == "video") geometry.aspect(it.id) else null) }
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth()) {
             if (media.size == 1) {
@@ -109,7 +112,7 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
                     onDoubleTapLike, bufferingOverlayEnabled, adaptivePlaybackEnabled,
                     suppressOriginalAudio, playbackGroup, originalAudioVolume, fillPhotoFrame,
                     onPhoto = if (photoPreviewEnabled) ({ expandedPhoto = it }) else null, onOpenVideo = onOpenVideo,
-                    homeVideoFraming = homeVideoFraming)
+                    homeVideoFraming = homeVideoFraming, geometry = geometry)
             } else {
                 androidx.compose.foundation.pager.HorizontalPager(
                     state = pager, modifier = Modifier.fillMaxWidth().aspectRatio(carouselAspect),
@@ -119,7 +122,7 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
                         Modifier.fillMaxSize(), mediaPath, onDoubleTapLike, bufferingOverlayEnabled,
                         adaptivePlaybackEnabled, suppressOriginalAudio, playbackGroup,
                         originalAudioVolume, fillPhotoFrame, onPhoto = if (photoPreviewEnabled) ({ expandedPhoto = it }) else null, onOpenVideo = onOpenVideo,
-                        homeVideoFraming = homeVideoFraming)
+                        homeVideoFraming = homeVideoFraming, geometry = geometry)
                 }
             }
             if (media.size > 1) {
@@ -188,7 +191,7 @@ private fun FeedMediaPage(auth: StagingAuthClient, item: FeedMedia, page: Int, c
     suppressOriginalAudio: Boolean, playbackGroup: String?, originalAudioVolume: Float,
     fillPhotoFrame: Boolean, onPhoto: ((FeedMedia) -> Unit)?,
     onOpenVideo: ((FeedMedia, Long, android.graphics.Bitmap?) -> Unit)? = null,
-    homeVideoFraming: Boolean = false) {
+    homeVideoFraming: Boolean = false, geometry: NativeVideoDisplayGeometry) {
     val path = checkedPostMediaPath(item.id, mediaPath?.invoke(item))
     Box(modifier.background(if (item.kind == "video") Color.Black else MaterialTheme.colorScheme.surfaceVariant)
         .then(Modifier.testTag("post-media:${item.id}")), contentAlignment = Alignment.Center) {
@@ -198,7 +201,9 @@ private fun FeedMediaPage(auth: StagingAuthClient, item: FeedMedia, page: Int, c
                 bufferingOverlayEnabled = bufferingOverlayEnabled,
                 adaptivePlaybackEnabled = adaptivePlaybackEnabled, suppressOriginalAudio = suppressOriginalAudio,
                 playbackGroup = playbackGroup, originalAudioVolume = originalAudioVolume, onOpenVideo = onOpenVideo,
-                cropTallVideo = homeVideoFraming && homeFeedVideoFrame(item.width, item.height).crop)
+                cropTallVideo = homeVideoFraming && homeFeedVideoFrame(
+                    geometry.aspect(item.id) ?: displayedVideoAspect(item.width, item.height) ?: .8f).crop,
+                onDisplaySize = { geometry.observe(item.id, it) })
         } else {
             SautiPostGestureSurface(Modifier.fillMaxSize(), onLike = onLike,
                 onTap = onPhoto?.let { open -> { open(item) } }) {
@@ -222,7 +227,8 @@ private fun InlineFeedVideo(
     bufferingOverlayEnabled: Boolean = false,
     adaptivePlaybackEnabled: Boolean = true, suppressOriginalAudio: Boolean = false, playbackGroup: String? = null, originalAudioVolume: Float = 1f,
     onOpenVideo: ((FeedMedia, Long, android.graphics.Bitmap?) -> Unit)? = null,
-    cropTallVideo: Boolean = false
+    cropTallVideo: Boolean = false,
+    onDisplaySize: (androidx.media3.common.VideoSize) -> Unit
 ) {
     val shortsSession = com.sautilink.nativeapp.feature.videos.LocalNativeShortsSession.current
     val videoView = remember(media.id) { arrayOfNulls<androidx.media3.ui.PlayerView>(1) }
@@ -300,13 +306,20 @@ private fun InlineFeedVideo(
         }
     }
     val token = tokenRead.token
+    val incomingPlayback = remember(auth, accountId, media.id, mediaPath) {
+        if (adaptive) shortsSession?.peekHomePlayback(auth, media.id) else null
+    }
+    val returnedRead = remember(auth, accountId, media.id, mediaPath) {
+        if (adaptive) shortsSession?.readForReturn(media.id, auth.mediaOrigin) else null
+    }
     val playbackRead = rememberNativePlaybackSource(auth, media.id,
         if (adaptive) "$mediaPath/playback" else null,
         // One partly visible current page may obtain metadata before playback.
         // The token/resource/player path above remains strictly started-only.
         enabled = feedVideoMetadataEligible(adaptive, sessionReady && accountId != null,
             lifecycleState.isAtLeast(Lifecycle.State.STARTED), isCurrent, visibleFraction,
-            NativePlaybackPreferences.autoplayEnabled, started, userInitiatedPlayback, manualPaused), fallbackPath = mediaPath)
+            NativePlaybackPreferences.autoplayEnabled, started, userInitiatedPlayback, manualPaused), fallbackPath = mediaPath,
+        retainedRead = incomingPlayback?.takeUnless { it.closed }?.read ?: returnedRead, keepReturnBootstrap = adaptive)
     val warmupHandoff = remember(auth, accountId, media.id, mediaPath) { FeedVideoWarmupHandoff() }
     LaunchedEffect(accountId, visibleFraction, isCurrent, selected, NativePlaybackPreferences.autoplayEnabled, autoplayReady) {
         val visible = visibleFraction >= .58f && isCurrent && selected
@@ -340,11 +353,13 @@ private fun InlineFeedVideo(
     }
     val baseQuality = if (adaptive) autoQuality else "original"
     val latestBearer by rememberUpdatedState(playbackRead.bearer ?: token)
-    val liveBearer = remember(auth,accountId,media.id,token) {java.util.concurrent.atomic.AtomicReference<String?>(latestBearer)}
+    val liveBearer = remember(auth,accountId,media.id,token) {
+        incomingPlayback?.takeIf { it.matchesToken(token) }?.bearer ?: java.util.concurrent.atomic.AtomicReference<String?>(latestBearer)
+    }
     SideEffect {if(handedPlayback[0]==null) liveBearer.set(latestBearer)}
     val replayOwner = com.sautilink.nativeapp.ui.components.LocalNativeVideoReplayOwner.current
     val resources = remember(auth, accountId, media.id, token, mediaPath, replayOwner) {
-        if (token == null) null else {
+        if (token == null) null else incomingPlayback?.takeIf { it.matchesToken(token) }?.resources ?: run {
             NativeVideoStartupProbe.mark(media.id, NativeVideoStartupStage.RESOURCES_BEGIN)
             nativeVideoPlaybackResources(context, auth.mediaOrigin, token, authorizationToken = { liveBearer.get() },
                 replay = accountId?.let { replayOwner?.bindingFor(auth, it, token) }) {
@@ -354,6 +369,7 @@ private fun InlineFeedVideo(
     }
     val player = remember(resources) {
         resources?.let {
+            if (it === incomingPlayback?.resources && !incomingPlayback.closed) return@let incomingPlayback.player
             NativeVideoStartupProbe.mark(media.id, NativeVideoStartupStage.PLAYER_BEGIN)
             ExoPlayer.Builder(context)
                 .setBandwidthMeter(androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(context))
@@ -379,7 +395,8 @@ private fun InlineFeedVideo(
     val playbackOwner = remember(player) { accountId }
     val actualQuality = rememberVideoPlaybackQuality(player)
     val streamQualities = rememberNativeHlsQualities(player)
-    NativeHlsQualitySelection(player, hls, quality)
+    NativeHlsQualitySelection(player, hls, quality,
+        startupDimensions = returnedRead?.returnDimensions?.takeIf { quality == "auto" && !firstFrame })
     var playing by remember(player) { mutableStateOf(false) }
     LaunchedEffect(lookahead, player, isCurrent, visibleFraction, lifecycleState, manualPaused, quality, overlayBlocked) {
         if (lookahead == null) return@LaunchedEffect
@@ -397,9 +414,17 @@ private fun InlineFeedVideo(
     var playbackSuppressed by remember(player) {
         mutableStateOf((player?.playbackSuppressionReason ?: Player.PLAYBACK_SUPPRESSION_REASON_NONE) != Player.PLAYBACK_SUPPRESSION_REASON_NONE)
     }
+    val currentDisplaySize by rememberUpdatedState(onDisplaySize)
     DisposableEffect(player, owner) {
         if (player == null) return@DisposableEffect onDispose { }
+        if (incomingPlayback?.owns(player) == true) incomingPlayback.confirmHome()
+        fun observeSize(size: androidx.media3.common.VideoSize) {
+            if (auth.account?.id == playbackOwner && player.currentMediaItem?.mediaId == media.id)
+                currentDisplaySize(size)
+        }
+        observeSize(player.videoSize)
         val listener = object : androidx.media3.common.Player.Listener {
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) { observeSize(videoSize) }
             // Pausing can change only playWhenReady while the player remains BUFFERING.
             override fun onEvents(player: Player, events: Player.Events) {
                 playbackState = player.playbackState
@@ -435,7 +460,7 @@ private fun InlineFeedVideo(
             try {
                 if(handedPlayback[0]?.owns(player)!=true) {
                     if (auth.account?.id == playbackOwner) shortsSession?.positions?.set(media.id, player.currentPosition.coerceAtLeast(0L))
-                    retireFeedVideo(player, resources)
+                    if (incomingPlayback?.owns(player) == true) incomingPlayback.close() else retireFeedVideo(player, resources)
                 }
             } finally { android.os.Trace.endSection() }
         }
@@ -585,10 +610,15 @@ private fun InlineFeedVideo(
         }
         val openViewer = {
             NativeVideoStartupProbe.mark(media.id,NativeVideoStartupStage.HANDOFF_TAP)
+            player?.videoFormat?.takeIf { it.width > 0 && it.height > 0 }?.let {
+                playbackRead.returnDimensions = com.sautilink.nativeapp.ui.components.NativeVideoDimensions(it.width, it.height)
+            }
             if (onOpenVideo != null && handedPlayback[0]==null && shortsSession!=null) {
-                com.sautilink.nativeapp.feature.videos.HomeShortsPlayback.offer(auth,accountId,media.id,player,resources,playbackRead,liveBearer) {position ->
+                val lease = if (incomingPlayback?.owns(player) == true) incomingPlayback.offerAgain()
+                else com.sautilink.nativeapp.feature.videos.HomeShortsPlayback.offer(auth,accountId,media.id,player,resources,playbackRead,liveBearer) {position ->
                     if(auth.account?.id==accountId) shortsSession.positions[media.id]=position
-                }?.let {lease -> handedPlayback[0]=lease;shortsSession.offerPlayback(lease)}
+                }
+                lease?.let {handedPlayback[0]=it;shortsSession.offerPlayback(it)}
             }
             val position = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
             if(handedPlayback[0]?.owns(player)!=true) player?.pause()

@@ -100,6 +100,10 @@ internal fun NativeSyncedPostSoundtrack(player: Player, playbackKey: Any?, allow
             }
             delay(100L)
         }
-        } finally { videoPlayer.removeListener(listener) }
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.Main.immediate) {
+                videoPlayer.removeListener(listener)
+            }
+        }
     }
 }

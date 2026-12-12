@@ -337,9 +337,20 @@ export function inspectMp4Bytes(bytes) {
     const tkVersion = bytes[base];
     const data = base + 4;
     const dimensionOffset = tkVersion === 1 ? data + 84 : data + 72;
-    if (dimensionOffset + 8 > bytes.length) continue;
-    const w = fixed16(view.getUint32(dimensionOffset, false));
-    const h = fixed16(view.getUint32(dimensionOffset + 4, false));
+    if (dimensionOffset + 8 > tkhd.offset + tkhd.size) continue;
+    let w = fixed16(view.getUint32(dimensionOffset, false));
+    let h = fixed16(view.getUint32(dimensionOffset + 4, false));
+    // tkhd stores encoded dimensions followed by a display transform. Camera
+    // MP4s commonly use a quarter turn; players/transcoders apply it, so the
+    // attachment layout must describe the rotated display as well.
+    const matrix = dimensionOffset - 36;
+    const a = view.getInt32(matrix, false);
+    const b = view.getInt32(matrix + 4, false);
+    const c = view.getInt32(matrix + 12, false);
+    const d = view.getInt32(matrix + 16, false);
+    const quarterTurn = Math.abs(a) <= 1 && Math.abs(d) <= 1
+      && Math.abs(Math.abs(b) - 65536) <= 1 && Math.abs(Math.abs(c) - 65536) <= 1;
+    if (quarterTurn) [w, h] = [h, w];
     const mdia = trackBoxes.find((box) => box.type === 'mdia');
     const mediaBoxes = mdia
       ? findBoxes(bytes, mdia.offset + mdia.header, mdia.offset + mdia.size, new Set(['mdhd', 'hdlr']))

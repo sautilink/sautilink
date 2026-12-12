@@ -67,6 +67,80 @@ class NativePlaybackBootstrapTest {
         assertNull(parsed(bundle(row(master, "#EXTM3U\n/api/stories/$id/hls/m_other?c=payload.${"a".repeat(43)}\n"))))
     }
 
+    @Test fun aFreshLookaheadBundleSurvivesWaitingForItsTurnButRemainsSingleUse() {
+        val initial = requireNotNull(parsed())
+        assertTrue(initial.retainForLookahead(now + 1_000L))
+        assertNotNull(initial.consume(master, now + 300_000L, now + 30_000L))
+        assertNull(initial.consume(master, now + 300_000L, now + 30_000L))
+        assertNotNull(initial.consume(video, now + 300_000L, now + 60_000L))
+    }
+
+    @Test fun lookaheadCannotReviveAnOldBundleOrSlideItsOriginalDeadline() {
+        val old = requireNotNull(parsed())
+        assertFalse(old.retainForLookahead(now + 5_000L))
+        assertNull(old.consume(master, now + 300_000L, now + 5_000L))
+        val initial = requireNotNull(parsed())
+        assertTrue(initial.retainForLookahead(now))
+        assertFalse(initial.retainForLookahead(now + 119_000L))
+        assertNull(initial.consume(master, now + 300_000L, now + 120_000L))
+        assertNull(initial.consume(master, now + 300_000L, now))
+    }
+
+    @Test fun retainedLookaheadStillRequiresTheExactLiveGrantAndIsClearedOnDisposal() {
+        var clock = now
+        val initial = requireNotNull(parsed())
+        assertTrue(initial.retainForLookahead(now))
+        val grants = NativeHlsGrantRegistry { clock }
+        grants.authorize(NativeVideoSource(id, master, true, now + 20_000L, bootstrap = initial))
+        clock += 15_000L
+        assertNull(grants.consumeBootstrap(master.replace("c=payload.", "c=other.")))
+        assertNotNull(grants.consumeBootstrap(master))
+        clock += 5_000L
+        assertNull(grants.consumeBootstrap(video))
+        val replacement = requireNotNull(parsed())
+        assertTrue(replacement.retainForLookahead(now))
+        clock = now
+        grants.authorize(NativeVideoSource(id, master, true, now + 300_000L, bootstrap = replacement))
+        grants.clear()
+        assertNull(replacement.consume(master, now + 300_000L, now + 30_000L))
+    }
+
+    @Test fun returnReserveSurvivesDecoderDisposalWithoutRenewingItsDeadline() {
+        val primary = requireNotNull(parsed())
+        val reserve = requireNotNull(primary.reserveForReturn(now))
+        primary.clear()
+        val firstReturn = requireNotNull(reserve.copyWithinDeadline(now + 30_000L))
+        assertNotNull(firstReturn.consume(master, now + 300_000L, now + 30_000L))
+        firstReturn.clear()
+        val secondReturn = requireNotNull(reserve.copyWithinDeadline(now + 60_000L))
+        assertNotNull(secondReturn.consume(master, now + 300_000L, now + 60_000L))
+        assertNull(reserve.copyWithinDeadline(now + 120_000L))
+        assertNull(parsed()?.reserveForReturn(now + 5_000L))
+    }
+
+    @Test fun returnReadKeepsOnlyTheExactOwnerAndLiveSourceWithIndependentSingleUseBytes() {
+        val primary = requireNotNull(parsed())
+        val read = NativePlaybackRead().apply {
+            ownerId = "viewer"; bearer = "test-token"; sourceAttempt = 0; resolvedAtMillis = now
+            source = NativeVideoSource(id, master, true, now + 300_000L, bootstrap = primary)
+            returnBootstrap = primary.reserveForReturn(now)
+            returnDimensions = NativeVideoDimensions(360, 640)
+        }
+        primary.clear()
+        val returned = requireNotNull(nativePlaybackReturnSnapshot(read, "viewer", id, origin, now + 30_000L))
+        assertEquals(read.bearer, returned.bearer)
+        assertEquals(read.source?.url, returned.source?.url)
+        assertEquals(read.returnDimensions, returned.returnDimensions)
+        assertNotNull(returned.source?.bootstrap?.consume(master, now + 300_000L, now + 30_000L))
+        assertNull(returned.source?.bootstrap?.consume(master, now + 300_000L, now + 30_000L))
+        assertNull(nativePlaybackReturnSnapshot(read, "another-viewer", id, origin, now + 30_000L))
+        assertNull(nativePlaybackReturnSnapshot(read, "viewer", id, "https://test.sautilink.com", now + 30_000L))
+        read.denied = true
+        assertNull(nativePlaybackReturnSnapshot(read, "viewer", id, origin, now + 30_000L))
+        read.denied = false; read.attempt++
+        assertNull(nativePlaybackReturnSnapshot(read, "viewer", id, origin, now + 30_000L))
+    }
+
     @Test fun malformedOptionalBundleIsIgnored_withoutTurningPlaybackIntoAnError() {
         val invalid = listOf(
             bundle(row(video, "#EXTM3U\n")), // Missing the exact master.

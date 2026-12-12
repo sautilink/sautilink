@@ -7,6 +7,11 @@ internal data class HomeFeedVideoFrame(val aspectRatio: Float, val crop: Boolean
 internal fun homeFeedVideoFrame(width: Int, height: Int): HomeFeedVideoFrame {
     if (width <= 0 || height <= 0) return HomeFeedVideoFrame(.8f, false)
     val original = width.toFloat() / height
+    return homeFeedVideoFrame(original)
+}
+
+internal fun homeFeedVideoFrame(original: Float): HomeFeedVideoFrame {
+    if (!original.isFinite() || original <= 0f) return HomeFeedVideoFrame(.8f, false)
     val minimum = 2f / 3f
     return HomeFeedVideoFrame(original.coerceAtLeast(minimum), original < minimum)
 }

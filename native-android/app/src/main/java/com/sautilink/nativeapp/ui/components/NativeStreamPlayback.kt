@@ -24,13 +24,19 @@ import kotlin.coroutines.resumeWithException
 internal enum class NativeVideoStartupStage { VIEWPORT_INTENT, TOKEN_BEGIN, TOKEN_READY,
     DESCRIPTOR_BEGIN, DESCRIPTOR_HEADERS, DESCRIPTOR_READY, RESOURCES_BEGIN, RESOURCES_READY, PLAYER_BEGIN, PLAYER_READY, SOURCE_PREPARE, FIRST_FRAME,
     HTTP_BEGIN, HTTP_HEADERS, HTTP_FIRST_BYTE, HTTP_COMPLETE, BOOTSTRAP_HIT, FAILURE,
-    HANDOFF_TAP, HANDOFF_READY, HANDOFF_CLAIM, SURFACE_BIND_BEGIN, SURFACE_BIND_END, SURFACE_DETACH_BEGIN, SURFACE_DETACH_END }
+    HANDOFF_TAP, HANDOFF_READY, HANDOFF_CLAIM, SURFACE_BIND_BEGIN, SURFACE_BIND_END, SURFACE_DETACH_BEGIN, SURFACE_DETACH_END,
+    PRELOAD_READY, PRELOAD_HIT, PRELOAD_MISS, PRELOAD_POLICY, RETURN_TAP,
+    RETURN_READ_CACHED, RETURN_READ_ADOPTED, RETURN_READ_MISS, ENGINE_RETIRE_BEGIN, ENGINE_RETIRE_END, RETURN_PLAYER_CLAIM, PAGE_CHANGED }
 internal enum class NativeVideoStartupRequest { NONE, MANIFEST, INITIALIZATION, SEGMENT, MP4 }
 internal enum class NativeVideoServerTiming { RLS, READY, HLS, EDGE }
+internal data class NativeVideoPreloadObservation(val playing: Boolean, val bufferedMs: Long,
+    val metered: Boolean, val measuredMbps: Double?, val saveData: Boolean,
+    val stressed: Boolean, val qualityAligned: Boolean, val permitted: Boolean)
 internal data class NativeVideoStartupEvent(val mediaId: String, val stage: NativeVideoStartupStage,
     val request: NativeVideoStartupRequest, val requestId: Long, val elapsedNanos: Long,
     val durationMillis: Long, val bytes: Long, val status: Int,
-    val serverTiming: Map<NativeVideoServerTiming, Double> = emptyMap())
+    val serverTiming: Map<NativeVideoServerTiming, Double> = emptyMap(),
+    val preload: NativeVideoPreloadObservation? = null)
 
 internal fun nativeVideoServerTimings(headers: Map<String, List<String>>): Map<NativeVideoServerTiming, Double> {
     val text = headers.entries.firstOrNull { it.key.equals("Server-Timing", true) }?.value?.joinToString(",") ?: return emptyMap()
@@ -56,12 +62,13 @@ internal object NativeVideoStartupProbe {
     fun mark(mediaId: String, stage: NativeVideoStartupStage,
         request: NativeVideoStartupRequest = NativeVideoStartupRequest.NONE, requestId: Long = 0L,
         durationMillis: Long = 0L, bytes: Long = 0L, status: Int = 0,
-        serverTiming: Map<NativeVideoServerTiming, Double> = emptyMap()) {
+        serverTiming: Map<NativeVideoServerTiming, Double> = emptyMap(),
+        preload: NativeVideoPreloadObservation? = null) {
         val sink = observer ?: return
         runCatching { sink(NativeVideoStartupEvent(mediaId, stage, request, requestId,
             System.nanoTime(), durationMillis.coerceAtLeast(0L), bytes.coerceAtLeast(0L),
             status.takeIf { it in 100..599 } ?: 0,
-            serverTiming.filterValues { it.isFinite() && it in 0.0..600_000.0 })) }
+            serverTiming.filterValues { it.isFinite() && it in 0.0..600_000.0 }, preload)) }
     }
     fun nextRequestId(): Long = if (observer == null) 0L else requests.incrementAndGet()
 }
@@ -81,6 +88,8 @@ internal data class NativeVideoSource(
 
 private val playbackUuid = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
 private val playbackOrigins = setOf("https://sautilink.com", "https://test.sautilink.com")
+private val hlsGatewayPath = Regex("/api/(?:sauti-media|stories)/$playbackUuid/hls/[A-Za-z0-9_-]{1,2048}")
+private val hlsGatewayCapability = Regex("c=[A-Za-z0-9_-]{1,4096}\\.[A-Za-z0-9_-]{43}")
 
 internal fun trustedPlaybackMetadataPath(path: String): Boolean =
     Regex("/api/sauti-media/$playbackUuid/playback").matches(path) ||
@@ -93,8 +102,7 @@ internal fun authenticatedHlsUrl(origin: String, url: String): Boolean {
     if (origin !in playbackOrigins) return false
     val uri = runCatching { URI(url) }.getOrNull() ?: return false
     if (uri.scheme != "https" || uri.host != URI(origin).host || uri.port != -1 || uri.userInfo != null || uri.fragment != null) return false
-    return Regex("/api/(?:sauti-media|stories)/$playbackUuid/hls/[A-Za-z0-9_-]{1,2048}").matches(uri.rawPath.orEmpty()) &&
-        Regex("c=[A-Za-z0-9_-]{1,4096}\\.[A-Za-z0-9_-]{43}").matches(uri.rawQuery.orEmpty())
+    return hlsGatewayPath.matches(uri.rawPath.orEmpty()) && hlsGatewayCapability.matches(uri.rawQuery.orEmpty())
 }
 
 internal fun parseNativeVideoSource(origin: String, metadataPath: String, body: String, nowMillis: Long): NativeVideoSource {
@@ -135,10 +143,44 @@ internal class NativePlaybackBootstrap internal constructor(
     private val receivedAtNanos: Long = System.nanoTime(),
     private val initializations: Set<String> = emptySet(),
 ) {
+    private var retentionMillis = 5_000L
+
+    /** Only fresh bundles admitted to the foreground Shorts lookahead queue
+     * get its bounded two-minute lifetime. This never renews the receipt time,
+     * revives expired/consumed bytes, or extends the signed grant itself. VOD
+     * paths/generations are immutable; each read still checks the live registry.
+     * Other playback surfaces retain their original five-second behavior.
+     */
+    @Synchronized internal fun retainForLookahead(nowMillis: Long): Boolean {
+        val elapsed = System.nanoTime() - receivedAtNanos
+        if (entries.isEmpty() || nowMillis < receivedAtMillis || nowMillis >= receivedAtMillis + 5_000L ||
+            elapsed < 0L || elapsed >= 5_000_000_000L) return false
+        retentionMillis = 120_000L
+        return true
+    }
+
+    /** A separate single-use copy for a Home/Shorts round trip. The decoder may
+     * consume/clear its own bundle without erasing this small in-memory reserve.
+     * Copies always keep the original receipt/deadline, including repeat trips. */
+    @Synchronized internal fun reserveForReturn(nowMillis: Long): NativePlaybackBootstrap? {
+        if (!withinDeadline(nowMillis) || entries.isEmpty()) return null
+        return copyEntries().also { it.retentionMillis = 120_000L }
+    }
+    @Synchronized internal fun copyWithinDeadline(nowMillis: Long): NativePlaybackBootstrap? =
+        if (withinDeadline(nowMillis) && entries.isNotEmpty()) copyEntries() else null
+
+    private fun withinDeadline(nowMillis: Long): Boolean {
+        val elapsed = System.nanoTime() - receivedAtNanos
+        return nowMillis >= receivedAtMillis && nowMillis < receivedAtMillis + retentionMillis &&
+            elapsed >= 0L && elapsed < retentionMillis * 1_000_000L
+    }
+    private fun copyEntries() = NativePlaybackBootstrap(entries.mapValues { it.value.copyOf() }.toMutableMap(),
+        receivedAtMillis, receivedAtNanos, initializations).also { it.retentionMillis = retentionMillis }
+
     @Synchronized internal fun consume(url: String, grantExpiry: Long, nowMillis: Long): ByteArray? {
         val elapsedNanos = System.nanoTime() - receivedAtNanos
-        if (nowMillis < receivedAtMillis || nowMillis >= minOf(receivedAtMillis + 5_000L, grantExpiry) ||
-            elapsedNanos < 0L || elapsedNanos >= 5_000_000_000L) {
+        if (nowMillis < receivedAtMillis || nowMillis >= minOf(receivedAtMillis + retentionMillis, grantExpiry) ||
+            elapsedNanos < 0L || elapsedNanos >= retentionMillis * 1_000_000L) {
             clear(); return null
         }
         return entries.remove(url)
@@ -310,6 +352,8 @@ internal class NativePlaybackRead {
     internal var sourceAttempt: Int = -1
     internal var resolvedAtMillis: Long = 0
     internal var gatewayFallbackPath: String? = null
+    internal var returnBootstrap: NativePlaybackBootstrap? = null
+    internal var returnDimensions: NativeVideoDimensions? = null
     var source by mutableStateOf<NativeVideoSource?>(null)
         internal set
     var loading by mutableStateOf(false)
@@ -320,6 +364,23 @@ internal class NativePlaybackRead {
         internal set
     internal var attempt by mutableIntStateOf(0)
     fun retry() { gatewayFallbackPath = null; attempt++ }
+}
+
+/** One origin video, same authenticated viewer only. A new renderer still gets
+ * its own live registry; neither an expired grant nor a changed owner is reused. */
+internal fun nativePlaybackReturnSnapshot(read: NativePlaybackRead, owner: String, mediaId: String,
+    origin: String, now: Long): NativePlaybackRead? {
+    if (read.failure || read.denied || read.sourceAttempt != read.attempt ||
+        nativePlaybackReusableDelay(read, owner, mediaId, origin, "/api/sauti-media/$mediaId/playback", now) == null) return null
+    val source = read.source ?: return null
+    return NativePlaybackRead().also {
+        it.ownerId = read.ownerId; it.bearer = read.bearer
+        it.source = source.copy(bootstrap = read.returnBootstrap?.copyWithinDeadline(now))
+        it.returnBootstrap = read.returnBootstrap
+        it.returnDimensions = read.returnDimensions
+        it.attempt = read.attempt; it.sourceAttempt = read.sourceAttempt
+        it.resolvedAtMillis = read.resolvedAtMillis; it.gatewayFallbackPath = read.gatewayFallbackPath
+    }
 }
 
 /** Only the open Story viewer owns this two-entry, memory-only handoff. Preparing
@@ -402,13 +463,13 @@ private val playbackMetadataClient = nativePlaybackHttpClient.newBuilder().follo
 @Composable
 internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: String?, metadataPath: String?,
     enabled: Boolean, fallbackPath: String? = null, retainedRead: NativePlaybackRead? = null,
-    metadataPermit: Semaphore? = null): NativePlaybackRead {
+    metadataPermit: Semaphore? = null, keepReturnBootstrap: Boolean = false): NativePlaybackRead {
     val account = auth.account?.id
     val latestEnabled by rememberUpdatedState(enabled)
     val state = remember(auth, account, mediaId, metadataPath, retainedRead) {
         retainedRead?.takeIf { it.ownerId == null || it.ownerId == account } ?: NativePlaybackRead()
     }
-    LaunchedEffect(auth, account, mediaId, metadataPath, enabled, state, state.attempt) {
+    LaunchedEffect(auth, account, mediaId, metadataPath, enabled, state, state.attempt, keepReturnBootstrap) {
         if (!enabled || account == null || mediaId == null || metadataPath == null) return@LaunchedEffect
         val requestAttempt = state.attempt
         require(trustedPlaybackMetadataPath(metadataPath))
@@ -447,7 +508,12 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                     return awaitPlaybackMetadata(playbackMetadataClient.newCall(request), mediaId)
                 }
                 val bytes = if (metadataPermit == null) fetchMetadata() else metadataPermit.withPermit { fetchMetadata() }
-                val descriptor = parseNativeVideoSource(auth.mediaOrigin, metadataPath, bytes, System.currentTimeMillis())
+                // Rewritten VOD bundles can contain hundreds of protected URIs.
+                // Validate/parse them off the UI thread while the user scrolls;
+                // the owner/cancellation checks below still publish on Main.
+                val descriptor = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    parseNativeVideoSource(auth.mediaOrigin, metadataPath, bytes, System.currentTimeMillis())
+                }
                 val source = state.gatewayFallbackPath?.takeIf { authenticatedVideoUrl(auth.mediaOrigin, auth.mediaOrigin + it) }
                     ?.let { NativeVideoSource(descriptor.mediaId, auth.mediaOrigin + it, false) } ?: descriptor
                 currentCoroutineContext().ensureActive()
@@ -455,6 +521,8 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                     throw CancellationException("Playback owner changed")
                 state.ownerId = account
                 state.bearer = token
+                state.returnBootstrap?.clear()
+                state.returnBootstrap = if (keepReturnBootstrap) source.bootstrap?.reserveForReturn(System.currentTimeMillis()) else null
                 state.source = source
                 state.sourceAttempt = requestAttempt
                 state.resolvedAtMillis = System.currentTimeMillis()

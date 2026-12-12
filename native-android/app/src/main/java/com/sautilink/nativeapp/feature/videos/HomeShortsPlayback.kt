@@ -23,22 +23,23 @@ internal fun homeShortsReadReusable(read:NativePlaybackRead,owner:String,mediaId
     !read.failure && !read.denied && read.sourceAttempt==read.attempt && read.bearer==token &&
     nativePlaybackReusableDelay(read,owner,mediaId,origin,"/api/sauti-media/$mediaId/playback",now)!=null
 
-/** A one-use transfer of a live authorized decoder, not a cross-session player cache.
- * Home relinquishes teardown once offered; Shorts closes it on its first swipe/exit.
- * An unclaimed transfer retires itself after three seconds, including failed navigation.
+/** One owner at a time, within the same authenticated open journey. The original
+ * decoder can return directly to Home; swiping away still retires it normally.
+ * Every unclaimed offer retires after three seconds, including failed navigation.
  */
 @androidx.annotation.OptIn(markerClass=[UnstableApi::class])
 internal class HomeShortsPlayback private constructor(
     private val auth: StagingAuthClient, val owner: String, val mediaId: String,
     val player: ExoPlayer, val resources: NativeVideoPlaybackResources, val read: NativePlaybackRead,
-    private val bearer: java.util.concurrent.atomic.AtomicReference<String?>,
+    internal val bearer: java.util.concurrent.atomic.AtomicReference<String?>,
     private val onPosition: (Long)->Unit,
 ) : Closeable {
-    private val offeredAt = SystemClock.elapsedRealtime()
+    private var offeredAt = SystemClock.elapsedRealtime()
     private val handler = Handler(Looper.getMainLooper())
     private val expire = Runnable { if (!claimed) close() }
     private var claimed = false
     var closed = false; private set
+    var returningHome = false; private set
     var finalPosition = 0L; private set
     init { handler.postDelayed(expire, 3_000L) }
 
@@ -58,6 +59,30 @@ internal class HomeShortsPlayback private constructor(
         homeShortsReadReusable(read,owner,mediaId,auth.mediaOrigin,bearer.get(),System.currentTimeMillis())
 
     fun updateBearer(value: String?) { if (!closed && !value.isNullOrBlank()) bearer.set(value) }
+    fun matchesToken(value: String?): Boolean = !closed && !value.isNullOrBlank() && value == read.bearer && value == bearer.get()
+    fun forHome(current: StagingAuthClient, account: String?): HomeShortsPlayback? = takeIf {
+        returningHome && !claimed && !closed && current === auth && account == owner && auth.account?.id == owner &&
+            homeShortsTransferWindow(offeredAt, SystemClock.elapsedRealtime()) && healthy()
+    }
+    fun offerForHome(): HomeShortsPlayback? {
+        if (closed || auth.account?.id != owner || !healthy()) return null
+        player.pause()
+        returningHome = true; claimed = false; offeredAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(expire); handler.postDelayed(expire, 3_000L)
+        return this
+    }
+    fun confirmHome() {
+        if (closed || !returningHome) return
+        claimed = true; handler.removeCallbacks(expire)
+        com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(mediaId,
+            com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.RETURN_PLAYER_CLAIM)
+    }
+    fun offerAgain(): HomeShortsPlayback? {
+        if (closed || auth.account?.id != owner || !healthy()) return null
+        returningHome = false; claimed = false; offeredAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(expire); handler.postDelayed(expire, 3_000L)
+        return this
+    }
     override fun close() {
         if (closed) return
         closed = true; handler.removeCallbacks(expire)

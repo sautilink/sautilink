@@ -128,7 +128,7 @@ private fun PrepareNextShort(auth: StagingAuthClient, candidates: List<Pair<Int,
     retained: Map<String, NativePlaybackRead>, token: String?, player: ExoPlayer?,
     resources: NativeVideoPlaybackResources?, preloading: NativeShortsPreloading?, index: Int, currentId: String?,
     network: com.sautilink.nativeapp.ui.components.NativeVideoNetwork, foreground: Boolean,
-    online: Boolean, playbackAllowed: Boolean, quality: String, denied: Boolean, currentIsMp4: Boolean) {
+    online: Boolean, playbackAllowed: Boolean, quality: String, denied: Boolean, viewerStarted: Boolean) {
     val context = LocalContext.current
     var mayPreload by remember(player, currentId, quality) { mutableStateOf(false) }
     var stressed by remember(context) { mutableStateOf(videoDeviceStressed(context)) }
@@ -141,11 +141,20 @@ private fun PrepareNextShort(auth: StagingAuthClient, candidates: List<Pair<Int,
                 com.sautilink.nativeapp.ui.components.videoPreloadRunway(player.totalBufferedDuration,mayPreload),
                 network.saveData, network.isMetered, network.measuredMbps,
                 stressed, preloading?.qualityAligned(quality) == true)
+            if (com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.observer != null)
+                com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(currentId,
+                    com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.PRELOAD_POLICY,
+                    preload = com.sautilink.nativeapp.ui.components.NativeVideoPreloadObservation(
+                        player.isPlaying, player.totalBufferedDuration, network.isMetered, network.measuredMbps,
+                        network.saveData, stressed, preloading?.qualityAligned(quality) == true, mayPreload))
             kotlinx.coroutines.delay(500L)
         }
         mayPreload = false
     }
-    val metadataAllowed = token != null && com.sautilink.nativeapp.ui.components.videoMetadataWarmupEligible(
+    // A transferred player can still report isPlaying while its new Surface has
+    // not rendered. Do not compete with that first frame for metadata/CPU work.
+    // Keep this latched after startup: swipes must retain their incoming samples.
+    val metadataAllowed = viewerStarted && token != null && com.sautilink.nativeapp.ui.components.videoMetadataWarmupEligible(
         foreground, online, playbackAllowed, network.saveData, stressed, denied)
     val reads = com.sautilink.nativeapp.ui.components.rememberVideoLookaheadReads(auth,
         candidates.map { it.second }, retained, metadataAllowed)
@@ -154,10 +163,16 @@ private fun PrepareNextShort(auth: StagingAuthClient, candidates: List<Pair<Int,
             candidates.first { it.second == id }.first to source
         }
     }
-    LaunchedEffect(preloading, index, sources, mayPreload, foreground, online, playbackAllowed, denied, currentIsMp4,
+    LaunchedEffect(preloading, index, sources, mayPreload, foreground, online, playbackAllowed, denied,
         metadataAllowed, quality) {
         preloading?.setQualityPreference(quality)
-        sources.forEach { (_, source) -> resources?.hlsGrants?.authorize(source) }
+        sources.forEach { (_, source) ->
+            // The five-source queue may reach this VOD after several seconds.
+            // Keep its already downloaded manifests/init within the same live
+            // grant instead of dropping them before the queued clip is opened.
+            if (metadataAllowed) source.bootstrap?.retainForLookahead(System.currentTimeMillis())
+            resources?.hlsGrants?.authorize(source)
+        }
         preloading?.updateWindow(index, sources, mayPreload && preloading.qualityAligned(quality) && online && foreground,
             retainIncoming = metadataAllowed && online && playbackAllowed && foreground && !denied)
     }
@@ -338,6 +353,16 @@ private fun ProductionShortVideosBody(
     val pager = rememberPagerState(initialPage = initial.page.coerceIn(0, clips.lastIndex.coerceAtLeast(0)), pageCount = {
         clips.size + if (clips.isNotEmpty() && (error != null || paginationError != null)) 1 else 0
     })
+    // Activate the page nearest the viewport as soon as it crosses the snap
+    // midpoint. Waiting for settledPage adds the rest of the fling animation
+    // before a warmed source/decoder can even start on the incoming video.
+    val playbackPage = pager.currentPage
+    if (com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.observer != null) {
+        LaunchedEffect(playbackPage) {
+            clips.getOrNull(playbackPage)?.mediaId?.let { com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(it,
+                com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.PAGE_CHANGED) }
+        }
+    }
     DisposableEffect(presentations, auth, accountId) {
         onDispose {
             if (accountId != null && auth.account?.id == accountId && clips.isNotEmpty() && clips.size <= 60) {
@@ -346,20 +371,20 @@ private fun ProductionShortVideosBody(
             } else if (clips.size > 60) presentations.invalidate("short-videos")
         }
     }
-    LaunchedEffect(clips.getOrNull(pager.settledPage)?.mediaId) {
-        if (clips.getOrNull(pager.settledPage) != null) {
+    LaunchedEffect(clips.getOrNull(playbackPage)?.mediaId) {
+        if (clips.getOrNull(playbackPage) != null) {
             com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(
-                clips[pager.settledPage].mediaId,
+                clips[playbackPage].mediaId,
                 com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.VIEWPORT_INTENT)
             try { token = auth.accessTokenForStagingRead() }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (e: Exception) { error = e.message ?: "Sign in again to watch videos." }
         }
     }
-    LaunchedEffect(auth, auth.account?.id, pager.settledPage, clips.size, nextOffset, hasMore, pageRetry, online, loading, error) {
+    LaunchedEffect(auth, auth.account?.id, playbackPage, clips.size, nextOffset, hasMore, pageRetry, online, loading, error) {
         val generation = ++paginationGeneration
         paginationLoading = false
-        if (!online || clips.isEmpty() || !hasMore || loading || error != null || pager.settledPage < clips.lastIndex - 3) return@LaunchedEffect
+        if (!online || clips.isEmpty() || !hasMore || loading || error != null || playbackPage < clips.lastIndex - 3) return@LaunchedEffect
         paginationLoading = true
         try {
             val page = client.load("short_videos", nextOffset)
@@ -376,7 +401,7 @@ private fun ProductionShortVideosBody(
         }
     }
 
-    val clip = clips.getOrNull(pager.settledPage)
+    val clip = clips.getOrNull(playbackPage)
     val useDonated = donationActive && donated!=null && !donated.closed && clip?.mediaId==donated.mediaId
     LaunchedEffect(clip?.mediaId,donated) {
         if(donated!=null && clip?.mediaId!=donated.mediaId) {
@@ -410,19 +435,21 @@ private fun ProductionShortVideosBody(
     // Current + five upcoming grants, with two recent entries retained only
     // within this open viewer and their original owner/credential/deadline.
     // Immutable bytes remain separately bounded by the session replay pool.
+    val originRead = remember(auth, accountId, entry?.id) { donated?.read ?: NativePlaybackRead() }
     val handoff = remember(auth, accountId) { linkedMapOf<String, NativePlaybackRead>().apply {
-        donated?.let {put(it.mediaId,it.read)}
+        entry?.let {put(it.mediaId, originRead)}
     } }
-    val upcoming = com.sautilink.nativeapp.ui.components.videoLookaheadIndices(pager.settledPage, clips.size)
+    val upcoming = com.sautilink.nativeapp.ui.components.videoLookaheadIndices(playbackPage, clips.size)
         .map { it to clips[it].mediaId }
-    val retainedIds = ((pager.settledPage - 2).coerceAtLeast(0)..minOf(clips.lastIndex, pager.settledPage + 5))
+    val retainedIds = ((playbackPage - 2).coerceAtLeast(0)..minOf(clips.lastIndex, playbackPage + 5))
         .mapNotNull { clips.getOrNull(it)?.mediaId }.toSet()
     handoff.keys.toList().filterNot(retainedIds::contains).forEach(handoff::remove)
     val currentRead = clip?.let { handoff.getOrPut(it.mediaId) { NativePlaybackRead() } }
     val playbackRead = rememberNativePlaybackSource(auth, clip?.mediaId,
         clip?.let { "/api/sauti-media/${it.mediaId}/playback" },
         enabled = accessToken != null && clip != null && online && lifecycleState.isAtLeast(Lifecycle.State.STARTED),
-        fallbackPath = clip?.let { "/api/sauti-media/${it.mediaId}" }, retainedRead = currentRead)
+        fallbackPath = clip?.let { "/api/sauti-media/${it.mediaId}" }, retainedRead = currentRead,
+        keepReturnBootstrap = clip?.mediaId == entry?.mediaId && entry != null)
     val streamSource = playbackRead.source
     val hls = streamSource?.hls == true
     val latestBearerState: State<String?> = rememberUpdatedState(playbackRead.bearer ?: accessToken)
@@ -434,9 +461,44 @@ private fun ProductionShortVideosBody(
     val resources: NativeVideoPlaybackResources? = if(useDonated) donated?.resources else engine?.resources
     val preloading: NativeShortsPreloading? = engine?.preloading
     val player: ExoPlayer? = if(useDonated) donated?.player else engine?.player
+    SideEffect {
+        if (clip?.mediaId == entry?.mediaId && entry != null) player?.videoFormat?.takeIf { it.width > 0 && it.height > 0 }?.let {
+            originRead.returnDimensions = com.sautilink.nativeapp.ui.components.NativeVideoDimensions(it.width, it.height)
+        }
+    }
     SideEffect {if(useDonated) donated?.updateBearer(latestBearerState.value)}
     val playbackOwner = remember(player) { accountId }
     val currentVideoView=remember(player) {arrayOfNulls<PlayerView>(1)}
+    var returnCaptured by remember(auth, accountId, entry?.id) { mutableStateOf(false) }
+    val cacheReturn = {
+        if (accountId != null && auth.account?.id == accountId) {
+            player?.currentMediaItem?.mediaId?.let { id ->
+                viewerSession?.positions?.set(id, player.currentPosition.coerceAtLeast(0L))
+            }
+            entry?.let {
+                viewerSession?.offerReturnRead(it.mediaId,
+                    com.sautilink.nativeapp.ui.components.nativePlaybackReturnSnapshot(originRead, accountId,
+                        it.mediaId, auth.mediaOrigin, System.currentTimeMillis()))
+            }
+        }
+    }
+    val latestCacheReturn by rememberUpdatedState(cacheReturn)
+    DisposableEffect(viewerSession, entry?.id) { onDispose { if (!returnCaptured) latestCacheReturn() } }
+    val returnToFeed = {
+        entry?.mediaId?.let { com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(it,
+            com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.RETURN_TAP) }
+        cacheReturn(); returnCaptured = true
+        val liveReturn = donated?.takeIf {
+            useDonated && entry != null && entry.posts.count { post -> post.media.any { media -> media.id == entry.mediaId } } == 1
+        }?.offerForHome()
+        liveReturn?.let { viewerSession?.offerHomePlayback(it) }
+        // Stop the decoder while its Surface is valid. Releasing it only after
+        // Android destroys that Surface can stall the Home navigation frame.
+        currentVideoView[0]?.let { com.sautilink.nativeapp.feature.home.detachNativeFeedPlayerView(it, preservePlayback = liveReturn != null) }
+        onBack()
+    }
+    androidx.activity.compose.BackHandler(!fullscreen && commentsFor == null && !qualityOpen &&
+        !offlineOpen && reportPost == null && !overlayBlocked) { returnToFeed() }
     val recentFrames=remember(auth,accountId) {mutableStateMapOf<String,android.graphics.Bitmap>()}
     val actualQuality = rememberVideoPlaybackQuality(player)
     val streamQualities = rememberNativeHlsQualities(player)
@@ -457,6 +519,7 @@ private fun ProductionShortVideosBody(
     }
     var currentMediaId by remember(player) { mutableStateOf(player?.currentMediaItem?.mediaId) }
     var renderedMediaId by remember(player) { mutableStateOf<String?>(null) }
+    var viewerStarted by remember(auth, accountId, entry?.id) { mutableStateOf(false) }
     LaunchedEffect(donated,renderedMediaId) {
         if(donated!=null && renderedMediaId==donated.mediaId) {
             // Wait for the transferred Surface's real frame, not just a scheduled
@@ -467,7 +530,7 @@ private fun ProductionShortVideosBody(
     LaunchedEffect(pager.isScrollInProgress,player) {
         if(pager.isScrollInProgress && player!=null && auth.account?.id==playbackOwner) {
             val id=player.currentMediaItem?.mediaId
-            if(id!=null && renderedMediaId==id) com.sautilink.nativeapp.feature.home.captureFeedVideoFrame(currentVideoView[0]) { bitmap ->
+            if(id!=null && renderedMediaId==id) com.sautilink.nativeapp.feature.home.captureFeedVideoFrame(currentVideoView[0], 480) { bitmap ->
                 if(bitmap!=null && auth.account?.id==playbackOwner) {
                     recentFrames.remove(id);recentFrames[id]=bitmap
                     while(recentFrames.size>3) recentFrames.remove(recentFrames.keys.first())
@@ -479,7 +542,14 @@ private fun ProductionShortVideosBody(
 
     DisposableEffect(player) {
         if (player == null) onDispose { } else {
+            fun observeDisplaySize() {
+                if (auth.account?.id == playbackOwner) player.currentMediaItem?.mediaId?.let {
+                    viewerSession?.displayGeometry?.observe(it, player.videoSize)
+                }
+            }
+            observeDisplaySize()
             val listener = object : Player.Listener {
+                override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) { observeDisplaySize() }
                 // Include playWhenReady-only pause events and media switches, not just buffering changes.
                 override fun onEvents(player: Player, events: Player.Events) {
                     playbackState = player.playbackState
@@ -496,6 +566,7 @@ private fun ProductionShortVideosBody(
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
                 override fun onRenderedFirstFrame() {
+                    viewerStarted = true
                     renderedMediaId = player.currentMediaItem?.mediaId
                     renderedMediaId?.let { com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(it,
                         com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.FIRST_FRAME) }
@@ -521,8 +592,17 @@ private fun ProductionShortVideosBody(
             }
         }
     }
-    DisposableEffect(engine) {onDispose {engine?.close()}}
-    DisposableEffect(donated,useDonated) {onDispose {if(useDonated) donated?.close()}}
+    DisposableEffect(engine) {onDispose {
+        if (engine != null) {
+            val originId = entry?.mediaId ?: ""
+            com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(originId,
+                com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.ENGINE_RETIRE_BEGIN)
+            engine.close()
+            com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(originId,
+                com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.ENGINE_RETIRE_END)
+        }
+    }}
+    DisposableEffect(donated,useDonated) {onDispose {if(useDonated && donated?.returningHome != true) donated?.close()}}
     DisposableEffect(owner, player) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) player?.pause()
@@ -551,8 +631,8 @@ private fun ProductionShortVideosBody(
         lifecycleState.isAtLeast(Lifecycle.State.STARTED), online, clip?.post,
         currentFrameReady = clip != null && renderedMediaId == clip.mediaId,
         wantsPlayback = wantsPlayback,
-        nearbyPosts = clips.drop(pager.settledPage).take(6).map { it.post },initialFollows=entry?.follows.orEmpty())
-    val statusWindow = clips.drop(pager.settledPage).take(6).map { it.post.id }.distinct()
+        nearbyPosts = clips.drop(playbackPage).take(6).map { it.post },initialFollows=entry?.follows.orEmpty())
+    val statusWindow = clips.drop(playbackPage).take(6).map { it.post.id }.distinct()
     val readingStatuses = remember(auth, auth.account?.id) { mutableStateListOf<String>() }
     LaunchedEffect(auth.account?.id, statusWindow, online) {
         val accountId = auth.account?.id ?: return@LaunchedEffect
@@ -598,8 +678,8 @@ private fun ProductionShortVideosBody(
     val network = com.sautilink.nativeapp.ui.components.rememberNativeVideoNetwork()
     upcoming.forEach { (_, id) -> handoff.getOrPut(id) { NativePlaybackRead() } }
     PrepareNextShort(auth, upcoming, handoff, accessToken, player, engine?.resources, preloading,
-        pager.settledPage, clip?.mediaId, network, lifecycleState.isAtLeast(Lifecycle.State.STARTED),
-        online, autoplay && wantsPlayback, preference, playbackRead.denied, streamSource?.hls == false)
+        playbackPage, clip?.mediaId, network, lifecycleState.isAtLeast(Lifecycle.State.STARTED),
+        online, autoplay && wantsPlayback, preference, playbackRead.denied, viewerStarted)
     val baseQuality = remember(clip?.mediaId, preference) {
         NativeVideoQualityPolicy.selectQuality(preference, metadata, network)
     }
@@ -609,7 +689,7 @@ private fun ProductionShortVideosBody(
         playing = playing, playbackState = playbackState, suppressed = playbackSuppressed,
         hasError = playbackError != null) {
         auth.account?.id == playbackOwner && online && wantsPlayback &&
-            clips.getOrNull(pager.settledPage)?.mediaId == clip?.mediaId &&
+            clips.getOrNull(playbackPage)?.mediaId == clip?.mediaId &&
             owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     }
     val inheritedPreference = remember(donated) {preference}
@@ -646,7 +726,7 @@ private fun ProductionShortVideosBody(
         val position = if (sameClip) player.currentPosition.coerceAtLeast(0L)
             else viewerSession?.positions?.get(clip.mediaId) ?: entry?.takeIf {it.mediaId==clip.mediaId}?.position ?: 0L
         val attached = streamSource?.takeIf { hls }?.let {
-            preloading?.attach(it, pager.settledPage, position, requested)
+            preloading?.attachTo(player, it, playbackPage, position, requested)
         } == true
         if (!attached) replaceVideoPlaybackSource(player, MediaItem.Builder().setMediaId(clip.mediaId).setUri(uri)
             .setMimeType(if (hls) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else androidx.media3.common.MimeTypes.VIDEO_MP4).build(),
@@ -681,6 +761,8 @@ private fun ProductionShortVideosBody(
                 if (!loading) TextButton(onClick = { offlineOpen = true }) { Text("Offline videos", color = Color.White) }
             }
         } else {
+            if (player != null && clip != null && online) NativeShortsVideoSurface(player, clip.mediaId, playing, pager,
+                onView = { currentVideoView[0] = it }, modifier = Modifier.fillMaxSize())
             VerticalPager(state = pager, modifier = Modifier.fillMaxSize().testTag("shorts-pager")) { page ->
                 val item = clips.getOrNull(page)
                 if (item == null) {
@@ -689,7 +771,7 @@ private fun ProductionShortVideosBody(
                     }
                     return@VerticalPager
                 }
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                Box(Modifier.fillMaxSize().background(if (page == playbackPage) Color.Transparent else Color.Black)) {
                     var captionExpanded by remember(item.mediaId) {mutableStateOf(false)}
                     var seeking by remember(item.mediaId) {mutableStateOf(false)}
                     val chromeAlpha by androidx.compose.animation.core.animateFloatAsState(if(seeking) 0f else 1f,
@@ -697,19 +779,9 @@ private fun ProductionShortVideosBody(
                     val captionShade by androidx.compose.animation.core.animateFloatAsState(if(captionExpanded && !seeking) .4f else 0f,
                         animationSpec=androidx.compose.animation.core.tween(180),label="Caption shade")
 
-                    if (page == pager.settledPage && player != null && online) {
-                        AndroidView(factory = { viewContext -> PlayerView(viewContext).apply {
-                            currentVideoView[0]=this
-                            useController = false
-                            setBackgroundColor(android.graphics.Color.BLACK)
-                            setShutterBackgroundColor(android.graphics.Color.BLACK)
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(item.mediaId,com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.SURFACE_BIND_BEGIN)
-                            this.player = player
-                            com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.mark(item.mediaId,com.sautilink.nativeapp.ui.components.NativeVideoStartupStage.SURFACE_BIND_END)
-                        } }, update = { currentVideoView[0]=it;it.player = player; it.keepScreenOn = playing },
-                            onRelease = { it.player = null }, modifier = Modifier.fillMaxSize()
-                                .graphicsLayer { alpha = if (useDonated || renderedMediaId == item.mediaId) 1f else 0f })
+                    if (page != playbackPage && recentFrames[item.mediaId] == null && entry?.mediaId != item.mediaId)
+                        ShortVideoCover(auth, item.mediaId, Modifier.fillMaxSize())
+                    if (page == playbackPage && player != null && online) {
                         if (renderedMediaId != item.mediaId && recentFrames[item.mediaId]==null &&
                             entry?.takeIf {it.mediaId==item.mediaId}?.poster==null)
                             ShortVideoCover(auth, item.mediaId, Modifier.fillMaxSize())
@@ -743,7 +815,7 @@ private fun ProductionShortVideosBody(
                                 Text(playbackError.orEmpty(), color = Color.White)
                                 TextButton(onClick = {
                                     if (auth.account?.id == playbackOwner &&
-                                        clips.getOrNull(pager.settledPage)?.mediaId == item.mediaId) {
+                                        clips.getOrNull(playbackPage)?.mediaId == item.mediaId) {
                                         playbackIntent = true
                                         playbackError = null
                                         recoveringGateway = false
@@ -757,7 +829,7 @@ private fun ProductionShortVideosBody(
                             }
                         }
                     }
-                    if (!online && page == pager.settledPage) {
+                    if (!online && page == playbackPage) {
                         Text("Offline. Reconnect to play this video.", color = Color.White,
                             modifier = Modifier.align(Alignment.Center).padding(24.dp))
                     }
@@ -766,7 +838,12 @@ private fun ProductionShortVideosBody(
                         if(renderedMediaId==item.mediaId) 0f else 1f,
                         animationSpec=androidx.compose.animation.core.tween(110),label="Video handoff")
                     if(launchPoster!=null && posterAlpha>0f) androidx.compose.foundation.Image(
-                        launchPoster.asImageBitmap(),null,modifier=Modifier.fillMaxSize().graphicsLayer {alpha=posterAlpha},
+                        launchPoster.asImageBitmap(),null,modifier=Modifier.fillMaxSize().graphicsLayer {
+                            alpha=posterAlpha
+                            // One image has no overlapping drawing: fade it
+                            // directly instead of allocating a viewport FBO.
+                            compositingStrategy=androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                        },
                         contentScale=androidx.compose.ui.layout.ContentScale.Fit)
                     if(captionShade>0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=captionShade)))
                     Box(Modifier.fillMaxWidth().height(290.dp).align(Alignment.BottomCenter).graphicsLayer {alpha=chromeAlpha}
@@ -775,12 +852,12 @@ private fun ProductionShortVideosBody(
                         .graphicsLayer {alpha=chromeAlpha}.padding(bottom = 76.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         ShortsAuthorIdentityRow(auth, item.post, authorMetadata.ranks[item.post.id],
                             authorMetadata.followFor(item.post.authorId),
-                            enabled = canInteract && page == pager.settledPage && lifecycleState.isAtLeast(Lifecycle.State.STARTED),
+                            enabled = canInteract && page == playbackPage && lifecycleState.isAtLeast(Lifecycle.State.STARTED),
                             onOpenProfile = onOpenProfile,
-                            onFollow = { if (canInteract && page == pager.settledPage) scope.launch {
+                            onFollow = { if (canInteract && page == playbackPage) scope.launch {
                                 if (authorMetadata.follow(item.post) == ShortsFollowResult.FAILED)
                                     feedback.showSnackbar("Follow could not be confirmed. Check status before trying again.")
-                            } }, onRetryRead = { if (canInteract && page == pager.settledPage) scope.launch {
+                            } }, onRetryRead = { if (canInteract && page == playbackPage) scope.launch {
                                 authorMetadata.readFollow(item.post.authorId)
                             } })
                         if (item.post.body.isNotBlank()) com.sautilink.nativeapp.ui.components.SautiPostText(item.post.body,
@@ -804,7 +881,7 @@ private fun ProductionShortVideosBody(
                             onRepost = { togglePostAction(item.post, "repost") }, onShare = { shareClip(item.post, false) },
                             onSave = { togglePostAction(item.post, "save") })
                     }
-                    if (page == pager.settledPage && player != null && online) {
+                    if (page == playbackPage && player != null && online) {
                         ShortsBottomPlayback(player, paused = !playbackRequested, playbackSpeed, muted,
                             onPlay = { playbackIntent = !player.playWhenReady
                                 if (player.playWhenReady) player.pause() else if (player.playerError == null) player.play() },
@@ -823,7 +900,7 @@ private fun ProductionShortVideosBody(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 54.dp))
         Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 15.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            ShortsCircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+            ShortsCircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", returnToFeed)
             ShortsCircleButton(Icons.Rounded.MoreHoriz, "Video options", { qualityOpen = true })
         }
     }

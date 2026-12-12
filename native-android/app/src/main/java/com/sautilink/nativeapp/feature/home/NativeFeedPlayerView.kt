@@ -43,9 +43,16 @@ internal fun detachNativeFeedPlayerView(view: PlayerView, preservePlayback: Bool
 /** One bounded copy on an explicit tap; feed scrolling keeps its faster SurfaceView. */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal fun captureFeedVideoFrame(view:PlayerView?, onResult:(android.graphics.Bitmap?)->Unit) {
+    captureFeedVideoFrame(view, 720, onResult)
+}
+
+/** A smaller outgoing-page snapshot avoids a full HD GPU readback/upload in
+ * the middle of a Shorts drag. Explicit Home handoffs keep the 720px budget. */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal fun captureFeedVideoFrame(view:PlayerView?, maxEdge:Int, onResult:(android.graphics.Bitmap?)->Unit) {
     val surface=view?.videoSurfaceView as? android.view.SurfaceView
     if(surface==null || surface.width<=0 || surface.height<=0 || !surface.holder.surface.isValid) {onResult(null);return}
-    val scale=minOf(1f,720f/maxOf(surface.width,surface.height))
+    val scale=minOf(1f,maxEdge.coerceIn(128,720).toFloat()/maxOf(surface.width,surface.height))
     val bitmap=runCatching {android.graphics.Bitmap.createBitmap((surface.width*scale).toInt().coerceAtLeast(1),
         (surface.height*scale).toInt().coerceAtLeast(1),android.graphics.Bitmap.Config.ARGB_8888)}.getOrNull()
         ?: run {onResult(null);return}

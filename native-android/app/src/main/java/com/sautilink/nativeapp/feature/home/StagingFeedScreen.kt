@@ -1073,7 +1073,8 @@ private fun FeedPostBodyAndMedia(post: StagingFeedPost, auth: StagingAuthClient,
             Modifier.fillMaxWidth(), onLike = onDoubleTapLike) {
             com.sautilink.nativeapp.ui.components.SautiPostText(post.body,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
-                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
+                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp,
+                    bottom = if (post.media.isEmpty()) 4.dp else 10.dp))
         }
     }
     // Gallery is flush with card edges; caption is never overlaid onto the media.
@@ -1203,10 +1204,6 @@ private fun RealPostCard(
                 }
             }
             FeedPostBodyAndMedia(post, auth, doubleTapLike, bufferingOverlayEnabled)
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f)
-            )
             if (auth.backend == SautiBackend.PRODUCTION) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
                     // Only failures interrupt the feed, not routine relationship queries.

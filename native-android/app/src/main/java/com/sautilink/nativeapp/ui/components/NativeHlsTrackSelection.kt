@@ -10,12 +10,15 @@ import androidx.media3.common.Tracks
  * Quality changes update track selection; they never replace/reprepare the media item.
  */
 @Composable
-internal fun NativeHlsQualitySelection(player: Player?, hls: Boolean, preference: String) {
-    DisposableEffect(player, hls, preference) {
+internal fun NativeHlsQualitySelection(player: Player?, hls: Boolean, preference: String,
+    startupDimensions: NativeVideoDimensions? = null) {
+    DisposableEffect(player, hls, preference, startupDimensions) {
         if (player == null) return@DisposableEffect onDispose { }
         fun apply() {
             val next = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+                // On a warm Home return, render the already cached rendition
+                // first. Auto can adapt normally once its first frame arrives.
+                .setMaxVideoSize(startupDimensions?.width ?: Int.MAX_VALUE, startupDimensions?.height ?: Int.MAX_VALUE)
                 .setForceLowestBitrate(false).setForceHighestSupportedBitrate(false)
             if (hls && preference != "auto") {
                 val requested = if (preference == "data-saver") 360 else preference.toIntOrNull()

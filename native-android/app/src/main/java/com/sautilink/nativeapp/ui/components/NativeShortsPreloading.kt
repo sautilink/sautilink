@@ -159,6 +159,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
                 // incoming period must not advertise it as two seconds loaded.
                 if (targetFor(index) == ShortsPreloadTarget.LOAD_NEXT) {
                     completed += mediaItem.mediaId
+                    NativeVideoStartupProbe.mark(mediaItem.mediaId, NativeVideoStartupStage.PRELOAD_READY)
                     onPreloadCompleted(mediaItem.mediaId)
                 } else if (targetFor(index) == ShortsPreloadTarget.RETAIN_SOURCE) {
                     historyPrepared += mediaItem.mediaId
@@ -270,8 +271,15 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         applyUpdate(current, next, allow)
     }
 
+    /** A Home handoff can still own a different live decoder. A grant/quality
+     * refresh must never start this manager's invisible player instead of it. */
+    fun attachTo(target: ExoPlayer, source: NativeVideoSource, index: Int, positionMs: Long, requested: Boolean): Boolean =
+        target === ownedPlayer && attach(source, index, positionMs, requested)
+
     fun attach(source: NativeVideoSource, index: Int, positionMs: Long, requested: Boolean): Boolean {
         val mediaSource = sourceFor(source, index) ?: return false
+        NativeVideoStartupProbe.mark(source.mediaId, if (source.mediaId in completed)
+            NativeVideoStartupStage.PRELOAD_HIT else NativeVideoStartupStage.PRELOAD_MISS)
         retainCurrent = true
         player.setMediaSource(mediaSource, positionMs.coerceAtLeast(0L))
         player.prepare()
