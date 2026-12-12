@@ -90,17 +90,22 @@ class ShortDownloadBrandExportTest {
     @Test fun exportsPortraitSquareAndLandscapeWithReadableOutroAndBothWatermarkCorners()=runBlocking<Unit> {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
+        val outroReader = MediaMetadataRetriever()
+        val outroDuration = try {
+            outroReader.setDataSource(context,Uri.parse("android.resource://${context.packageName}/${R.raw.sautilink_download_outro}"))
+            outroReader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+        } finally { outroReader.release() }
         for((name,w,h) in listOf(Triple("portrait",360,640),Triple("four-five",480,600),Triple("square",480,480),Triple("landscape",640,360))) {
             val source=fixture(context,name,w,h,silent=name=="landscape")
             val output=File(context.filesDir,"download-branded-$name.mp4").apply{delete()}
             val info=exportBrandedShort(context,source,output,"drcharlestz")
             assertEquals(DownloadBrandFrame(w,h),info.frame)
-            assertTrue("Duration includes exactly one outro",info.durationMs in 6_700..7_600)
+            assertTrue("Duration includes exactly one supplied outro",kotlin.math.abs(info.durationMs - (4000L + outroDuration)) < 180L)
             val reader=MediaMetadataRetriever()
             try {
                 reader.setDataSource(output.absolutePath)
                 assertEquals("yes",reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
-                for((label,time) in listOf("left" to 1_000_000L,"right" to 3_000_000L,"outro" to 5_500_000L)) {
+                for((label,time) in listOf("left" to 1_000_000L,"right" to 3_000_000L,"outro" to (info.durationMs-300)*1000L)) {
                     val frame=reader.getFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST)!!
                     context.openFileOutput("download-branded-$name-$label.png",0).use {frame.compress(Bitmap.CompressFormat.PNG,100,it)}
                     frame.recycle()

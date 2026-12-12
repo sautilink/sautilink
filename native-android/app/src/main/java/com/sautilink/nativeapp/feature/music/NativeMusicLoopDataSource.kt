@@ -74,3 +74,12 @@ internal class NativeMusicLoopDataSourceFactory(private val upstream: DataSource
 
 internal fun postSoundtrackClipDuration(selectionDuration: Long, videoDuration: Long?): Long =
     if (videoDuration != null && videoDuration > 0) minOf(selectionDuration, videoDuration.coerceAtLeast(1000L)) else selectionDuration
+
+/** Keep the prebuffer URI stable across normal mux/rendition rounding, while
+ * replacing grossly incorrect legacy durations as soon as the decoder knows. */
+internal fun postSoundtrackVideoDuration(metadataMs: Long?, decodedMs: Long?): Long? {
+    val metadata = metadataMs?.takeIf { it > 0L }
+    val decoded = decodedMs?.takeIf { it > 0L }
+    if (metadata == null) return decoded
+    return if (decoded != null && kotlin.math.abs(decoded - metadata) > 500L) decoded else metadata
+}

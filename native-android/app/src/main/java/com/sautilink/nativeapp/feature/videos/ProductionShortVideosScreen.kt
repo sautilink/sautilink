@@ -625,7 +625,8 @@ private fun ProductionShortVideosBody(
     }
     clip?.let { selectedClip ->
         com.sautilink.nativeapp.feature.music.BindNativePostVideoClock(player, selectedClip.post.id, selectedClip.mediaId,
-            current = true, frameReady = renderedMediaId == selectedClip.mediaId, playing = playing)
+            current = true, frameReady = renderedMediaId == selectedClip.mediaId, playing = playing,
+            durationMs = selectedClip.post.media.firstOrNull { it.id == selectedClip.mediaId }?.durationMs ?: 0L)
     }
     val authorMetadata = rememberShortsAuthorMetadata(auth, actions, reload, player,
         lifecycleState.isAtLeast(Lifecycle.State.STARTED), online, clip?.post,

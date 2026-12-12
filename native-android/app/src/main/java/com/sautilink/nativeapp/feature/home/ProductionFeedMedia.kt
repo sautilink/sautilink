@@ -466,7 +466,7 @@ private fun InlineFeedVideo(
         }
     }
     com.sautilink.nativeapp.feature.music.BindNativePostVideoClock(player, group, media.id,
-        current = isCurrent, frameReady = firstFrame, playing = playing)
+        current = isCurrent, frameReady = firstFrame, playing = playing, durationMs = media.durationMs)
     val selectedQuality = rememberVideoRecoveryQuality(player, playbackOwner, media.id, metadata, quality, baseQuality,
         enabled = adaptive && !hls && quality == "auto", online = recoveryOnline, eligible = isCurrent && visibleFraction >= .58f &&
             lifecycleState.isAtLeast(Lifecycle.State.STARTED) && wantsToPlay && !manualPaused,

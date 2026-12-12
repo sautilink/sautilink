@@ -10,14 +10,16 @@ class VerificationBadgeCopyTest {
         assertEquals(VerificationBadgeCopy("Verified profile", "This profile is verified. Verification may be removed if you violate SautiLink rules or policies."),
             verificationBadgeCopy(false, true, "Person"))
     }
-    @Test fun orangeProfileDescribesReviewedAuthenticEntityWithoutStaffMembershipClaim() {
+    @Test fun orangeProfileDescribesEntityReviewAndSomeOfficialTeamAffiliations() {
         for (owner in listOf(false, true)) {
             val copy = verificationBadgeCopy(true, owner, "Example")
             assertEquals("Verified Profile", copy.title)
             assertTrue(copy.description.contains("reviewed"))
             assertTrue(copy.description.contains("brand, business or entity"))
-            assertFalse(copy.description.contains("Team"))
-            assertFalse(copy.description.contains("staff"))
+            assertTrue(copy.description.contains("Some profiles with this badge"))
+            assertTrue(copy.description.contains("Team Accounts"))
+            assertTrue(copy.description.contains("SautiLink Corporation"))
+            assertTrue(copy.description.contains("authorized members of our team"))
         }
     }
 }

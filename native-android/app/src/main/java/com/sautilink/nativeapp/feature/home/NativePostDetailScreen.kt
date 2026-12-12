@@ -35,6 +35,8 @@ import com.sautilink.nativeapp.ui.components.SautiVerificationBadge
 import com.sautilink.nativeapp.ui.theme.SautiColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /** Canonical Post Detail: same media, reactions and nested comments as the Home feed.
  * Avoid the historical bare media preview when opening a post via profile/notification.
@@ -59,9 +61,13 @@ fun NativePostDetailScreen(
     var busy by remember(requestedPostId) { mutableStateOf(false) }
     var error by remember(requestedPostId) { mutableStateOf<String?>(null) }
     var refresh by remember(requestedPostId) { mutableIntStateOf(0) }
-    var liked by remember(requestedPostId) { mutableStateOf(false) }
-    var saved by remember(requestedPostId) { mutableStateOf(false) }
-    var reposted by remember(requestedPostId) { mutableStateOf(false) }
+    val reactions = rememberNativePostActions(auth)
+    val liked = reactions.state(postId, "like")?.desired == true
+    val saved = reactions.state(postId, "save")?.desired == true
+    val reposted = reactions.state(postId, "repost")?.desired == true
+    val reactionFailed = listOf("like", "save", "repost").any {
+        reactions.state(postId, it)?.let { state -> state.uncertain && !state.pending } == true
+    }
     var reportOpen by remember(requestedPostId) { mutableStateOf(false) }
     var reportNote by remember(requestedPostId) { mutableStateOf<String?>(null) }
 
@@ -73,6 +79,7 @@ fun NativePostDetailScreen(
         loading = true
         error = null
         try {
+            val readRevisions = reactions.revisions()
             val root = actions.resolvePostRoot(requestedPostId)
             if (root == null) { post = null; return@LaunchedEffect }
             postId = root
@@ -81,9 +88,17 @@ fun NativePostDetailScreen(
                 commentsMode = true
             }
             post = client.loadOne(root)
-            liked = actions.getLikeStates(listOf(root))[root] == true
-            saved = actions.getSavedStates(listOf(root))[root] == true
-            reposted = actions.getRepostStates(listOf(root))[root] == true
+            val loaded = post ?: return@LaunchedEffect
+            coroutineScope {
+                val likeRead = async { actions.getLikeStates(listOf(root))[root] == true }
+                val saveRead = async { actions.getSavedStates(listOf(root))[root] == true }
+                val repostRead = async { actions.getRepostStates(listOf(root))[root] == true }
+                reactions.acceptRead(root, "like", likeRead.await(), loaded.likes, readRevisions["like:$root"])
+                reactions.acceptRead(root, "save", saveRead.await(), 0, readRevisions["save:$root"])
+                reactions.acceptRead(root, "repost", repostRead.await(), loaded.reposts, readRevisions["repost:$root"])
+                reactions.reconcileCount(root, "like", loaded.likes, readRevisions["like:$root"])
+                reactions.reconcileCount(root, "repost", loaded.reposts, readRevisions["repost:$root"])
+            }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
             if (post == null) error = failure.message ?: "Could not open post."
@@ -91,17 +106,10 @@ fun NativePostDetailScreen(
     }
 
     fun changeLike(likeOnly: Boolean = false) {
-        if (busy || (likeOnly && liked)) return
-        val desired = if (likeOnly) true else !liked
-        busy = true
-        scope.launch {
-            try {
-                actions.setLike(postId, desired); liked = desired
-                val latest = client.loadOne(postId)
-                if (latest != null) post = post?.copy(likes = latest.likes)
-            } catch (e: Exception) { error = e.message }
-            finally { busy = false }
-        }
+        val item = post ?: return
+        if (auth.account == null) return
+        if (likeOnly) reactions.like(item.id, item.likes, reactions.state(item.id, "like")?.confirmed)
+        else reactions.toggle(item.id, "like", item.likes, reactions.state(item.id, "like")?.confirmed)
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -196,25 +204,15 @@ fun NativePostDetailScreen(
                         HorizontalDivider()
                         SautiPostActionRow(modifier = Modifier.heightIn(min = 56.dp), actions = {
                             CompactPostAction(icon = Icons.Rounded.FavoriteBorder,
-                                label = if (liked) "Unlike post" else "Like post", count = feedCount(item.likes), modifier = Modifier,
+                                label = if (liked) "Unlike post" else "Like post", count = feedCount(reactions.state(item.id, "like")?.visibleCount ?: item.likes), modifier = Modifier,
                                 selected = liked,
                                 enabled = !busy, onClick = { changeLike() })
                             CompactPostAction(Icons.Rounded.ChatBubbleOutline, "Comments", feedCount(item.comments), Modifier,
                                 onClick = { commentsMode = true })
-                            CompactPostAction(Icons.Rounded.Repeat, "Repost", feedCount(item.reposts), Modifier,
+                            CompactPostAction(Icons.Rounded.Repeat, "Repost", feedCount(reactions.state(item.id, "repost")?.visibleCount ?: item.reposts), Modifier,
                                 selected = reposted,
                                 enabled = !busy, onClick = {
-                                if (busy) return@CompactPostAction
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        actions.setRepost(postId, !reposted); reposted = !reposted
-                                        val latest = client.loadOne(postId)
-                                        if (latest != null) post = post?.copy(reposts = latest.reposts)
-                                    }
-                                    catch (e: Exception) { error = e.message }
-                                    finally { busy = false }
-                                }
+                                reactions.toggle(item.id, "repost", item.reposts, reactions.state(item.id, "repost")?.confirmed)
                             })
                             CompactPostAction(SautiPostIcons.Share, "Share post", null, Modifier,
                                 onClick = {
@@ -231,16 +229,10 @@ fun NativePostDetailScreen(
                                 selected = saved,
                                 activeIcon = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                 enabled = !busy, onClick = {
-                                if (busy) return@CompactPostAction
-                                busy = true
-                                scope.launch {
-                                    try { actions.setSaved(postId, !saved); saved = !saved }
-                                    catch (e: Exception) { error = e.message }
-                                    finally { busy = false }
-                                }
+                                reactions.toggle(item.id, "save", 0, reactions.state(item.id, "save")?.confirmed)
                             })
                         })
-                        if (error != null) Text(error.orEmpty(),
+                        if (reactionFailed || error != null) Text(error ?: "Could not confirm this action. Tap again to check its status.",
                             color = MaterialTheme.colorScheme.error)
                     }
                 }

@@ -166,24 +166,36 @@ internal fun PostCommentsSheet(
 
     fun react(comment: NativePostComment, kind: String) {
         if (!allowWrite || mutating || loading || reactionStatusLoading || !selectedReactions.containsKey(comment.id)) return
-        val next = if (selectedReactions[comment.id] == kind) null else kind
+        val previous = selectedReactions[comment.id].orEmpty()
+        val next = if (previous == kind) null else kind
         busyReactionId = comment.id; reactionRevision++
         writeError = null
+        fun showCounts(likes: Int, dislikes: Int) {
+            val update: (NativePostComment) -> NativePostComment = { item ->
+                if (item.id == comment.id) item.copy(likes = likes, dislikes = dislikes) else item
+            }
+            comments = comments.map(update)
+            focusPath = focusPath.map(update)
+        }
+        selectedReactions = selectedReactions + (comment.id to next.orEmpty())
+        showCounts((comment.likes + (if (next == "like") 1 else 0) - (if (previous == "like") 1 else 0)).coerceAtLeast(0),
+            (comment.dislikes + (if (next == "dislike") 1 else 0) - (if (previous == "dislike") 1 else 0)).coerceAtLeast(0))
         scope.launch {
             try {
                 val counts = withTimeout(20_000L) { actions.setCommentReaction(comment.id, next) }
-                selectedReactions = selectedReactions + (comment.id to next.orEmpty())
-                val update: (NativePostComment) -> NativePostComment = { item ->
-                    if (item.id == comment.id) item.copy(likes = counts.first, dislikes = counts.second) else item
-                }
-                comments = comments.map(update)
-                focusPath = focusPath.map(update)
+                showCounts(counts.first, counts.second)
             } catch (_: TimeoutCancellationException) {
+                selectedReactions = selectedReactions + (comment.id to previous)
+                showCounts(comment.likes, comment.dislikes)
                 refresh++
                 writeError = "Reaction timed out. Checking its saved status."
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (e: Exception) { writeError = e.message ?: "Your comment reaction could not be saved." }
-            finally { busyReactionId = null }
+            catch (e: Exception) {
+                selectedReactions = selectedReactions + (comment.id to previous)
+                showCounts(comment.likes, comment.dislikes)
+                refresh++
+                writeError = e.message ?: "Your comment reaction could not be saved."
+            } finally { busyReactionId = null }
         }
     }
 

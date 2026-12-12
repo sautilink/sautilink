@@ -95,6 +95,7 @@ internal fun rememberProfileActivityItems(
     var permissionReadKey by remember(profile.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     var privacyDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val reactionActions = com.sautilink.nativeapp.feature.home.rememberNativePostActions(auth)
     DisposableEffect(presentations, profile.id) {
         onDispose { presentations.save(returnKey, returnInitial.revision, ProfileActivityReturnPresentation(selected)) }
     }
@@ -144,12 +145,20 @@ internal fun rememberProfileActivityItems(
         busy = true
         error = null
         try {
+            val actionRevisions = reactionActions.revisions()
             // Fetch pins separately, just as the web does, without duplicating posts in the feed.
             val (feed, pins) = coroutineScope {
                 val feedRead = async { client.entries(profile.username, selected, limit = 12, offset = pageIndex * 12) }
                 val pinsRead = async { if (selected == "posts" && pageIndex == 0)
                     client.entries(profile.username, "pins").entries else pinned }
                 feedRead.await() to pinsRead.await()
+            }
+            (feed.entries + pins).filter { !it.isComment }.forEach { entry ->
+                reactionActions.acceptRead(entry.id, "like", entry.liked, entry.likes, actionRevisions["like:${entry.id}"])
+                reactionActions.acceptRead(entry.id, "save", entry.saved, 0, actionRevisions["save:${entry.id}"])
+                reactionActions.acceptRead(entry.id, "repost", entry.reposted, entry.reposts, actionRevisions["repost:${entry.id}"])
+                reactionActions.reconcileCount(entry.id, "like", entry.likes, actionRevisions["like:${entry.id}"])
+                reactionActions.reconcileCount(entry.id, "repost", entry.reposts, actionRevisions["repost:${entry.id}"])
             }
             pinned = pins
             val excluded = pins.map { it.id }.toSet()
@@ -358,24 +367,26 @@ internal fun ProfileActivityCard(
 ) {
     val actions = remember(auth) { PostInteractionsClient(auth) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var liked by remember(item.id, item.liked) { mutableStateOf(item.liked) }
-    var saved by remember(item.id, item.saved) { mutableStateOf(item.saved) }
-    var reposted by remember(item.id, item.reposted) { mutableStateOf(item.reposted) }
-    var busy by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    fun changeLike(likeOnly: Boolean = false) {
-        if (busy || (likeOnly && liked)) return
-        val desired = if (likeOnly) true else !liked
-        busy = true; failure = null
-        scope.launch {
-            try { actions.setLike(item.id, desired); liked = desired }
-            catch (e: Exception) { failure = e.message }
-            finally { busy = false }
-        }
+    val reactions = com.sautilink.nativeapp.feature.home.rememberNativePostActions(auth)
+    SideEffect {
+        reactions.seed(item.id, "like", item.liked, item.likes)
+        reactions.seed(item.id, "save", item.saved, 0)
+        reactions.seed(item.id, "repost", item.reposted, item.reposts)
     }
-    val likeTotal = (item.likes + (if (liked) 1 else 0) - (if (item.liked) 1 else 0)).coerceAtLeast(0)
-    val repostTotal = (item.reposts + (if (reposted) 1 else 0) - (if (item.reposted) 1 else 0)).coerceAtLeast(0)
+    val liked = reactions.state(item.id, "like")?.desired ?: item.liked
+    val saved = reactions.state(item.id, "save")?.desired ?: item.saved
+    val reposted = reactions.state(item.id, "repost")?.desired ?: item.reposted
+    var failure by remember(item.id) { mutableStateOf<String?>(null) }
+    val actionFailed = listOf("like", "save", "repost").any {
+        reactions.state(item.id, it)?.let { state -> state.uncertain && !state.pending } == true
+    }
+    fun changeLike(likeOnly: Boolean = false) {
+        if (auth.account == null || item.isComment) return
+        if (likeOnly) reactions.like(item.id, item.likes, item.liked)
+        else reactions.toggle(item.id, "like", item.likes, item.liked)
+    }
+    val likeTotal = reactions.state(item.id, "like")?.visibleCount ?: item.likes
+    val repostTotal = reactions.state(item.id, "repost")?.visibleCount ?: item.reposts
     val initials = item.authorName.split(" ").filter { it.isNotBlank() }.take(2)
         .map { it.first().uppercaseChar() }.joinToString("").ifBlank { "SL" }
 
@@ -427,7 +438,7 @@ internal fun ProfileActivityCard(
                 modifier = Modifier.padding(start = 14.dp))
             if (item.body.isNotBlank()) com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(
                 Modifier.fillMaxWidth(), onTap = { onOpenPost(item.id) }, tapLabel = "Open post",
-                onLike = if (!item.isComment && !busy && auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
+                onLike = if (!item.isComment && auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
                 com.sautilink.nativeapp.ui.components.SautiPostText(item.body, style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = 15.sp, lineHeight = 21.sp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
@@ -444,7 +455,7 @@ internal fun ProfileActivityCard(
                     } else null,
                     onDoubleTapLike = if (!item.isComment && auth.account != null) ({ changeLike(likeOnly = true) }) else null)
             }
-            if (failure != null) Text(failure.orEmpty(), color = MaterialTheme.colorScheme.error,
+            if (actionFailed || failure != null) Text(failure ?: "Could not confirm this action. Tap again to check its status.", color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodySmall)
             if (!item.isComment) SautiPostActionRow(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp), actions = {
                 ProfileAction(
@@ -457,14 +468,7 @@ internal fun ProfileActivityCard(
                     Modifier) { onOpenPost(item.id) }
                 ProfileAction(Icons.Rounded.Repeat, com.sautilink.nativeapp.feature.home.feedCount(repostTotal), "Repost",
                     Modifier, selected = reposted) {
-                    if (!busy) {
-                        busy = true; failure = null
-                        scope.launch {
-                            try { actions.setRepost(item.id, !reposted); reposted = !reposted }
-                            catch (e: Exception) { failure = e.message }
-                            finally { busy = false }
-                        }
-                    }
+                    reactions.toggle(item.id, "repost", item.reposts, item.reposted)
                 }
                 com.sautilink.nativeapp.feature.home.CompactPostAction(com.sautilink.nativeapp.ui.components.SautiPostIcons.Share, "Share post", null, Modifier, onClick = {
                     val send = Intent(Intent.ACTION_SEND).apply {
@@ -476,15 +480,8 @@ internal fun ProfileActivityCard(
             }, trailing = {
                 com.sautilink.nativeapp.feature.home.CompactPostAction(Icons.Rounded.BookmarkBorder,
                     if (saved) "Remove from saved" else "Save post", null, Modifier, onClick = {
-                        if (!busy) {
-                            busy = true; failure = null
-                            scope.launch {
-                                try { actions.setSaved(item.id, !saved); saved = !saved }
-                                catch (e: Exception) { failure = e.message }
-                                finally { busy = false }
-                            }
-                        }
-                    }, enabled = !busy, activeIcon = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        reactions.toggle(item.id, "save", 0, item.saved)
+                    }, enabled = auth.account != null, activeIcon = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     selected = saved)
             })
         }

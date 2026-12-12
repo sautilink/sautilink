@@ -32,18 +32,21 @@ class VideoDisplayGeometryLiveProbe {
         val deadline = SystemClock.elapsedRealtime() + 60_000L
         var nextScroll = SystemClock.elapsedRealtime() + 8_000L
         var found = false
+        var firstFrameAspect: Float? = null
         try {
             while (!ready && SystemClock.elapsedRealtime() < deadline) {
                 instrumentation.runOnMainSync {
                     val view = views(activity.window.decorView).firstOrNull {
-                        it.player?.currentMediaItem?.mediaId == "09209bd3-7897-483d-8f34-4fc986deb85d" && it.player?.isPlaying == true
+                        it.player?.currentMediaItem?.mediaId == "09209bd3-7897-483d-8f34-4fc986deb85d"
                     }
                     if (view != null) {
                         found = true
+                        if (firstFrameAspect == null && view.width > 0 && view.height > 0)
+                            firstFrameAspect = view.width.toFloat() / view.height
                         val player = view.player!!
                         val size = player.videoSize
                         val aspect = com.sautilink.nativeapp.feature.home.displayedVideoAspect(size.width, size.height, size.pixelWidthHeightRatio)
-                        if (aspect != null && view.width > 0 && view.height > 0) {
+                        if (player.isPlaying && aspect != null && view.width > 0 && view.height > 0) {
                             proof = "display=${size.width}x${size.height} sar=${size.pixelWidthHeightRatio} frame=${view.width}x${view.height} encoded=${(player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat}"
                             assertTrue("Reported clip must actually be portrait: $proof", aspect < 1f)
                             val expected = if (profile) 2f / 3f else .8f
@@ -69,12 +72,14 @@ class VideoDisplayGeometryLiveProbe {
                 }
                 if (!ready) SystemClock.sleep(100L)
             }
-            instrumentation.sendStatus(0, Bundle().apply { putString("geometryProof", proof) })
+            instrumentation.sendStatus(0, Bundle().apply { putString("geometryProof", "$proof firstLayoutAspect=$firstFrameAspect") })
             val screenshot = instrumentation.uiAutomation.takeScreenshot()
             if (screenshot != null) instrumentation.targetContext.openFileOutput("video-geometry-${if (profile) "profile" else "detail"}.png", 0).use {
                 screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
             }
             assertTrue("Display frame must follow actual geometry: $proof", ready)
+            assertTrue("The first layout before playback must already have its final aspect: $proof first=$firstFrameAspect",
+                firstFrameAspect?.let { kotlin.math.abs(it - (if (profile) 2f/3f else .8f)) < .02f } == true)
         } finally { instrumentation.runOnMainSync { activity.finish() } }
     }
 }

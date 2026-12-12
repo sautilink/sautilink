@@ -532,7 +532,11 @@ internal class RoomsState(val auth: StagingAuthClient, val accountId: String?, p
             listOf("like").filter { busy("$it:$postId") }.toSet(), errors.distinct().joinToString("\n").ifBlank { null })
     }
 
-    fun retryActions(postId: String) { selected?.id?.let { loadPostActions(listOf(postId), it) } }
+    fun retryActions(postId: String) {
+        val room = selected ?: return
+        val key = "like:$postId"
+        if (!busy(key)) reconcileUnconfirmedReaction(room, postId, key, versions[key] ?: 0)
+    }
 
     private fun updatePost(postId: String, transform: (NativeRoomPost) -> NativeRoomPost) {
         posts = posts.map { if (it.id == postId) transform(it) else it }
@@ -584,7 +588,7 @@ internal class RoomsState(val auth: StagingAuthClient, val accountId: String?, p
                 val states = interactions.getLikeStates(ids)
                 if (current(roomId)) states.forEach { (id, value) ->
                     val key = "like:$id"
-                    if ((versions[key] ?: 0) == snapshots[id]) {
+                    if (!busy(key) && (versions[key] ?: 0) == snapshots[id]) {
                         actionStates[key] = value
                         actionErrors.remove(key)
                     }
@@ -607,23 +611,54 @@ internal class RoomsState(val auth: StagingAuthClient, val accountId: String?, p
         val old = actionStates[key] ?: return
         if (!readCurrent(room) || busy(key) || likeOnly && old) return
         val desired = !old
-        versions[key] = (versions[key] ?: 0) + 1
+        val oldCount = (posts.firstOrNull { it.id == post.id } ?: searchPosts.firstOrNull { it.id == post.id } ?: post).likes
+        val revision = (versions[key] ?: 0) + 1
+        versions[key] = revision
         busyKeys[key] = true
         actionErrors.remove(key)
+        // Timeline and search use the same post update; no network round trip
+        // is needed before the heart and count react to a tap.
+        actionStates[key] = desired
+        updatePost(post.id) { it.copy(likes = (it.likes + if (desired) 1 else -1).coerceAtLeast(0)) }
         scope.launch {
             try {
                 if (!readCurrent(room)) return@launch
-                interactions.setLike(post.id, desired)
-                if (readCurrent(room)) {
-                    versions[key] = (versions[key] ?: 0) + 1
-                    actionStates[key] = desired
-                    updatePost(post.id) { it.copy(likes = (it.likes + if (desired) 1 else -1).coerceAtLeast(0)) }
+                kotlinx.coroutines.withTimeout(20_000L) { interactions.setLike(post.id, desired) }
+                if (readCurrent(room) && versions[key] == revision) versions[key] = revision + 1
+            } catch (cancelled: CancellationException) {
+                if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
+                if (readCurrent(room) && versions[key] == revision) {
+                    actionStates.remove(key)
+                    updatePost(post.id) { it.copy(likes = oldCount) }
+                    actionErrors[key] = "Could not confirm this reaction. Checking its status."
+                    versions[key] = revision + 1
+                    reconcileUnconfirmedReaction(room, post.id, key, revision + 1)
+                }
+            } catch (error: Exception) {
+                if (readCurrent(room) && versions[key] == revision) {
+                    actionStates.remove(key)
+                    updatePost(post.id) { it.copy(likes = oldCount) }
+                    actionErrors[key] = error.message ?: "Reaction could not be confirmed."
+                    versions[key] = revision + 1
+                    reconcileUnconfirmedReaction(room, post.id, key, revision + 1)
+                }
+            } finally { busyKeys.remove(key) }
+        }
+    }
+
+    private fun reconcileUnconfirmedReaction(room: NativeRoom, postId: String, key: String, revision: Int) {
+        scope.launch {
+            try {
+                val message = kotlinx.coroutines.withTimeout(18_000L) { client.roomMessage(room, postId) }
+                val liked = kotlinx.coroutines.withTimeout(18_000L) { interactions.getLikeStates(listOf(postId))[postId] }
+                if (readCurrent(room) && versions[key] == revision && !busy(key) && message != null && liked != null) {
+                    updatePost(postId) { it.copy(likes = message.likes) }
+                    actionStates[key] = liked
+                    actionErrors.remove(key)
                 }
             } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (readCurrent(room)) actionErrors[key] = error.message ?: "Reaction could not be confirmed."
-            } finally { busyKeys.remove(key) }
+                if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
+            } catch (_: Exception) { /* Keep the retry affordance; never retry an uncertain write. */ }
         }
     }
 

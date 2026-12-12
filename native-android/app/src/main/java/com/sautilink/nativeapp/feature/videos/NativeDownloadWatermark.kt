@@ -23,7 +23,7 @@ internal fun downloadWatermarkBitmap(context: Context, frame: DownloadBrandFrame
     val height=(pad*5+logoH+wordH+text.fontSpacing).roundToInt().coerceAtLeast(2)
     val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
     val canvas=Canvas(bitmap)
-    val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {setShadowLayer(pad,pad/2,pad/2,Color.BLACK)}
+    val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     var y=pad
     for((resource,w,h) in listOf(Triple(R.drawable.sautilink_logo,logoW,logoH),Triple(R.drawable.sautilink_wordmark_white,wordW,wordH))) {
         val image=BitmapFactory.decodeResource(context.resources,resource)
@@ -31,8 +31,6 @@ internal fun downloadWatermarkBitmap(context: Context, frame: DownloadBrandFrame
         image.recycle(); y+=h+pad
     }
     val baseline=y-text.fontMetrics.ascent
-    text.style=Paint.Style.STROKE;text.strokeWidth=max(1f,base*.009f);text.color=Color.BLACK
-    canvas.drawText("@$username",width/2f,baseline,text)
     text.style=Paint.Style.FILL;text.color=Color.WHITE
     canvas.drawText("@$username",width/2f,baseline,text)
     return bitmap

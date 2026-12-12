@@ -90,15 +90,18 @@ fun NativeMusicSession(auth: StagingAuthClient, onCreate: () -> Unit, feedEnable
     val active = controller.activeAudio(coordinator.activeGroup)
     DisposableEffect(player, coordinator) { onDispose { coordinator.release("feed-music") } }
     val videoClock = controller.currentVideo(active?.postId)
-    val audio = active?.audio?.let { it.copy(durationMs = postSoundtrackClipDuration(it.durationMs, videoClock?.player?.duration)) }
+    val decodedDuration = videoClock?.player?.takeIf { it.currentMediaItem?.mediaId == videoClock.mediaId }?.duration
+    val videoDuration = postSoundtrackVideoDuration(videoClock?.durationMs, decodedDuration)
+    val audio = active?.audio?.let { it.copy(durationMs = postSoundtrackClipDuration(it.durationMs, videoDuration)) }
     val allowed = feedEnabled && foreground && !blocked && !coordinator.isPaused(active?.postId) && !controller.commentsOpen && controller.details == null &&
         (NativePlaybackPreferences.autoplayEnabled || controller.manualPost == active?.postId)
+    SideEffect { player.volume = if (NativePlaybackPreferences.sessionMuted) 0f else audio?.musicVolume ?: 0f }
     NativeSyncedPostSoundtrack(player,
-        playbackKey = listOf(active?.postId, audio, feedEnabled, NativePlaybackPreferences.sessionMuted),
+        playbackKey = listOf(active?.postId, audio?.trackId, audio?.startMs, audio?.durationMs, feedEnabled),
         allowed = allowed && audio != null, video = videoClock, clipDurationMs = audio?.durationMs ?: 0L,
         prepare = {
             if (audio == null || !feedEnabled) { player.stop(); player.clearMediaItems(); false }
-            else if (videoClock != null && (videoClock.player?.duration ?: 0L) <= 0L) false
+            else if (videoClock != null && (videoDuration ?: 0L) <= 0L) false
             else {
                 preparePostSoundtrack(player, active?.postId.orEmpty(), audio.previewUrl())
                 player.volume = if (NativePlaybackPreferences.sessionMuted) 0f else audio.musicVolume
@@ -146,18 +149,26 @@ fun Modifier.postAudioVisibility(postId: String, audio: NativeAudioSelection?): 
 
 private fun audioTime(ms: Long) = "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
 
+/** The same music-only buffer policy is used by playback, preview and sync checks. */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+internal fun createNativeMusicPlayer(context: android.content.Context, handleFocus: Boolean,
+    upstream: androidx.media3.datasource.DataSource.Factory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(NativePublicAssets.http)
+): ExoPlayer = ExoPlayer.Builder(context)
+    .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(5000, 15000, 500, 1500)
+        .setPrioritizeTimeOverSizeThresholds(true).build())
+    .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).setDataSourceFactory(
+        androidx.media3.datasource.DefaultDataSource.Factory(context, NativeMusicLoopDataSourceFactory(upstream))))
+    .build().apply {
+        setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), handleFocus)
+        setHandleAudioBecomingNoisy(true)
+    }
+
 @Composable
 internal fun rememberPreviewPlayer(handleFocus: Boolean = true): ExoPlayer {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val player = remember(context) { ExoPlayer.Builder(context)
-        .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context).setDataSourceFactory(
-            androidx.media3.datasource.DefaultDataSource.Factory(context, NativeMusicLoopDataSourceFactory(
-                androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(com.sautilink.nativeapp.ui.components.NativePublicAssets.http)))))
-        .build().apply {
-        setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), handleFocus)
-        setHandleAudioBecomingNoisy(true)
-    } }
+    val player = remember(context) { createNativeMusicPlayer(context, handleFocus) }
     DisposableEffect(player, lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player.pause() }
         lifecycle.addObserver(observer)
