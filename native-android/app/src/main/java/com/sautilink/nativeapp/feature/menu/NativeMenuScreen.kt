@@ -16,10 +16,12 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
+import com.sautilink.nativeapp.ui.components.SautiPreferenceCard
+import com.sautilink.nativeapp.ui.components.SautiPreferenceRow
+import com.sautilink.nativeapp.ui.components.SautiPreferenceHeading
+import com.sautilink.nativeapp.ui.components.SautiPreferenceDivider
+import com.sautilink.nativeapp.ui.components.SautiPreferenceChevron
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -29,7 +31,6 @@ import com.sautilink.nativeapp.ui.components.SautiIcon as Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.sautilink.nativeapp.ui.theme.SautiHeaderFont
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -131,30 +132,29 @@ fun NativeMenuScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-            Spacer(Modifier.width(8.dp))
-            Text("Menu", fontFamily = SautiHeaderFont, style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Close, "Close menu", onBack)
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(22.dp))
+            }
+            Text("Menu", style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f))
+            Spacer(Modifier.size(48.dp))
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+        LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 34.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 34.dp)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item {
                 Surface(
                     onClick = onProfile,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
@@ -163,7 +163,7 @@ fun NativeMenuScreen(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(Modifier.padding(14.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically,
+                    Row(Modifier.padding(16.dp).heightIn(min = 58.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Auth metadata can retain an old name/handle after an identity update.
                         // Render only this account's confirmed profile; never invent an identity.
@@ -177,13 +177,13 @@ fun NativeMenuScreen(
                                 auth = auth,
                                 route = "/api/profile-media/$handle/avatar?v=${ownProfile?.avatarRevision}",
                                 description = "$display profile picture",
-                                modifier = Modifier.size(46.dp).clip(CircleShape),
-                                fallback = { SautiAvatar(initials, Modifier.size(46.dp), SautiColors.Blue) }
+                                modifier = Modifier.size(58.dp).clip(CircleShape),
+                                fallback = { SautiAvatar(initials, Modifier.size(58.dp), SautiColors.Blue) }
                             )
                         } else if (ownProfile != null) {
-                            SautiAvatar(initials, Modifier.size(46.dp), SautiColors.Blue)
+                            SautiAvatar(initials, Modifier.size(58.dp), SautiColors.Blue)
                         } else {
-                            Box(Modifier.size(46.dp).clip(CircleShape)
+                            Box(Modifier.size(58.dp).clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                 contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.PersonOutline, null, Modifier.size(24.dp),
@@ -210,81 +210,65 @@ fun NativeMenuScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SautiPreferenceChevron()
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Explore, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text("Discover and manage", style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold)
-                }
-            }
-            itemsIndexed(menuDestinations, key = { _, item -> item.key }) { _, entry ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 84.dp)) {
-                    MenuTile(entry, selected = entry.key == "theme" && isDark,
-                        disabled = entry.key == "verification" && ownProfile?.verified == true) {
-                            when (entry.key) {
-                                "marketplace" -> onMarketplace()
-                                "live" -> onLive()
-                                "saved" -> onSaved()
-                                "notifications" -> onNotifications()
-                                "settings" -> onSettings()
-                                "verification" -> onVerification()
-                                "privacy" -> onPrivacy()
-                                "language" -> onLanguage()
-                                "appeals" -> onAppeals()
-                                "theme" -> onToggleTheme()
-                                "report" -> onWebsite("contact")
-                                else -> onWebsite(entry.key)
+            val groups = listOf(
+                "Account" to listOf("settings", "verification", "privacy", "notifications", "language"),
+                "Discover" to listOf("marketplace", "live", "saved"),
+                "Preferences" to listOf("theme"),
+                "Support" to listOf("help", "contact", "report", "appeals"),
+                "About SautiLink" to listOf("about", "terms", "community-guidelines")
+            )
+            groups.forEach { (heading, keys) ->
+                item(key = heading) {
+                    SautiPreferenceHeading(heading)
+                    SautiPreferenceCard {
+                        keys.forEachIndexed { index, key ->
+                            val entry = menuDestinations.first { it.key == key }
+                            val verified = key == "verification" && ownProfile?.verified == true
+                            SautiPreferenceRow(if (verified) "Verified" else entry.label, entry.icon,
+                                value = if (key == "theme") if (isDark) "Dark" else "Light" else null,
+                                enabled = !verified) {
+                                when (key) {
+                                    "marketplace" -> onMarketplace()
+                                    "live" -> onLive()
+                                    "saved" -> onSaved()
+                                    "notifications" -> onNotifications()
+                                    "settings" -> onSettings()
+                                    "verification" -> onVerification()
+                                    "privacy" -> onPrivacy()
+                                    "language" -> onLanguage()
+                                    "appeals" -> onAppeals()
+                                    "theme" -> onToggleTheme()
+                                    "report" -> onWebsite("contact")
+                                    else -> onWebsite(key)
+                                }
                             }
+                            if (index < keys.lastIndex) SautiPreferenceDivider()
+                        }
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Spacer(Modifier.height(8.dp))
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.padding(horizontal = 3.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.CloudQueue, null, Modifier.size(21.dp),
-                        tint = MaterialTheme.colorScheme.primary)
-                    Text("Other SautiLink Products", style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold)
+            item(key = "products") {
+                SautiPreferenceHeading("Other SautiLink Products")
+                SautiPreferenceCard {
+                    SautiPreferenceRow("Cloud Engine", Icons.Rounded.CloudQueue) { onWebsite("cloud-engine") }
+                    SautiPreferenceDivider()
+                    SautiPreferenceRow("Router Setup", Icons.Rounded.Router) { onWebsite("router-setup") }
                 }
             }
-            item {
-                MenuTile(MenuDestination("Cloud Engine", Icons.Rounded.CloudQueue, "cloud-engine"), false) {
-                    onWebsite("cloud-engine")
+            item(key = "sign-out") {
+                Spacer(Modifier.height(20.dp))
+                SautiPreferenceCard {
+                    SautiPreferenceRow(if (auth.account == null) "Sign in" else "Log out",
+                        if (auth.account == null) Icons.Rounded.Login else Icons.Rounded.Logout) {
+                        if (auth.account == null) onProfile() else signOutDialog = true
+                    }
                 }
             }
-            item {
-                MenuTile(MenuDestination("Router Setup", Icons.Rounded.Router, "router-setup"), false) {
-                    onWebsite("router-setup")
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                OutlinedButton(
-                    onClick = { if (auth.account == null) onProfile() else signOutDialog = true },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) {
-                    Icon(if (auth.account == null) Icons.Rounded.Login else Icons.Rounded.Logout,
-                        contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(if (auth.account == null) "Sign in" else "Log out")
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                SautiCopyrightFooter()
-            }
+            item { SautiCopyrightFooter() }
         }
     }
     if (signOutDialog) {
@@ -300,58 +284,5 @@ fun NativeMenuScreen(
                 TextButton(onClick = { signOutDialog = false }) { Text("Cancel") }
             }
         )
-    }
-}
-
-@Composable
-private fun MenuTile(item: MenuDestination, selected: Boolean,
-    disabled: Boolean = false, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .965f else 1f,
-        animationSpec = tween(130), label = "Menu tile feedback")
-    Surface(
-        onClick = onClick,
-        enabled = !disabled,
-        interactionSource = source,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp).graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surface,
-        shadowElevation = 0.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .38f)
-        )
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 15.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val accent = when (item.key) {
-                "rooms", "notifications", "language" -> MaterialTheme.colorScheme.primary
-                "saved", "settings", "theme" -> androidx.compose.ui.graphics.Color(0xFF7961D8)
-                "verification", "privacy", "community-guidelines" -> androidx.compose.ui.graphics.Color(0xFF218B72)
-                "help", "contact", "report" -> androidx.compose.ui.graphics.Color(0xFFD57838)
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
-                .background(accent.copy(alpha = if (disabled) .05f else .10f)), contentAlignment = Alignment.Center) {
-                Icon(item.icon, contentDescription = null, modifier = Modifier.size(23.dp),
-                    tint = if (disabled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .4f) else accent,
-                    selected = selected)
-            }
-            Text(if (item.key == "verification" && disabled) "Verified" else item.label,
-                color = if (disabled) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .5f)
-                    else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis)
-        }
     }
 }

@@ -1,8 +1,12 @@
 package com.sautilink.nativeapp.feature.settings
 
+import com.sautilink.nativeapp.ui.components.SautiPreferenceCard
+import com.sautilink.nativeapp.ui.components.SautiPreferenceHeading
+import com.sautilink.nativeapp.ui.components.SautiPreferenceDivider
+import com.sautilink.nativeapp.ui.components.SautiPreferenceChevron
+import com.sautilink.nativeapp.ui.components.SautiPreferenceRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -80,14 +84,19 @@ fun NativeSettingsScreen(auth: StagingAuthClient, isDark: Boolean, onToggleTheme
 
     val state = settings?.takeIf { it.ownerId == accountId }
     LaunchedEffect(focusPrivacy, state != null) {
-        if (focusPrivacy && state != null) settingsListState.scrollToItem(3)
+        if (focusPrivacy && state != null) settingsListState.scrollToItem(2)
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-            Text("Settings", style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Refresh, "Refresh settings", { refresh++ }, enabled = !loading && !busy)
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(22.dp))
+            }
+            Text("Settings", style = MaterialTheme.typography.titleLarge,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            IconButton(onClick = { refresh++ }, enabled = !loading && !busy) {
+                Icon(Icons.Rounded.Refresh, "Refresh settings", Modifier.size(21.dp))
+            }
         }
         if (loading && state == null) repeat(4) { SautiExploreSkeleton() }
         else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -106,9 +115,9 @@ fun NativeSettingsScreen(auth: StagingAuthClient, isDark: Boolean, onToggleTheme
         } else if (state != null) LazyColumn(
             state = settingsListState,
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            verticalArrangement = Arrangement.spacedBy(0.dp)) {
             item {
-                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+                SautiPreferenceCard {
                     Row(Modifier.fillMaxWidth().clickable(onClick = onOpenProfile).padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -127,103 +136,132 @@ fun NativeSettingsScreen(auth: StagingAuthClient, isDark: Boolean, onToggleTheme
                             Text(auth.account?.email.orEmpty(), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Icon(Icons.Rounded.ChevronRight, "View profile", Modifier.size(21.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SautiPreferenceChevron()
                     }
                 }
             }
-            item { SectionTitle("Appearance") }
-            item { SettingSwitch("Dark appearance", "Use the dark native theme", isDark, !busy) {
-                onToggleTheme()
-            } }
-            item { SectionTitle("Privacy") }
-            item { SettingSwitch("Discoverable profile", "Let members find your profile",
-                state.discoverable, !busy) {
-                perform("Privacy saved") { client.setProfileBoolean("is_discoverable", it) }
-            } }
-            item { SettingSwitch("External search indexing", "Allow search engines to index your public profile",
-                state.externalIndexing, !busy && state.discoverable) {
-                perform("Privacy saved") { client.setProfileBoolean("allow_external_indexing", it) }
-            } }
-            item {
-                ChoiceSetting("Who can message you", state.dmAccess,
+            item(key = "Appearance") {
+                SautiPreferenceHeading("Appearance")
+                SautiPreferenceCard {
+                    SautiPreferenceRow("Theme", Icons.Rounded.DarkMode,
+                        value = if (isDark) "Dark Mode" else "Light Mode", enabled = !busy,
+                        onClick = onToggleTheme)
+                }
+            }
+            item(key = "Privacy") {
+                SautiPreferenceHeading("Privacy")
+                SautiPreferenceCard {
+                    SettingSwitch("Discoverable profile", "Let members find your profile",
+                    state.discoverable, !busy) {
+                        perform("Privacy saved") { client.setProfileBoolean("is_discoverable", it) }
+                    }
+                    SautiPreferenceDivider()
+                    SettingSwitch("External search indexing", "Allow search engines to index your public profile",
+                    state.externalIndexing, !busy && state.discoverable) {
+                        perform("Privacy saved") { client.setProfileBoolean("allow_external_indexing", it) }
+                    }
+                    SautiPreferenceDivider()
+                    ChoiceSetting("Who can message you", state.dmAccess,
                     listOf("following" to "Following", "everyone" to "Everyone", "none" to "Nobody"), !busy) {
-                    perform("Message privacy saved") { client.setDmAccess(it) }
+                        perform("Message privacy saved") { client.setDmAccess(it) }
+                    }
+                    SautiPreferenceDivider()
+                    SettingSwitch("Read receipts", "Let people know when you read messages",
+                    state.readReceipts, !busy) {
+                        perform("Read receipts saved") { client.setPreferenceBoolean("read_receipts", it) }
+                    }
+                    SautiPreferenceDivider()
+                    SettingSwitch("Online status", "Show your activity in conversations",
+                    state.activityStatus, !busy) {
+                        perform("Online status saved") { client.setPreferenceBoolean("activity_status", it) }
+                    }
                 }
             }
-            item { SettingSwitch("Read receipts", "Let people know when you read messages",
-                state.readReceipts, !busy) {
-                perform("Read receipts saved") { client.setPreferenceBoolean("read_receipts", it) }
-            } }
-            item { SettingSwitch("Online status", "Show your activity in conversations",
-                state.activityStatus, !busy) {
-                perform("Online status saved") { client.setPreferenceBoolean("activity_status", it) }
-            } }
-            item { SectionTitle("Media playback") }
-            item {
-                SettingSwitch("Auto-play videos", "Play Home videos automatically, muted. Pause off-screen.",
+            item(key = "Media playback") {
+                SautiPreferenceHeading("Media playback")
+                SautiPreferenceCard {
+                    SettingSwitch("Auto-play videos", "Play Home videos automatically. Pause off-screen.",
                     autoplay, !busy) { enabled ->
-                    NativePlaybackPreferences.setAutoplay(context, enabled)
-                    autoplay = enabled
+                        NativePlaybackPreferences.setAutoplay(context, enabled)
+                        autoplay = enabled
+                    }
                 }
             }
-            item { SectionTitle("Notifications") }
-            item { SettingSwitch("New posts", "When someone you follow shares a post",
-                state.notifyFollowingPosts, !busy) {
-                perform("Notification preference saved") { client.setPreferenceBoolean("notify_following_posts", it) }
-            } }
-            item { SettingSwitch("Post activity", "Likes, comments and reposts",
-                state.notifyPosts, !busy) {
-                perform("Notification preference saved") { client.setPreferenceBoolean("notify_post_activity", it) }
-            } }
-            item { SettingSwitch("Messages", "Alerts for direct messages",
-                state.notifyMessages, !busy) {
-                perform("Notification preference saved") { client.setPreferenceBoolean("notify_messages", it) }
-            } }
-            item { SettingSwitch("Followers", "Alerts for new followers",
-                state.notifyFollowers, !busy) {
-                perform("Notification preference saved") { client.setPreferenceBoolean("notify_followers", it) }
-            } }
-            item { SettingSwitch("Rooms updates", "Updates from SautiLink",
-                state.notifySautify, !busy) {
-                perform("Notification preference saved") { client.setPreferenceBoolean("notify_sautify", it) }
-            } }
-            item {
-                ChoiceSetting("Email digest", state.emailDigest,
+            item(key = "Notifications") {
+                SautiPreferenceHeading("Notifications")
+                SautiPreferenceCard {
+                    SettingSwitch("New posts", "When someone you follow shares a post",
+                    state.notifyFollowingPosts, !busy) {
+                        perform("Notification preference saved") { client.setPreferenceBoolean("notify_following_posts", it) }
+                    }
+                    SautiPreferenceDivider()
+                    SettingSwitch("Post activity", "Likes, comments and reposts",
+                    state.notifyPosts, !busy) {
+                        perform("Notification preference saved") { client.setPreferenceBoolean("notify_post_activity", it) }
+                    }
+                    SautiPreferenceDivider()
+                    SettingSwitch("Messages", "Alerts for direct messages",
+                    state.notifyMessages, !busy) {
+                        perform("Notification preference saved") { client.setPreferenceBoolean("notify_messages", it) }
+                    }
+                    SautiPreferenceDivider()
+                    SettingSwitch("Followers", "Alerts for new followers",
+                    state.notifyFollowers, !busy) {
+                        perform("Notification preference saved") { client.setPreferenceBoolean("notify_followers", it) }
+                    }
+                    SautiPreferenceDivider()
+                    SettingSwitch("Rooms updates", "Updates from SautiLink",
+                    state.notifySautify, !busy) {
+                        perform("Notification preference saved") { client.setPreferenceBoolean("notify_sautify", it) }
+                    }
+                    SautiPreferenceDivider()
+                    ChoiceSetting("Email digest", state.emailDigest,
                     listOf("off" to "Off", "daily" to "Daily", "weekly" to "Weekly"), !busy) {
-                    perform("Email digest saved") { client.setEmailDigest(it) }
+                        perform("Email digest saved") { client.setEmailDigest(it) }
+                    }
+                    SautiPreferenceDivider()
+                    SettingNavigationRow("Notifications & device alerts", Icons.Rounded.NotificationsNone,
+                    onOpenNotifications)
                 }
             }
-            item { SettingNavigationRow("Notifications & device alerts", Icons.Rounded.NotificationsNone,
-                onOpenNotifications) }
-            item { SectionTitle("Safety") }
-            item { SettingLabel("Blocked accounts", Icons.Rounded.Block) }
-            if (state.blocked.isEmpty()) item { Text("No blocked accounts.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            state.blocked.forEach { account -> item(key = "block-${account.id}") {
-                SafetyAccountRow(account, "Unblock", !busy) {
-                    perform("Account unblocked") { client.removeSafetyTarget(true, account.id) }
-                }
-            } }
-            item { SettingLabel("Muted accounts", Icons.Rounded.VolumeOff) }
-            if (state.muted.isEmpty()) item { Text("No muted accounts.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            state.muted.forEach { account -> item(key = "mute-${account.id}") {
-                SafetyAccountRow(account, "Unmute", !busy) {
-                    perform("Account unmuted") { client.removeSafetyTarget(false, account.id) }
-                }
-            } }
-            item { SectionTitle("Security") }
-            item { Text("Your sign-in is protected by an encrypted device session.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingNavigationRow("Sign-in & phone", Icons.Rounded.Lock, onOpenAuth)
-                    SettingNavigationRow("Password recovery", Icons.Rounded.LockReset, onOpenRecovery)
+            item(key = "Safety") {
+                SautiPreferenceHeading("Safety")
+                SautiPreferenceCard {
+                    SettingLabel("Blocked accounts", Icons.Rounded.Block)
+                    if (state.blocked.isEmpty()) Text("No blocked accounts.",
+                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    state.blocked.forEach { account ->
+                        SafetyAccountRow(account, "Unblock", !busy) {
+                            perform("Account unblocked") { client.removeSafetyTarget(true, account.id) }
+                        }
+                    }
+                    SautiPreferenceDivider()
+                    SettingLabel("Muted accounts", Icons.Rounded.VolumeOff)
+                    if (state.muted.isEmpty()) Text("No muted accounts.",
+                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    state.muted.forEach { account ->
+                        SafetyAccountRow(account, "Unmute", !busy) {
+                            perform("Account unmuted") { client.removeSafetyTarget(false, account.id) }
+                        }
+                    }
                 }
             }
-            item {
+            item(key = "Security") {
+                SautiPreferenceHeading("Security")
+                SautiPreferenceCard {
+                    Text("Your sign-in is protected by an encrypted device session.", Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column {
+                        SettingNavigationRow("Sign-in & phone", Icons.Rounded.Lock, onOpenAuth)
+                        SautiPreferenceDivider()
+                        SettingNavigationRow("Password recovery", Icons.Rounded.LockReset, onOpenRecovery)
+                    }
+                }
                 VerificationRemovalSetting(
                     ownerId = accountId,
                     verified = state.ownerId == accountId && state.verified,
@@ -242,32 +280,38 @@ fun NativeSettingsScreen(auth: StagingAuthClient, isDark: Boolean, onToggleTheme
                     }
                 )
             }
-            item { SectionTitle("Your data") }
-            item { Text("Data export: ${state.exportStatus.ifBlank { "No active request" }}") }
-            item {
-                if (state.exportStatus in setOf("pending", "processing", "ready"))
-                    OutlinedButton(onClick = { perform("Export request cancelled") { client.cancelExport() } }, enabled = !busy) {
-                        Text("Cancel export request")
+            item(key = "Your data") {
+                SautiPreferenceHeading("Your data")
+                SautiPreferenceCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Data export: ${state.exportStatus.ifBlank { "No active request" }}")
+                        if (state.exportStatus in setOf("pending", "processing", "ready"))
+                        OutlinedButton(onClick = { perform("Export request cancelled") { client.cancelExport() } }, enabled = !busy) {
+                            Text("Cancel export request")
+                        }
+                        else Button(onClick = { perform("Data export requested") { client.requestExport() } }, enabled = !busy) {
+                            Text("Request data export")
+                        }
                     }
-                else Button(onClick = { perform("Data export requested") { client.requestExport() } }, enabled = !busy) {
-                    Text("Request data export")
                 }
             }
-            item { SectionTitle("Account deletion") }
-            item {
-                Text(if (state.deletionStatus == "pending")
-                    "Deletion requested. You can cancel before ${state.deletionDeadline.take(10)}."
-                    else "Requesting deletion hides your profile and begins a 14-day recovery window.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            item {
-                if (state.deletionStatus == "pending")
-                    OutlinedButton(onClick = { perform("Deletion request cancelled") { client.cancelDeletion() } }, enabled = !busy) {
-                        Text("Cancel deletion request")
+            item(key = "Account deletion") {
+                SautiPreferenceHeading("Account deletion")
+                SautiPreferenceCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (state.deletionStatus == "pending")
+                        "Deletion requested. You can cancel before ${state.deletionDeadline.take(10)}."
+                        else "Requesting deletion hides your profile and begins a 14-day recovery window.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (state.deletionStatus == "pending")
+                        OutlinedButton(onClick = { perform("Deletion request cancelled") { client.cancelDeletion() } }, enabled = !busy) {
+                            Text("Cancel deletion request")
+                        }
+                        else OutlinedButton(onClick = { deleteText = ""; deleteDialog = true }, enabled = !busy) {
+                            Text("Request account deletion")
+                        }
                     }
-                else OutlinedButton(onClick = { deleteText = ""; deleteDialog = true }, enabled = !busy) {
-                    Text("Request account deletion")
                 }
             }
         }
@@ -294,31 +338,11 @@ fun NativeSettingsScreen(auth: StagingAuthClient, isDark: Boolean, onToggleTheme
 @Composable
 private fun SafetyAccountRow(account: SafetyAccount, action: String, enabled: Boolean,
     onAction: () -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(account.label, modifier = Modifier.weight(1f))
             TextButton(onClick = onAction, enabled = enabled) { Text(action) }
         }
-    }
-}
-
-@Composable
-private fun SectionTitle(value: String) {
-    val icon = when (value) {
-        "Appearance" -> Icons.Rounded.Palette
-        "Privacy" -> Icons.Rounded.Shield
-        "Media playback" -> Icons.Rounded.PlayCircleOutline
-        "Notifications" -> Icons.Rounded.NotificationsNone
-        "Safety" -> Icons.Rounded.HealthAndSafety
-        "Security" -> Icons.Rounded.Lock
-        "Your data" -> Icons.Rounded.FolderOpen
-        else -> Icons.Rounded.PersonRemove
-    }
-    Row(Modifier.padding(top = 16.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -339,7 +363,7 @@ private fun settingIcon(title: String): ImageVector = when (title) {
 
 @Composable
 private fun SettingLabel(title: String, icon: ImageVector) {
-    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(title, style = MaterialTheme.typography.titleSmall)
@@ -348,34 +372,25 @@ private fun SettingLabel(title: String, icon: ImageVector) {
 
 @Composable
 private fun SettingNavigationRow(title: String, icon: ImageVector, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    SautiPreferenceRow(title, icon, onClick = onClick)
 }
 
 @Composable
 private fun SettingSwitch(title: String, description: String, checked: Boolean,
     enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(settingIcon(title), null, Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.primary, selected = checked)
+            Icon(settingIcon(title), null, Modifier.size(21.dp),
+                tint = MaterialTheme.colorScheme.onSurface, selected = checked)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text(description, style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+            Switch(checked = checked, onCheckedChange = onChange, enabled = enabled,
+                modifier = Modifier.height(40.dp))
         }
     }
 }
@@ -384,11 +399,11 @@ private fun SettingSwitch(title: String, description: String, checked: Boolean,
 private fun ChoiceSetting(title: String, selected: String, choices: List<Pair<String, String>>,
     enabled: Boolean, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(settingIcon(title), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(settingIcon(title), null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Box {
                 TextButton(onClick = { expanded = true }, enabled = enabled) {

@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.sautilink.nativeapp.ui.components.SautiIcon as Icon
 import kotlinx.coroutines.CancellationException
+import com.sautilink.nativeapp.ui.components.SautiPreferenceHeading
+import com.sautilink.nativeapp.ui.components.SautiPreferenceChevron
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -86,20 +88,15 @@ internal fun VerificationRemovalSetting(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Row(Modifier.padding(top = 16.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Rounded.ManageAccounts, null, Modifier.size(21.dp),
-                tint = MaterialTheme.colorScheme.primary)
-            Text("Account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
+        SautiPreferenceHeading("Account")
         Surface(onClick = {
             if (enabled && !removing) {
                 error = null
                 requestId = UUID.randomUUID().toString()
                 open = true
             }
-        }, enabled = enabled && !removing, shape = RoundedCornerShape(20.dp),
+        }, enabled = enabled && !removing, shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .42f)),
             modifier = Modifier.testTag("verification-removal-setting"),
             color = MaterialTheme.colorScheme.surface) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp),
@@ -114,8 +111,7 @@ internal fun VerificationRemovalSetting(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                SautiPreferenceChevron()
             }
         }
     }

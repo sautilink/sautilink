@@ -153,10 +153,10 @@ class NativeShortVideoDownloadService : Service() {
                 val music=downloadSoundtrack(selected,folder)
                 ensureCurrent(selected)
                 val rendered=File(folder,"branded.mp4")
-                notifyProgress(notification("Adding watermark and outro",45,true))
+                notifyProgress(notification("Preparing video",45,true))
                 exportBrandedShort(this,File(folder,"source.mp4"),rendered,selected.authorHandle,
                     selected.audio,music,selected::active) {progress->
-                    notifyProgress(notification("Adding watermark and outro",45+progress*52/100,false))
+                    notifyProgress(notification("Preparing video",45+progress*52/100,false))
                 }
                 ensureCurrent(selected)
                 target=createPendingVideo(selected)

@@ -86,7 +86,7 @@ internal fun rememberShortVideoDownloadAction(auth: StagingAuthClient, mediaId: 
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(Icons.Rounded.Download, null, Modifier.size(28.dp))
             Text("Download video", style = MaterialTheme.typography.titleLarge)
-            Text("Save this video with SautiLink branding and the creator’s username. Follow its progress or cancel from notifications.", style = MaterialTheme.typography.bodyMedium)
+            Text("Save this video to your phone. Follow its progress or cancel from notifications.", style = MaterialTheme.typography.bodyMedium)
             Button(onClick = {
                 open = false
                 val needed = mutableListOf<String>()
