@@ -77,7 +77,6 @@ import com.sautilink.nativeapp.feature.auth.StagingSessionState
 import com.sautilink.nativeapp.feature.auth.AuthRequestException
 import com.sautilink.nativeapp.ui.state.rememberSessionScreenPresentationAccess
 import com.sautilink.nativeapp.feature.menu.AnimatedHamburgerButton
-import com.sautilink.nativeapp.feature.stories.StoriesButton
 import com.sautilink.nativeapp.feature.stories.StoryProfileAvatarRing
 import com.sautilink.nativeapp.ui.components.SautiPostSkeleton
 import com.sautilink.nativeapp.ui.components.SautiAvatar
@@ -121,8 +120,6 @@ fun StagingFeedScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenMenu: () -> Unit = {},
-    onOpenStories: () -> Unit = {},
-    unseenStories: Int = 0,
     onOpenVideos: () -> Unit = {},
     onOpenRooms: () -> Unit = {},
     onOpenProfile: (String) -> Unit = {},
@@ -787,7 +784,6 @@ fun StagingFeedScreen(
                         }
                     } else {
                         // Notifications already has a dedicated bottom-navigation destination.
-                        StoriesButton(unreadCount = unseenStories, onClick = onOpenStories)
                         RoomsHomeShortcut(onOpenRooms)
                         AnimatedHamburgerButton(onClick = onOpenMenu)
                     }

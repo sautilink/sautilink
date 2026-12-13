@@ -23,6 +23,8 @@ import androidx.media3.ui.PlayerView
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import kotlinx.coroutines.delay
 
+internal data class NativeStorySeekRequest(val sequence: Int, val positionMs: Long)
+
 /** Story chrome owns tap navigation/hold/progress. This player owns only authorized
  * media; it never loops, advances only once, and cannot load while backgrounded.
  */
@@ -31,7 +33,8 @@ import kotlinx.coroutines.delay
 internal fun NativeStoryVideo(auth: StagingAuthClient, storyId: String, playbackPath: String,
     active: Boolean, paused: Boolean, modifier: Modifier = Modifier,
     onProgress: (Long, Long) -> Unit, onEnded: () -> Unit, onError: (String) -> Unit,
-    onReady: () -> Unit = {}, playbackRead: NativePlaybackRead? = null) {
+    onReady: () -> Unit = {}, playbackRead: NativePlaybackRead? = null,
+    seekRequest: NativeStorySeekRequest? = null) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val lifecycle by owner.lifecycle.currentStateAsState()
@@ -42,8 +45,14 @@ internal fun NativeStoryVideo(auth: StagingAuthClient, storyId: String, playback
     val freshReady by rememberUpdatedState(onReady)
     val freshPaused by rememberUpdatedState(paused)
     val eligible = active && lifecycle.isAtLeast(Lifecycle.State.STARTED)
-    val read = rememberNativePlaybackSource(auth, storyId, playbackPath, eligible, retainedRead = playbackRead)
-    val source = read.source
+    val read = rememberNativePlaybackSource(auth, storyId, playbackPath, eligible, retainedRead = playbackRead, keepReturnBootstrap = true)
+    // A retained Chats read must still belong to this account and have enough
+    // token/grant lifetime before any new player prepares it. Metadata refresh
+    // can suspend; an expired retained source must not race that refresh.
+    val source = read.source?.takeIf {
+        account != null && nativePlaybackReusableDelay(read, account, storyId,
+            auth.mediaOrigin, playbackPath, System.currentTimeMillis()) != null
+    }
     val latestBearer by rememberUpdatedState(read.bearer)
     // Descriptor auth supplies the credential directly; there is no preliminary
     // token effect/recomposition before starting the descriptor request.
@@ -56,7 +65,7 @@ internal fun NativeStoryVideo(auth: StagingAuthClient, storyId: String, playback
         resources?.let {
             ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(it.dataSourceFactory))
                 .setBandwidthMeter(androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(context))
-                .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(3_000, 15_000, 750, 1_500)
+                .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(3_000, 15_000, 350, 1_500)
                     .setBackBuffer(5_000, true).build()).build().apply { repeatMode = Player.REPEAT_MODE_OFF }
         }
     }
@@ -86,7 +95,13 @@ internal fun NativeStoryVideo(auth: StagingAuthClient, storyId: String, playback
     }
     LaunchedEffect(player, source, eligible) {
         if (player == null || source == null || !eligible || auth.account?.id != account || finished) return@LaunchedEffect
-        resources?.hlsGrants?.authorize(source)
+        // A new Story player may reuse the bounded manifests/codec initialization
+        // retained at Chats warm-up. No video samples are copied; signed expiry,
+        // current owner, token and gateway checks still apply on every read.
+        val bootstrap = if (account != null && nativePlaybackReusableDelay(read, account, storyId,
+                auth.mediaOrigin, playbackPath, System.currentTimeMillis()) != null)
+            read.returnBootstrap?.copyWithinDeadline(System.currentTimeMillis()) else null
+        resources?.hlsGrants?.authorize(if (bootstrap != null) source.copy(bootstrap = bootstrap) else source)
         if (player.currentMediaItem?.localConfiguration?.uri?.toString() != source.url) {
             NativeVideoStartupProbe.mark(storyId, NativeVideoStartupStage.SOURCE_PREPARE)
             val position = if (player.currentMediaItem?.mediaId == storyId) player.currentPosition.coerceAtLeast(0L) else 0L
@@ -94,6 +109,15 @@ internal fun NativeStoryVideo(auth: StagingAuthClient, storyId: String, playback
                 .setMimeType(if (source.hls) MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4).build(), position)
             player.prepare(); player.playWhenReady = eligible && !paused
         }
+    }
+    LaunchedEffect(player, seekRequest) {
+        val command = seekRequest ?: return@LaunchedEffect
+        if (player == null || !eligible || !firstFrame || auth.account?.id != account ||
+            !player.isCurrentMediaItemSeekable) return@LaunchedEffect
+        val total = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: return@LaunchedEffect
+        val target = command.positionMs.coerceIn(0L, (total.coerceAtMost(30_000L) - 1L).coerceAtLeast(0L))
+        player.seekTo(target)
+        freshProgress(target, total)
     }
     NativeHlsQualitySelection(player, source?.hls == true, "auto")
     LaunchedEffect(player, eligible, paused, source, finished) {
@@ -118,8 +142,13 @@ internal fun NativeStoryVideo(auth: StagingAuthClient, storyId: String, playback
             delay(50L)
         }
     }
-    AndroidView(factory = { PlayerView(it).apply {
-        useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT; this.player = player
-    } }, update = { it.player = player; it.keepScreenOn = player?.isPlaying == true },
+    AndroidView(factory = { android.view.LayoutInflater.from(it).inflate(
+        com.sautilink.nativeapp.R.layout.native_story_player, null, false).let { view -> (view as PlayerView).apply {
+        useController = false; resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        this.player = player
+    } }
+    }, update = { it.player = player; it.keepScreenOn = player?.isPlaying == true },
         onRelease = { it.player = null }, modifier = modifier.graphicsLayer { alpha = if (firstFrame) 1f else 0f })
 }

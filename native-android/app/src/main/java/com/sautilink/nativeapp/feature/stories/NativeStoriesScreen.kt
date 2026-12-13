@@ -5,9 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,14 +62,27 @@ internal fun StoryAvatarRing(active: Boolean, onOpen: () -> Unit, modifier: Modi
 internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, onSignIn: () -> Unit,
     onOpenProfile: (String) -> Unit, onChanged: () -> Unit = {}, initialStoryId: String? = null,
     initialUsername: String? = null, initialCreate: Boolean = false,
-    onCreateConsumed: () -> Unit = {}) {
+    onCreateConsumed: () -> Unit = {}, initialFeed: NativeStoriesFeed? = null,
+    playbackWindow: com.sautilink.nativeapp.ui.components.NativeStoryPlaybackWindow? = null) {
     val accountId = auth.account?.id
     val client = remember(auth) { NativeStoriesClient(auth) }
-    var feed by remember(accountId) { mutableStateOf(NativeStoriesFeed()) }
+    var feed by remember(accountId) { mutableStateOf(initialFeed ?: NativeStoriesFeed()) }
     var refresh by remember(accountId) { mutableIntStateOf(0) }
     var loading by remember(accountId) { mutableStateOf(true) }
     var error by remember(accountId) { mutableStateOf<String?>(null) }
-    var selected by remember(accountId) { mutableStateOf<String?>(null) }
+    val directEntry = remember(accountId, initialStoryId, initialUsername) {
+        initialCreate || initialStoryId != null || initialUsername != null
+    }
+    val cachedEntry = remember(accountId, initialStoryId, initialUsername) {
+        initialFeed?.activeGroups()?.firstOrNull { group ->
+            initialStoryId?.let { id -> group.stories.any { it.id == id } } == true ||
+                initialUsername?.let { it == group.author.username } == true
+        }
+    }
+    var selected by remember(accountId, initialStoryId, initialUsername) {
+        mutableStateOf(initialStoryId?.takeIf { id -> cachedEntry?.stories?.any { it.id == id } == true }
+            ?: cachedEntry?.startStoryId())
+    }
     var create by remember(accountId) { mutableStateOf(false) }
     LaunchedEffect(accountId, initialCreate) {
         if (initialCreate && accountId != null) {
@@ -89,7 +99,7 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* The Create tile works even while its optional portrait is unavailable. */ }
     }
-    var initialConsumed by remember(accountId, initialStoryId, initialUsername) { mutableStateOf(false) }
+    var initialConsumed by remember(accountId, initialStoryId, initialUsername) { mutableStateOf(cachedEntry != null) }
     var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_000); clock = System.currentTimeMillis() } }
     LaunchedEffect(accountId, refresh) {
@@ -134,69 +144,28 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
                 Text(error.orEmpty(), Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { refresh++ }) { Text("Retry") }
             }
-            LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item(key = "create") {
-                    Surface(onClick = { create = true }, shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.height(235.dp)) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.fillMaxWidth().height(142.dp).background(StoryGradient), contentAlignment = Alignment.Center) {
-                                ownProfile?.takeIf { it.hasAvatar }?.let {
-                                    AuthorizedImage(auth, "/api/profile-media/${it.username}/avatar", "Your story portrait", Modifier.fillMaxSize())
-                                }
-                                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .4f)))))
-                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(45.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Add, null, Modifier.size(28.dp), tint = Color.White)
-                                }
-                            }
-                            Column(Modifier.padding(horizontal = 10.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("Create story", fontWeight = FontWeight.SemiBold)
-                                Text("Photos or 30s videos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${(4 - feed.quota.imagesUsed).coerceAtLeast(0)} photos · ${(2 - feed.quota.videosUsed).coerceAtLeast(0)} videos left",
-                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
+            if (!directEntry) {
+                val entries = chatStoryEntries(feed, accountId, clock)
+                val ownAuthor = entries.own?.author ?: ownProfile?.let {
+                    NativeStoryAuthor(it.id, it.username, it.displayName, it.verified, it.badgeType, it.hasAvatar)
                 }
-                items(groups, key = { it.author.id }) { group ->
-                    val first = group.stories.firstOrNull { !it.seen } ?: group.stories.first()
-                    StoryPreviewCard(auth, group, first, group.author.id == accountId) { selected = first.id }
-                }
+                ChatStoryCircles(entries, ownAuthor, loading, error != null, { refresh++ },
+                    { create = true }, { selected = it }, avatar = { author ->
+                        if (author != null) StoryAuthorAvatar(auth, author, Modifier.fillMaxSize())
+                        else SautiAvatar("S", Modifier.fillMaxSize(), SautiColors.Blue)
+                    })
             }
+            Spacer(Modifier.weight(1f))
         }
     }
-    if (create) NativeStoryComposer(auth, feed.quota, onClose = { create = false }, onPublished = {
-        create = false; refresh++; onChanged()
+    if (create) NativeStoryComposer(auth, feed.quota, onClose = { create = false; if (directEntry) onBack() }, onPublished = {
+        create = false; refresh++; onChanged(); if (directEntry) onBack()
     })
     selected?.let { id ->
         if (storyItems.any { it.second.id == id }) NativeStoryViewer(auth, storyItems, id, feed.serverOffsetMs,
-            onClose = { selected = null; refresh++; onChanged() }, onOpenProfile = { handle -> selected = null; onOpenProfile(handle) },
-            onChanged = { refresh++; onChanged() })
-        else if (!loading) LaunchedEffect(id) { selected = null }
-    }
-}
-
-@Composable
-private fun StoryPreviewCard(auth: StagingAuthClient, group: NativeStoryGroup, story: NativeStory, own: Boolean, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(235.dp).clip(RoundedCornerShape(22.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = onClick)) {
-        val previewPath = story.thumbnailPath.ifBlank { if (story.kind == "image") story.mediaPath else "" }
-        if (previewPath.isNotBlank()) AuthorizedImage(auth, previewPath, "${group.author.displayName}'s story", Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .08f), Color.Transparent, Color.Black.copy(alpha = .8f)))))
-        Box(Modifier.padding(12.dp).align(Alignment.TopStart)) {
-            StoryAvatarRing(active = group.unseenCount > 0, onOpen = onClick) { StoryAuthorAvatar(auth, group.author, Modifier.size(42.dp)) }
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(13.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (own) "Your story" else group.author.displayName, color = Color.White, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                SautiVerificationBadge(group.author.verified, group.author.badgeType, group.author.displayName, interactive = false)
-            }
-            Text("${group.stories.size} ${if (group.stories.size == 1) "moment" else "moments"}", color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelSmall)
-        }
+            onClose = { selected = null; refresh++; onChanged(); if (directEntry) onBack() }, onOpenProfile = { handle -> selected = null; onOpenProfile(handle) },
+            onChanged = { refresh++; onChanged() }, retainedPlaybackWindow = playbackWindow)
+        else if (!loading) LaunchedEffect(id) { selected = null; if (directEntry) onBack() }
     }
 }
 

@@ -17,6 +17,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -40,10 +45,13 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<NativeStoryAuthor, NativeStory>>,
     initialId: String, serverOffsetMs: Long, onClose: () -> Unit, onOpenProfile: (String) -> Unit,
-    onChanged: () -> Unit) {
+    onChanged: () -> Unit, retainedPlaybackWindow: NativeStoryPlaybackWindow? = null) {
     val accountId = auth.account?.id
     val client = remember(auth) { NativeStoriesClient(auth) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    val follows = com.sautilink.nativeapp.feature.explore.rememberExploreFollows(auth)
     var currentId by remember(accountId, initialId) { mutableStateOf(initialId) }
     val index = stories.indexOfFirst { it.second.id == currentId }
     val entry = stories.getOrNull(index)
@@ -68,8 +76,14 @@ internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<Nativ
     var viewerCount by remember(currentId, story.viewerCount) { mutableIntStateOf(story.viewerCount) }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val foreground = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
-    val paused = held || manuallyPaused || options || delete || edit || viewers || busy || !foreground
-    val playbackWindow = remember(auth, accountId) { NativeStoryPlaybackWindow() }
+    var draft by remember(currentId) { mutableStateOf("") }
+    var replyFocused by remember(currentId) { mutableStateOf(false) }
+    var seeking by remember(currentId) { mutableStateOf(false) }
+    var seekRequest by remember(currentId) { mutableStateOf<com.sautilink.nativeapp.ui.components.NativeStorySeekRequest?>(null) }
+    val paused = held || manuallyPaused || options || delete || edit || viewers || busy || seeking || replyFocused || draft.isNotBlank() || !foreground
+    val followState = follows.state(author.id)
+    LaunchedEffect(accountId, author.id) { if (!owner) follows.load(listOf(author.id)) }
+    val playbackWindow = remember(auth, accountId, retainedPlaybackWindow) { retainedPlaybackWindow ?: NativeStoryPlaybackWindow() }
     val currentPlayback = if (story.kind == "video") playbackWindow.forStory(story.id) else null
     val nextVideo = stories.getOrNull(index + 1)?.second?.takeIf {
         it.kind == "video" && NativeStoryPolicy.active(it.expiresAt, System.currentTimeMillis() + serverOffsetMs)
@@ -79,7 +93,7 @@ internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<Nativ
         // Wait for current media's first frame before one bounded metadata-only
         // warm-up. Pause/background/navigation cancels it; no second video loads.
         rememberNativePlaybackSource(auth, nextVideo.id, nextVideo.playbackPath,
-            enabled = foreground && ready && !paused && error == null, retainedRead = nextPlayback)
+            enabled = foreground && ready && !paused && error == null, retainedRead = nextPlayback, keepReturnBootstrap = true)
     }
     fun advance() {
         val next = NativeStoryPolicy.next(index, stories.size)
@@ -111,12 +125,73 @@ internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<Nativ
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* Viewing remains usable; no fabricated viewer count. */ }
     }
+    fun sendReply() {
+        val text = draft.trim()
+        if (text.isEmpty() || busy || owner || !ready || error != null) return
+        busy = true; actionError = null
+        scope.launch {
+            try {
+                val messages = com.sautilink.nativeapp.feature.inbox.NativeMessagesClient(auth)
+                val conversation = messages.openConversation(author.id)
+                // The existing message service enforces blocks and recipient privacy.
+                messages.send(conversation, com.sautilink.nativeapp.feature.inbox.nativeStoryReplyBody(story.id, text))
+                draft = ""; focus.clearFocus(); replyFocused = false
+                android.widget.Toast.makeText(context, "Reply sent", android.widget.Toast.LENGTH_SHORT).show()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { actionError = failure.message ?: "Reply could not be sent. Try again." }
+            finally { busy = false }
+        }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false,
         decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+        val authorStories = stories.filter { it.first.id == author.id }.map { it.second }
+        val localIndex = authorStories.indexOfFirst { it.id == story.id }
+        StoryViewerChrome(author.username, author.verified, author.badgeType, relativePostTime(story.createdAt),
+            progress = authorStories.indices.map { itemIndex -> when {
+                itemIndex < localIndex -> 1f; itemIndex > localIndex -> 0f
+                else -> NativeStoryPolicy.progress(position, duration)
+            } }, owner = owner, following = followState.following, followBusy = followState.pending,
+            liked = reaction == "love", busy = busy || !ready || error != null, caption = caption,
+            viewers = viewerCount, draft = draft, error = actionError, onDraft = { draft = it.take(3500) },
+            onFocus = { replyFocused = it }, onSend = ::sendReply,
+            onFollow = { scope.launch {
+                follows.toggle(com.sautilink.nativeapp.feature.explore.ExplorePerson(author.id, author.username,
+                    author.displayName, "", 0, author.verified, author.badgeType, author.hasAvatar))
+                if (follows.state(author.id).readFailed) actionError = "Follow status could not be confirmed. Try again from the profile."
+            } },
+            onLike = {
+                val next = NativeStoryPolicy.reaction(reaction, "love")
+                val previous = reaction
+                reaction = next; busy = true; actionError = null
+                scope.launch {
+                    try { reaction = client.react(story.id, next) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { reaction = previous; actionError = failure.message ?: "Reaction could not be saved. Try again." }
+                    finally { busy = false }
+                }
+            },
+            onShare = { runCatching {
+                context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://sautilink.com/stories/${story.id}")
+                }, "Share story"))
+            }.onFailure { actionError = "Sharing is unavailable. Please try again." } },
+            onClose = onClose, onOptions = { options = true }, onViewers = { viewers = true },
+            onProfile = { if (!owner) onOpenProfile(author.username) },
+            activeSegment = localIndex, positionMs = position, durationMs = duration,
+            seekable = story.kind == "video" && ready && error == null && duration > 0L,
+            onSeekingChanged = { seeking = it }, onSeek = { target ->
+                val bounded = target.coerceIn(0L, (duration - 1L).coerceAtLeast(0L))
+                position = bounded
+                seekRequest = com.sautilink.nativeapp.ui.components.NativeStorySeekRequest((seekRequest?.sequence ?: 0) + 1, bounded)
+            },
+            avatar = { StoryAuthorAvatar(auth, author, Modifier.fillMaxSize()) }) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val width = constraints.maxWidth
-                Box(Modifier.fillMaxSize().pointerInput(story.id) {
+                Box(Modifier.fillMaxSize().semantics {
+                    customActions = listOf(CustomAccessibilityAction(if (manuallyPaused) "Resume story" else "Pause story") {
+                        manuallyPaused = !manuallyPaused; true
+                    })
+                }.pointerInput(story.id) {
                     detectTapGestures(onPress = {
                         held = true
                         try { tryAwaitRelease() } finally { held = false }
@@ -126,82 +201,31 @@ internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<Nativ
                     })
                 }) {
                     key(story.id, mediaRetry) {
-                    if (story.kind == "video" && error == null) {
-                        if (!ready && story.thumbnailPath.isNotBlank()) AuthorizedImage(auth, story.thumbnailPath,
-                            "Story video preview", Modifier.fillMaxSize(), crop = false)
-                        NativeStoryVideo(auth, story.id, story.playbackPath,
-                            active = foreground, paused = paused, modifier = Modifier.fillMaxSize(),
-                            onProgress = { actual, total -> position = actual; if (total > 0) duration = total },
-                            onEnded = { if (!paused) advance() }, onError = { error = it }, onReady = { ready = true },
-                            playbackRead = currentPlayback)
-                    }
-                    else if (story.kind == "image" && error == null) AuthorizedImage(auth, story.mediaPath,
-                        "${author.displayName}'s story", Modifier.fillMaxSize(), crop = false, onReady = { ready = true })
+                        if (story.kind == "video" && error == null) {
+                            if (!ready && story.thumbnailPath.isNotBlank()) AuthorizedImage(auth, story.thumbnailPath,
+                                "Story video preview", Modifier.fillMaxSize(), crop = false,
+                                backgroundColor = Color.Transparent, loadingContent = {})
+                            NativeStoryVideo(auth, story.id, story.playbackPath,
+                                active = foreground, paused = paused, modifier = Modifier.fillMaxSize(),
+                                onProgress = { actual, total -> position = actual; if (total > 0) duration = total },
+                                onEnded = { if (!paused) advance() }, onError = { error = it }, onReady = { ready = true },
+                                playbackRead = currentPlayback, seekRequest = seekRequest)
+                        } else if (story.kind == "image" && error == null) AuthorizedImage(auth, story.mediaPath,
+                            "${author.displayName}'s story", Modifier.fillMaxSize(), crop = false,
+                            backgroundColor = Color.Transparent, loadingContent = {}, onReady = { ready = true })
                     }
                 }
             }
-            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .75f), Color.Transparent)))
-                .padding(horizontal = 12.dp, vertical = 10.dp)) {
-                val authorStories = stories.filter { it.first.id == author.id }.map { it.second }
-                val localIndex = authorStories.indexOfFirst { it.id == story.id }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    authorStories.forEachIndexed { itemIndex, _ ->
-                        LinearProgressIndicator(progress = { when { itemIndex < localIndex -> 1f; itemIndex > localIndex -> 0f; else -> NativeStoryPolicy.progress(position, duration) } },
-                            modifier = Modifier.weight(1f).height(3.dp), color = Color.White, trackColor = Color.White.copy(alpha = .3f), gapSize = 0.dp)
-                    }
-                }
-                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StoryAuthorAvatar(auth, author, Modifier.size(38.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (owner) "Your story" else author.displayName, color = Color.White, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                            SautiVerificationBadge(author.verified, author.badgeType, author.displayName, interactive = false)
-                        }
-                        Text(relativePostTime(story.createdAt), color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall)
-                    }
-                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(if (manuallyPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        if (manuallyPaused) "Resume story" else "Pause story", { manuallyPaused = !manuallyPaused }, tint = Color.White)
-                    if (owner) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Story options", { options = true }, tint = Color.White)
-                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Close, "Close story", onClose, tint = Color.White)
-                }
-            }
-            if (!ready && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            if (!ready && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp),
+                color = Color.White, strokeWidth = 2.dp)
             if (error != null) Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(error.orEmpty(), color = Color.White)
                 if (NativeStoryPolicy.active(story.expiresAt, System.currentTimeMillis() + serverOffsetMs)) {
-                    TextButton(onClick = { error = null; ready = false; position = 0; mediaRetry++ }) { Text("Retry story", color = Color.White) }
-                }
-                TextButton(onClick = ::advance) { Text("Next story", color = Color.White) }
-            }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))
-                .padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (caption.isNotBlank()) Text(caption, color = Color.White, style = MaterialTheme.typography.bodyLarge)
-                if (actionError != null && !edit && !delete) Text(actionError.orEmpty(), color = Color(0xFFFFB4AB),
-                    style = MaterialTheme.typography.bodySmall)
-                if (owner) TextButton(onClick = { viewers = true }, enabled = !busy) {
-                    Icon(Icons.Rounded.Visibility, null, tint = Color.White); Spacer(Modifier.width(8.dp))
-                    Text("$viewerCount ${if (viewerCount == 1) "viewer" else "viewers"}", color = Color.White)
-                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("React to this story", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .8f), modifier = Modifier.weight(1f))
-                    listOf("love", "dislike").forEach { value ->
-                        IconButton(onClick = {
-                            val next = NativeStoryPolicy.reaction(reaction, value)
-                            busy = true; actionError = null; scope.launch {
-                                try { reaction = client.react(story.id, next) }
-                                catch (cancelled: CancellationException) { throw cancelled }
-                                catch (failure: Exception) { actionError = failure.message ?: "Reaction could not be saved. Try again." }
-                                finally { busy = false }
-                            }
-                        }, enabled = !busy && ready && error == null,
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = if (value == "love") Color.Transparent else Color.White.copy(alpha = .15f))) {
-                            if (value == "love") SautiPostHeart(reaction == value, "Love story", Modifier.size(24.dp), Color.White)
-                            else Icon(Icons.Rounded.ThumbDownOffAlt, "Dislike story",
-                                tint = if (reaction == value) Color(0xFFFF4A71) else Color.White)
-                        }
+                    TextButton(onClick = { error = null; ready = false; position = 0; mediaRetry++; currentPlayback?.attempt = (currentPlayback?.attempt ?: 0) + 1 }) {
+                        Text("Retry story", color = Color.White)
                     }
                 }
+                TextButton(onClick = ::advance) { Text("Next story", color = Color.White) }
             }
         }
     }

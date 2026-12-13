@@ -37,9 +37,13 @@ import java.util.concurrent.TimeUnit
 
 /** Account-scoped, no-store API client. Neither API bearer tokens nor provider upload URLs are persisted. */
 internal class NativeStoriesClient(private val auth: StagingAuthClient) {
-    private val api = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(45, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).cache(null).build()
-    private val upload = api.newBuilder().callTimeout(180, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS).build()
+    // Share sockets and TLS sessions, never credentials or response bodies.
+    private companion object {
+        val api = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(45, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false).cache(null).build()
+        val upload = api.newBuilder().callTimeout(180, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS).build()
+    }
     private val lock = Mutex()
     private data class Pending(val owner: String, val key: String, val source: String, val kind: String,
         val id: String, val url: String, val method: String, var uploaded: Boolean = false,

@@ -73,7 +73,8 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
     initialConversationId: String? = null, onDeepLinkConsumed: () -> Unit = {},
     initialPeerId: String? = null, onPeerConsumed: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
-    onActivityVisibilityChanged: () -> Unit = {}, onConversationVisibleChanged: (Boolean) -> Unit = {}) {
+    onActivityVisibilityChanged: () -> Unit = {}, onConversationVisibleChanged: (Boolean) -> Unit = {},
+    stories: @Composable () -> Unit = {}) {
     val client = remember(auth) { NativeMessagesClient(auth) }
     val presentations = rememberSessionScreenPresentationAccess()
     val returnInitial = remember(presentations, auth.account?.id) {
@@ -714,7 +715,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                 onReply = { replyTo = target; selectedMessage = null },
                 onForward = { forwarding = true },
                 onCopy = { clipboard.setText(AnnotatedString(target.body)); selectedMessage = null },
-                onEdit = { editedText = target.body; editing = true },
+                onEdit = { editedText = parseNativeStoryReply(target.body)?.message ?: target.body; editing = true },
                 onDelete = { deleteEverywhere = false; deleteConfirm = true },
                 onReport = { reportNote = null; reportMessageId = target.id; selectedMessage = null })
         }
@@ -767,7 +768,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                 text = {
                     Column {
                         OutlinedTextField(stickerCaption(androidx.compose.ui.text.input.TextFieldValue(editedText)).text,
-                            { editedText = editStickerCaption(editedText, androidx.compose.ui.text.input.TextFieldValue(it), 4000).text },
+                            { editedText = editStickerCaption(editedText, androidx.compose.ui.text.input.TextFieldValue(it), if (parseNativeStoryReply(target.body) != null) 3500 else 4000).text },
                             label = { Text("Message") }, minLines = 2, maxLines = 5)
                         NativeStickerDraftPreview(editedText, !sending) { editedText = it }
                     }
@@ -777,7 +778,8 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                         sending = true
                         scope.launch {
                             try {
-                                val value = editedText.trim()
+                                val value = parseNativeStoryReply(target.body)?.let { nativeStoryReplyBody(it.storyId, editedText.trim()) }
+                                    ?: editedText.trim()
                                 client.editOwnMessage(target.id, value)
                                 thread = thread?.copy(messages = thread?.messages.orEmpty().map {
                                     if (it.id == target.id) it.copy(body = value,
@@ -815,7 +817,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                                     sending = true
                                     scope.launch {
                                         try {
-                                            client.send(conv.id, target.body)
+                                            client.send(conv.id, forwardedStoryReplyBody(target.body))
                                             forwarding = false; selectedMessage = null
                                         } catch (e: Exception) { error = e.message }
                                         finally { sending = false }
@@ -923,6 +925,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Settings, "Chat settings", { chatSettings = true })
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Edit, "New message", { error = null; newConversation = true }, enabled = auth.account != null)
         }
+        stories()
         NativeSearchField(query, { query = it.take(80) }, Modifier.fillMaxWidth().padding(horizontal = 18.dp), placeholder = "Search conversations")
         NativeInboxFilters(unreadOnly, { unreadOnly = it })
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -383,8 +383,8 @@ internal fun nativePlaybackReturnSnapshot(read: NativePlaybackRead, owner: Strin
     }
 }
 
-/** Only the open Story viewer owns this two-entry, memory-only handoff. Preparing
- * the next descriptor never starts a player or downloads its video segments.
+/** Account-scoped, two-entry memory-only handoff from Chats into the Story viewer.
+ * Preparing a descriptor never starts a player or downloads video segments.
  */
 internal class NativeStoryPlaybackWindow {
     private val reads = linkedMapOf<String, NativePlaybackRead>()

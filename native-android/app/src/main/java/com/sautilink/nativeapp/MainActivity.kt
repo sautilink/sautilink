@@ -305,16 +305,22 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
     DisposableEffect(productionAuth, activeAccountId) {
         onDispose { StagingFeedClient(productionAuth).clearCache() }
     }
+    val storyPlaybackWindow = remember(productionAuth, activeAccountId) { com.sautilink.nativeapp.ui.components.NativeStoryPlaybackWindow() }
     var storiesFeed by remember(activeAccountId) { mutableStateOf(NativeStoriesFeed()) }
+    var storiesLoaded by remember(activeAccountId) { mutableStateOf(false) }
+    var storiesLoading by remember(activeAccountId) { mutableStateOf(activeAccountId != null) }
+    var storiesFailed by remember(activeAccountId) { mutableStateOf(false) }
     var storiesClock by remember(activeAccountId) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(activeAccountId, visibleOnScreen, appResumeVersion, storiesRevision) {
         if (activeAccountId == null || !visibleOnScreen) return@LaunchedEffect
         while (true) {
+            storiesLoading = !storiesLoaded; storiesFailed = false
             try {
                 val result = NativeStoriesClient(productionAuth).feed()
-                if (productionAuth.account?.id == activeAccountId) storiesFeed = result
+                if (productionAuth.account?.id == activeAccountId) { storiesFeed = result; storiesLoaded = true }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { /* Feed navigation and existing posts do not wait for Stories. */ }
+            catch (_: Exception) { if (productionAuth.account?.id == activeAccountId) storiesFailed = true }
+            finally { if (productionAuth.account?.id == activeAccountId) storiesLoading = false }
             storiesClock = System.currentTimeMillis()
             delay(60_000)
         }
@@ -731,6 +737,8 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                     })
                     "stories" -> NativeStoriesScreen(auth = productionAuth,
                         initialCreate = storyCreateRequested,
+                        initialFeed = storiesFeed,
+                        playbackWindow = storyPlaybackWindow,
                         onCreateConsumed = { storyCreateRequested = false },
                         onBack = { detail = storyReturn; storyDeepId = null; storyProfile = null },
                         onSignIn = { detail = "production-auth" }, initialStoryId = storyDeepId,
@@ -872,8 +880,6 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                             requestedFeed = homeRequest,
                             onFeedRequestConsumed = { consumed -> if (homeRequest === consumed) homeRequest = null },
                             onOpenMenu = { detail = "menu" },
-                            onOpenStories = { storyReturn = null; storyDeepId = null; storyProfile = null; detail = "stories" },
-                            unseenStories = storiesFeed.unreadCount(activeAccountId, storiesClock),
                             onOpenNotifications = { menuEntryDestination = null; detail = "notifications" },
                             onOpenSettings = { detail = "settings" },
                             onOpenVideos = ::openVideos,
@@ -892,6 +898,18 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                             },
                             onOpenPost = { id -> notificationPostId = id; postReturn = null; detail = "post" })
                         3 -> NativeInboxScreen(auth = productionAuth,
+                            stories = {
+                                com.sautilink.nativeapp.feature.stories.NativeChatStories(
+                                    productionAuth, storiesFeed, menuProfile, { menuProfile = it },
+                                    storiesLoading, storiesFailed, { storiesRevision++ },
+                                    onCreate = {
+                                        storyReturn = null; storyDeepId = null; storyProfile = null
+                                        storyCreateRequested = true; detail = "stories"
+                                    },
+                                    onOpen = { id ->
+                                        storyReturn = null; storyProfile = null; storyDeepId = id; detail = "stories"
+                                    }, playbackWindow = storyPlaybackWindow, warmEnabled = root == 3 && detail == null && visibleOnScreen)
+                            },
                             onConversationVisibleChanged = { dmConversationOpen = it },
                             onSignIn = { detail = "production-auth" },
                             onOpenPrivacy = { settingsPrivacyFocus = true; detail = "settings" },
@@ -915,8 +933,6 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                             requestedFeed = homeRequest,
                             onFeedRequestConsumed = { consumed -> if (homeRequest === consumed) homeRequest = null },
                             onOpenMenu = { detail = "menu" },
-                            onOpenStories = { storyReturn = null; storyDeepId = null; storyProfile = null; detail = "stories" },
-                            unseenStories = storiesFeed.unreadCount(activeAccountId, storiesClock),
                             onOpenNotifications = { menuEntryDestination = null; detail = "notifications" },
                             onOpenSettings = { detail = "settings" },
                             onOpenVideos = ::openVideos,
