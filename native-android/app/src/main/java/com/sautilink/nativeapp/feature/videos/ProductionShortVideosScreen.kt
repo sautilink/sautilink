@@ -441,7 +441,7 @@ private fun ProductionShortVideosBody(
     } }
     val upcoming = com.sautilink.nativeapp.ui.components.videoLookaheadIndices(playbackPage, clips.size)
         .map { it to clips[it].mediaId }
-    val retainedIds = ((playbackPage - 2).coerceAtLeast(0)..minOf(clips.lastIndex, playbackPage + 5))
+    val retainedIds = ((playbackPage - 12).coerceAtLeast(0)..minOf(clips.lastIndex, playbackPage + 5))
         .mapNotNull { clips.getOrNull(it)?.mediaId }.toSet()
     handoff.keys.toList().filterNot(retainedIds::contains).forEach(handoff::remove)
     val currentRead = clip?.let { handoff.getOrPut(it.mediaId) { NativePlaybackRead() } }
@@ -449,7 +449,7 @@ private fun ProductionShortVideosBody(
         clip?.let { "/api/sauti-media/${it.mediaId}/playback" },
         enabled = accessToken != null && clip != null && online && lifecycleState.isAtLeast(Lifecycle.State.STARTED),
         fallbackPath = clip?.let { "/api/sauti-media/${it.mediaId}" }, retainedRead = currentRead,
-        keepReturnBootstrap = clip?.mediaId == entry?.mediaId && entry != null)
+        keepReturnBootstrap = true)
     val streamSource = playbackRead.source
     val hls = streamSource?.hls == true
     val latestBearerState: State<String?> = rememberUpdatedState(playbackRead.bearer ?: accessToken)
@@ -502,7 +502,6 @@ private fun ProductionShortVideosBody(
     val recentFrames=remember(auth,accountId) {mutableStateMapOf<String,android.graphics.Bitmap>()}
     val actualQuality = rememberVideoPlaybackQuality(player)
     val streamQualities = rememberNativeHlsQualities(player)
-    NativeHlsQualitySelection(player, hls, NativeVideoQualityPolicy.normalizePreference(quality))
     // Error ownership follows this decoder, including Media3's error-clear event after Retry.
     var playbackError by remember(player) {
         mutableStateOf(player?.playerError?.let { "This video could not be played." })
@@ -519,6 +518,8 @@ private fun ProductionShortVideosBody(
     }
     var currentMediaId by remember(player) { mutableStateOf(player?.currentMediaItem?.mediaId) }
     var renderedMediaId by remember(player) { mutableStateOf<String?>(null) }
+    NativeHlsQualitySelection(player, hls, NativeVideoQualityPolicy.normalizePreference(quality),
+        startupDimensions = playbackRead.returnDimensions?.takeIf { quality == "auto" && renderedMediaId != clip?.mediaId })
     var viewerStarted by remember(auth, accountId, entry?.id) { mutableStateOf(false) }
     LaunchedEffect(donated,renderedMediaId) {
         if(donated!=null && renderedMediaId==donated.mediaId) {
@@ -533,6 +534,7 @@ private fun ProductionShortVideosBody(
             if(id!=null && renderedMediaId==id) com.sautilink.nativeapp.feature.home.captureFeedVideoFrame(currentVideoView[0], 480) { bitmap ->
                 if(bitmap!=null && auth.account?.id==playbackOwner) {
                     recentFrames.remove(id);recentFrames[id]=bitmap
+                    viewerSession?.rememberFrame(id, bitmap)
                     while(recentFrames.size>3) recentFrames.remove(recentFrames.keys.first())
                 }
             }
@@ -706,7 +708,9 @@ private fun ProductionShortVideosBody(
         val sameClip = player.currentMediaItem?.mediaId == clip.mediaId
         if (playbackRead.denied) { playbackError = "This video is no longer available."; player.stop(); return@LaunchedEffect }
         val uri = sourceUri ?: run { if (!sameClip) { player.stop(); player.clearMediaItems(); renderedMediaId = null }; return@LaunchedEffect }
-        streamSource?.let { resources?.hlsGrants?.authorize(it) }
+        streamSource?.let { resources?.hlsGrants?.authorize(
+            com.sautilink.nativeapp.ui.components.nativePlaybackBootstrapSource(playbackRead, it,
+                playbackOwner.orEmpty(), clip.mediaId, auth.mediaOrigin, "/api/sauti-media/${clip.mediaId}/playback", System.currentTimeMillis())) }
         val explicitChoice = !hls && appliedPreference != null && appliedPreference != preference
         val changedSource = player.currentMediaItem?.localConfiguration?.uri?.toString() != uri
         if (sameClip && player.playerError != null && !explicitChoice && !changedSource) return@LaunchedEffect
@@ -723,6 +727,11 @@ private fun ProductionShortVideosBody(
             owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED), currentMedia = true, hasError = false)
         if(!sameClip && auth.account?.id==playbackOwner) player.currentMediaItem?.mediaId?.let {previous ->
             viewerSession?.positions?.set(previous,player.currentPosition.coerceAtLeast(0L))
+            // Return on the most recently watched rendition, including an Auto
+            // upgrade since the first frame, before adapting normally again.
+            player.videoFormat?.takeIf { it.width > 0 && it.height > 0 }?.let { format ->
+                handoff[previous]?.returnDimensions = com.sautilink.nativeapp.ui.components.NativeVideoDimensions(format.width, format.height)
+            }
         }
         val position = if (sameClip) player.currentPosition.coerceAtLeast(0L)
             else viewerSession?.positions?.get(clip.mediaId) ?: entry?.takeIf {it.mediaId==clip.mediaId}?.position ?: 0L
@@ -780,10 +789,10 @@ private fun ProductionShortVideosBody(
                     val captionShade by androidx.compose.animation.core.animateFloatAsState(if(captionExpanded && !seeking) .4f else 0f,
                         animationSpec=androidx.compose.animation.core.tween(180),label="Caption shade")
 
-                    if (page != playbackPage && recentFrames[item.mediaId] == null && entry?.mediaId != item.mediaId)
+                    if (page != playbackPage && recentFrames[item.mediaId] == null && viewerSession?.recentFrame(item.mediaId) == null && entry?.mediaId != item.mediaId)
                         ShortVideoCover(auth, item.mediaId, Modifier.fillMaxSize())
                     if (page == playbackPage && player != null && online) {
-                        if (renderedMediaId != item.mediaId && recentFrames[item.mediaId]==null &&
+                        if (renderedMediaId != item.mediaId && recentFrames[item.mediaId]==null && viewerSession?.recentFrame(item.mediaId)==null &&
                             entry?.takeIf {it.mediaId==item.mediaId}?.poster==null)
                             ShortVideoCover(auth, item.mediaId, Modifier.fillMaxSize())
                         val downloadVideo = rememberShortVideoDownloadAction(auth, item.mediaId, item.post.id, item.post.authorHandle, item.post.audio)
@@ -834,7 +843,7 @@ private fun ProductionShortVideosBody(
                         Text("Offline. Reconnect to play this video.", color = Color.White,
                             modifier = Modifier.align(Alignment.Center).padding(24.dp))
                     }
-                    val launchPoster=recentFrames[item.mediaId] ?: entry?.takeIf {it.mediaId==item.mediaId}?.poster
+                    val launchPoster=recentFrames[item.mediaId] ?: viewerSession?.recentFrame(item.mediaId) ?: entry?.takeIf {it.mediaId==item.mediaId}?.poster
                     val posterAlpha by androidx.compose.animation.core.animateFloatAsState(
                         if(renderedMediaId==item.mediaId) 0f else 1f,
                         animationSpec=androidx.compose.animation.core.tween(110),label="Video handoff")

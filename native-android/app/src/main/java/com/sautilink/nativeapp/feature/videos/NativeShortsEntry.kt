@@ -18,7 +18,40 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
         @Volatile var seekObserver:((Long)->Unit)?=null
     }
     var entry by mutableStateOf<NativeShortsEntry?>(null);private set
-    val positions=mutableMapOf<String,Long>()
+    val positions: MutableMap<String, Long> = object : LinkedHashMap<String, Long>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 1024
+    }
+    private var closed = false
+    private val feedPlayers = linkedMapOf<String, HomeShortsPlayback>()
+    private val frames = com.sautilink.nativeapp.feature.home.SessionImagePreviewCache<Bitmap>(8 * 1024 * 1024,
+        { it.byteCount }, 300_000L, maxEntries = 12)
+    private val frameScope = java.util.UUID.randomUUID().toString()
+    private val frameStamp = frames.activate(frameScope)
+    fun recentFrame(mediaId: String): Bitmap? = if (closed) null else frames.get(frameScope, frameStamp, mediaId, android.os.SystemClock.elapsedRealtime())
+    fun rememberFrame(mediaId: String, bitmap: Bitmap) {
+        if (!closed) frames.put(frameScope, frameStamp, mediaId, bitmap, android.os.SystemClock.elapsedRealtime())
+    }
+    fun retainFeedPlayback(playback: HomeShortsPlayback, maximum: Int) {
+        if (closed || playback.owner != owner) { playback.close(); return }
+        feedPlayers.remove(playback.mediaId)?.takeUnless { it === playback }?.close()
+        feedPlayers[playback.mediaId] = playback
+        while (feedPlayers.size > maximum.coerceIn(1, 2)) feedPlayers.remove(feedPlayers.keys.first())?.close()
+    }
+    fun feedRead(mediaId: String, origin: String): com.sautilink.nativeapp.ui.components.NativePlaybackRead? =
+        feedPlayers[mediaId]?.takeUnless { it.closed }?.let {
+            com.sautilink.nativeapp.ui.components.nativePlaybackReturnSnapshot(it.read, owner ?: return null,
+                mediaId, origin, System.currentTimeMillis())
+        }
+    fun takeFeedPlayback(auth: com.sautilink.nativeapp.feature.auth.StagingAuthClient,
+        mediaId: String, token: String): HomeShortsPlayback? {
+        val candidate = feedPlayers.remove(mediaId) ?: return null
+        if (candidate.forHome(auth, owner) == null || !candidate.matchesToken(token)) { candidate.close(); return null }
+        return candidate
+    }
+    fun confirmHomePlayback(playback: HomeShortsPlayback) {
+        if (homePlayback === playback) homePlayback = null
+    }
+    fun releaseFeedPlayers() { feedPlayers.values.toList().forEach { it.close() }; feedPlayers.clear() }
     val displayGeometry = com.sautilink.nativeapp.feature.home.NativeVideoDisplayGeometry()
     private var pendingPlayback:HomeShortsPlayback?=null
     private var homePlayback: HomeShortsPlayback? = null
@@ -28,6 +61,13 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
     }
     fun peekHomePlayback(auth: com.sautilink.nativeapp.feature.auth.StagingAuthClient, mediaId: String): HomeShortsPlayback? =
         homePlayback?.takeIf { it.mediaId == mediaId }?.forHome(auth, owner)
+    fun takeHomePlayback(auth: com.sautilink.nativeapp.feature.auth.StagingAuthClient,
+        mediaId: String, token: String): HomeShortsPlayback? {
+        val candidate = homePlayback?.takeIf { it.mediaId == mediaId } ?: return null
+        homePlayback = null
+        if (candidate.forHome(auth, owner) == null || !candidate.matchesToken(token)) { candidate.close(); return null }
+        return candidate
+    }
     private var returnedRead: Pair<String, com.sautilink.nativeapp.ui.components.NativePlaybackRead>? = null
     fun offerReturnRead(mediaId: String, read: com.sautilink.nativeapp.ui.components.NativePlaybackRead?) {
         returnedRead?.second?.source?.bootstrap?.clear()
@@ -50,6 +90,7 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
     }
     fun offerPlayback(playback:HomeShortsPlayback) {pendingPlayback?.close();pendingPlayback=playback}
     fun close() {
+        closed = true; frames.activate(null); positions.clear(); releaseFeedPlayers()
         displayGeometry.clear()
         pendingPlayback?.close();pendingPlayback=null;entry?.playback?.close()
         homePlayback?.close(); homePlayback=null
@@ -72,6 +113,7 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
         if (entry?.playback !== playback) entry?.playback?.close()
         entry=NativeShortsEntry(java.util.UUID.randomUUID().toString(),account,posts,mediaId,
             position.coerceAtLeast(0),poster,feed.follows,playback)
+        if (poster != null) rememberFrame(mediaId, poster)
         positions[mediaId]=position.coerceAtLeast(0)
         navigate()
     }

@@ -1,5 +1,8 @@
 package com.sautilink.nativeapp.feature.profile
 
+import com.sautilink.nativeapp.ui.text.DisplayNamePolicy
+import com.sautilink.nativeapp.ui.components.displayNameLimitHint
+
 import com.sautilink.nativeapp.ui.theme.SautiColors
 import com.sautilink.nativeapp.ui.components.SautiActionOutlineWidth
 import com.sautilink.nativeapp.ui.components.SautiActionButtonShape
@@ -263,8 +266,10 @@ fun NativeProfileScreen(
             relationshipRevision = relationshipRevision, following = following) else null
     LaunchedEffect(edit, connectionList) { if (edit || connectionList != null) profileScroll.scrollToItem(0) }
     val bottomSpace = LocalFloatingNavigationPadding.current + 24.dp
+    val mediaScrollReady = com.sautilink.nativeapp.feature.home.rememberFeedAutoplayReady(profileScroll)
     FeedRefreshContainer(isRefreshing = loading && profile != null, refreshEnabled = account != null && !loading && !edit && connectionList == null,
         newPostsAvailable = false, onRefresh = { refresh++ }, onNewPosts = {}, modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(com.sautilink.nativeapp.feature.home.LocalFeedAutoplayReady provides mediaScrollReady) {
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), state = profileScroll,
         contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item("profile-header") {
@@ -573,6 +578,7 @@ fun NativeProfileScreen(
     }
     }
     }
+    }
 
     if (aboutOpen && profile != null) {
         val member = profile!!
@@ -771,7 +777,8 @@ private fun IdentityEditor(client: NativeProfilesClient, profile: NativeProfile,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (controls == null && message == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     controls?.let { state ->
-        OutlinedTextField(name, { name = it.take(81) }, label = { Text("Display name") },
+        OutlinedTextField(name, { name = DisplayNamePolicy.clip(it) }, label = { Text("Display name") },
+        supportingText = displayNameLimitHint(name),
         leadingIcon = { Icon(Icons.Rounded.PersonOutline, null, Modifier.size(21.dp)) },
         shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(), enabled = !busy)
@@ -792,7 +799,7 @@ private fun IdentityEditor(client: NativeProfilesClient, profile: NativeProfile,
                 } catch (e: Exception) { message = e.message ?: "Could not change display name." }
                 finally { busy = false }
             }
-        }, enabled = !busy && state.nameRemaining > 0 && name.trim() != profile.displayName && name.trim().isNotEmpty()) {
+        }, enabled = !busy && state.nameRemaining > 0 && name.trim() != profile.displayName && DisplayNamePolicy.valid(name)) {
             Text("Save display name")
         }
         HorizontalDivider()

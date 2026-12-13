@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import com.sautilink.nativeapp.feature.auth.StagingSessionState
@@ -59,9 +60,8 @@ private object AuthorizedImagePreviews {
         sessions.getOrPut(auth) { SessionImagePreviewCache(6 * 1024 * 1024, { it.byteCount }) }
 }
 
-/** Real authenticated 480px preview + full image are fetched concurrently. The
- * complete request always revalidates access; cached blur is never a full-image hit.
- */
+/** Cold photos fetch an authenticated preview and display rendition. Seen published
+ * photos reuse bounded session pixels; other private endpoints still revalidate. */
 @Composable
 internal fun AuthorizedImage(
     auth: StagingAuthClient,
@@ -73,6 +73,7 @@ internal fun AuthorizedImage(
     showFailureFallback: Boolean = true,
     onReady: () -> Unit = {},
     showFallbackWhileLoading: Boolean = false,
+    allowBlur: Boolean = true,
     backgroundColor: Color? = null,
     loadingContent: @Composable () -> Unit = { SautiSkeletonBlock(Modifier.fillMaxSize(), 6.dp) },
     fallback: @Composable () -> Unit = {
@@ -84,13 +85,23 @@ internal fun AuthorizedImage(
 ) {
     val accountId = auth.account?.id
     val sessionState = auth.sessionState
-    var bitmap by remember(auth, accountId, sessionState, route) { mutableStateOf<Bitmap?>(null) }
-    var preview by remember(auth, accountId, sessionState, route) { mutableStateOf<Bitmap?>(null) }
-    var loading by remember(auth, accountId, sessionState, route) { mutableStateOf(true) }
-    var failed by remember(auth, accountId, sessionState, route) { mutableStateOf(false) }
-    var transientFailure by remember(auth, accountId, sessionState, route) { mutableStateOf(false) }
-    var retryVersion by remember(auth, accountId, sessionState, route) { mutableIntStateOf(0) }
-    var sawOffline by remember(auth, accountId, sessionState, route) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val sessionGeneration = auth.mediaSessionGeneration
+    val continuity = remember(auth) { AuthorizedImageContinuity.forAuth(context, auth) }
+    val continuityScope = if (accountId != null && sessionState == StagingSessionState.SIGNED_IN)
+        "${auth.mediaOrigin}|$accountId|$sessionGeneration" else null
+    val continuityStamp = continuity.activate(continuityScope)
+    val displayWidth = context.resources.displayMetrics.widthPixels.coerceIn(720, 1440)
+    val continuityKey = "$route|decode=$displayWidth"
+    val mayReuse = continuityScope != null && imageContinuityRoute(route)
+    val cachedImage = if (mayReuse) continuity.get(continuityScope!!, continuityStamp, continuityKey, SystemClock.elapsedRealtime()) else null
+    var bitmap by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf<Bitmap?>(cachedImage) }
+    var preview by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf<Bitmap?>(null) }
+    var loading by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf(cachedImage == null) }
+    var failed by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf(false) }
+    var transientFailure by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf(false) }
+    var retryVersion by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableIntStateOf(0) }
+    var sawOffline by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf(false) }
     val readyCallback by rememberUpdatedState(onReady)
     LaunchedEffect(bitmap) { if (bitmap != null) readyCallback() }
     // Loaded photos never subscribe to network recovery or refetch on resume.
@@ -120,7 +131,8 @@ internal fun AuthorizedImage(
         else if (bitmap != null) sawOffline = false
     }
     val cache = remember(auth) { AuthorizedImagePreviews.forAuth(auth) }
-    LaunchedEffect(auth, accountId, sessionState, route, retryVersion) {
+    LaunchedEffect(auth, accountId, sessionState, route, retryVersion, sessionGeneration) {
+        if (bitmap != null && retryVersion == 0 && accountId != null && auth.account?.id == accountId) return@LaunchedEffect
         val attemptVersion = retryVersion
         bitmap = null
         preview = null
@@ -128,7 +140,7 @@ internal fun AuthorizedImage(
         failed = false
         transientFailure = false
         fun stillOwnsImage() = auth.account?.id == accountId &&
-            auth.sessionState == StagingSessionState.SIGNED_IN
+            auth.sessionState == StagingSessionState.SIGNED_IN && auth.mediaSessionGeneration == sessionGeneration
         try {
             if (accountId == null || sessionState != StagingSessionState.SIGNED_IN) {
                 cache.activate(null)
@@ -153,9 +165,12 @@ internal fun AuthorizedImage(
             val stamp = cache.activate(scope)
             val previewRoute = authorizedImagePreviewRoute(route)
             val cacheKey = previewRoute ?: route
-            preview = cache.get(scope, stamp, cacheKey, SystemClock.elapsedRealtime())
+            if (mayReuse) continuity.get(continuityScope!!, continuityStamp, continuityKey, SystemClock.elapsedRealtime())?.let {
+                bitmap = it; loading = false; return@LaunchedEffect
+            }
+            if (allowBlur) preview = cache.get(scope, stamp, cacheKey, SystemClock.elapsedRealtime())
             coroutineScope {
-                val previewJob = if (previewRoute != null && preview == null) launch {
+                val previewJob = if (allowBlur && previewRoute != null && preview == null) launch {
                     try {
                         val thumbnail = fetchBoundedBitmap(auth.mediaOrigin + previewRoute, token, 480, ::stillOwnsImage)
                         val blurred = withContext(Dispatchers.Default) { blurredImagePreview(thumbnail) }
@@ -166,16 +181,17 @@ internal fun AuthorizedImage(
                     catch (_: Exception) { /* A failed optional preview never fails the full image. */ }
                 } else null
                 try {
-                    val complete = fetchBoundedBitmap(auth.mediaOrigin + route, token, 1440, ::stillOwnsImage)
+                    val complete = fetchBoundedBitmap(auth.mediaOrigin + route, token, 3072, ::stillOwnsImage, maximumWidth = displayWidth)
                     ensureActive()
                     if (stillOwnsImage()) {
                         bitmap = complete
                         preview = null
+                        if (mayReuse) continuity.put(continuityScope!!, continuityStamp, continuityKey, complete, SystemClock.elapsedRealtime())
                         // Also permits a real blurred preview for endpoints with no thumbnail route
                         // on the next view, while their full image still revalidates the server.
-                        val blurred = withContext(Dispatchers.Default) { blurredImagePreview(complete) }
+                        val blurred = if (allowBlur) withContext(Dispatchers.Default) { blurredImagePreview(complete) } else null
                         ensureActive()
-                        if (stillOwnsImage()) cache.put(scope, stamp, cacheKey, blurred, SystemClock.elapsedRealtime())
+                        if (stillOwnsImage() && blurred != null) cache.put(scope, stamp, cacheKey, blurred, SystemClock.elapsedRealtime())
                     }
                 } finally { previewJob?.cancel() }
             }
@@ -242,7 +258,7 @@ internal fun blurredImagePreview(source: Bitmap): Bitmap {
     return result
 }
 
-private suspend fun fetchBoundedBitmap(url: String, token: String, maxEdge: Int, stillEligible: () -> Boolean): Bitmap {
+private suspend fun fetchBoundedBitmap(url: String, token: String, maxEdge: Int, stillEligible: () -> Boolean, maximumWidth: Int = maxEdge): Bitmap {
     val target = URL(url)
     require(target.protocol == "https" && target.host in setOf("sautilink.com", "test.sautilink.com") &&
         target.port in setOf(-1, 443) && target.userInfo == null && target.ref == null)
@@ -254,11 +270,14 @@ private suspend fun fetchBoundedBitmap(url: String, token: String, maxEdge: Int,
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw AuthorizedImageContentFailure("Invalid image")
-        var sample = 1
-        while (bounds.outWidth / sample > maxEdge || bounds.outHeight / sample > maxEdge) sample *= 2
-        BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply {
-            inSampleSize = sample
+        val size = imageDecodeSize(bounds.outWidth, bounds.outHeight, maximumWidth, maxEdge)
+        val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply {
+            inSampleSize = size.sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)
         }) ?: throw AuthorizedImageContentFailure("Image not supported")
+        if (decoded.width == size.width && decoded.height == size.height) decoded else {
+            Bitmap.createScaledBitmap(decoded, size.width, size.height, true).also { if (it !== decoded) decoded.recycle() }
+        }
     }
 }

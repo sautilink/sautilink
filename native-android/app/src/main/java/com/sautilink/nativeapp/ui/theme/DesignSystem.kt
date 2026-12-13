@@ -168,7 +168,12 @@ fun SautiTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable 
         content = {
             // Auth and onboarding can be mounted directly without a Scaffold/Surface.
             // Supply the matching foreground as well as the background tokens.
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            // Android's stretch effect promotes a whole media/chat viewport to
+            // a large offscreen layer at list boundaries. Keep ordinary fling,
+            // paging and our explicit pull-to-refresh, without that GPU stretch.
+            CompositionLocalProvider(
+                androidx.compose.foundation.LocalOverscrollFactory provides null,
+                LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                 content = content)
         }
     )

@@ -1,5 +1,8 @@
 package com.sautilink.nativeapp.feature.auth
 
+import com.sautilink.nativeapp.ui.text.DisplayNamePolicy
+import com.sautilink.nativeapp.ui.components.displayNameLimitHint
+
 import com.sautilink.nativeapp.ui.components.SautiCopyrightFooter
 
 import androidx.compose.foundation.layout.*
@@ -38,7 +41,7 @@ private fun signupValidation(username: String, name: String, email: String, pass
     val handle = username.trim().lowercase().removePrefix("@")
     if (!Regex("^[a-z0-9][a-z0-9._]{2,29}$").matches(handle) || handle in reservedNames)
         return "Choose a username with 3–30 lowercase letters, numbers, dots or underscores (not reserved)."
-    if (name.trim().length !in 1..80) return "Display name must be 1–80 characters."
+    DisplayNamePolicy.problem(name)?.let { return it }
     if (!validAuthEmail(email)) return "Enter a valid email address."
     if (phone.isNotBlank() && !validSignupPhone(phone)) return "Enter a valid phone with country code, or leave phone empty."
     if (!birthDateOk(birthDate)) return "Enter a valid date of birth in DD/MM/YYYY format."
@@ -116,7 +119,7 @@ fun NativeRegistrationScreen(
         try {
             email = account.email.ifBlank { email }
             username = account.suggestedUsername.ifBlank { username }
-            displayName = account.suggestedName.ifBlank { displayName }
+            displayName = DisplayNamePolicy.clip(account.suggestedName.ifBlank { displayName })
             phone = account.signupPhone.ifBlank { account.phone.ifBlank { phone } }
             val existing = client.loadOwnProfile()
             if (existing != null) {
@@ -194,7 +197,8 @@ fun NativeRegistrationScreen(
                     label = { Text("Username") },
                     leadingIcon = { Icon(Icons.Rounded.AlternateEmail, null, Modifier.size(21.dp)) },
                     colors = authUnderlineColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                TextField(displayName, { displayName = it },
+                TextField(displayName, { displayName = DisplayNamePolicy.clip(it) },
+                    supportingText = displayNameLimitHint(displayName),
                     label = { Text("Display name") },
                     leadingIcon = { Icon(Icons.Rounded.PersonOutline, null, Modifier.size(21.dp)) },
                     colors = authUnderlineColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -285,7 +289,7 @@ fun NativeRegistrationScreen(
                     val account = client.account
                     if (account != null) {
                         username = account.suggestedUsername.ifBlank { username }
-                        displayName = account.suggestedName.ifBlank { displayName }
+                        displayName = DisplayNamePolicy.clip(account.suggestedName.ifBlank { displayName })
                         phone = account.signupPhone.ifBlank { phone }
                     }
                     applyRequirements(client.signupRequirements())
@@ -385,7 +389,8 @@ fun NativeRegistrationScreen(
                     leadingIcon = { Icon(Icons.Rounded.AlternateEmail, null, Modifier.size(21.dp)) },
                     shape = RoundedCornerShape(16.dp), colors = authFieldColors(),
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(displayName, { displayName = it },
+                OutlinedTextField(displayName, { displayName = DisplayNamePolicy.clip(it) },
+                    supportingText = displayNameLimitHint(displayName),
                     label = { Text("Display name") },
                     leadingIcon = { Icon(Icons.Rounded.PersonOutline, null, Modifier.size(21.dp)) },
                     shape = RoundedCornerShape(16.dp), colors = authFieldColors(),
@@ -396,9 +401,8 @@ fun NativeRegistrationScreen(
                     if (!Regex("^[a-z0-9][a-z0-9._]{2,29}$").matches(handle) || handle in reservedNames) {
                         error = "Choose a valid, non-reserved username."; return@AuthPrimaryButton
                     }
-                    if (displayName.trim().length !in 1..80 || !birthDateOk(birthDate)) {
-                        error = "Enter a display name (1–80 characters) and valid date of birth."; return@AuthPrimaryButton
-                    }
+                    DisplayNamePolicy.problem(displayName)?.let { error = it; return@AuthPrimaryButton }
+                    if (!birthDateOk(birthDate)) { error = "Enter a valid date of birth."; return@AuthPrimaryButton }
                     val isoBirthDate = signupBirthDateIso(birthDate) ?: return@AuthPrimaryButton
                     action {
                         client.finishSignup(username, displayName, isoBirthDate, phone)

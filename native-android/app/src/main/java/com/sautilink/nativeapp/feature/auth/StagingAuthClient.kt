@@ -1,5 +1,7 @@
 package com.sautilink.nativeapp.feature.auth
 
+import com.sautilink.nativeapp.ui.text.DisplayNamePolicy
+
 import android.content.Context
 import android.util.Log
 import com.sautilink.nativeapp.network.SautiNetworkPhase
@@ -51,6 +53,9 @@ class StagingAuthClient(
     val restOrigin: String get() = backend.postgrestOrigin
     val mediaOrigin: String get() = backend.siteOrigin
     private var accessToken: String? = null
+    /** Advances only across actual sign-ins/sign-outs/account switches, not token refreshes. */
+    internal var mediaSessionGeneration by androidx.compose.runtime.mutableLongStateOf(0L)
+        private set
     private var currentUser by mutableStateOf<StagingAccount?>(null)
     val account: StagingAccount? get() = currentUser
     var sessionState by mutableStateOf(StagingSessionState.CHECKING)
@@ -93,6 +98,7 @@ class StagingAuthClient(
         email: String, password: String, username: String, displayName: String, phone: String
     ) {
         requireProductionRegistration()
+        DisplayNamePolicy.problem(displayName)?.let { throw AuthRequestException(it) }
         val data = JSONObject()
             .put("username", username.trim().lowercase())
             .put("full_name", displayName.trim())
@@ -170,6 +176,7 @@ class StagingAuthClient(
 
     suspend fun finishSignup(username: String, displayName: String, birthDate: String, phone: String = "") {
         requireProductionRegistration()
+        DisplayNamePolicy.problem(displayName)?.let { throw AuthRequestException(it) }
         val requirements = signupRequirements()
         if (requirements.needsSetup(phone.isNotBlank())) {
             throw AuthRequestException(if (!requirements.termsAccepted) "Accept the account terms before finishing signup."
@@ -355,6 +362,7 @@ class StagingAuthClient(
     }
 
     private fun clearLocalSession() {
+        mediaSessionGeneration++
         accessToken = null
         tokenExpiresAtMillis = 0L
         currentUser = null
@@ -400,6 +408,7 @@ class StagingAuthClient(
             suggestedName = user.optJSONObject("user_metadata")?.optString("full_name").orEmpty(),
             signupPhone = user.optJSONObject("user_metadata")?.optString("sautilink_signup_phone").orEmpty()
         )
+        if (currentUser?.id != userId || accessToken == null) mediaSessionGeneration++
         accessToken = token
         val seconds = session.optLong("expires_in", 3600L).coerceIn(30L, 86_400L)
         tokenExpiresAtMillis = System.currentTimeMillis() + seconds * 1000L

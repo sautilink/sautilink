@@ -31,7 +31,8 @@ internal fun authorizedImagePreviewRoute(route: String): String? {
 internal class SessionImagePreviewCache<T>(
     private val maxBytes: Int,
     private val sizeOf: (T) -> Int,
-    private val lifetimeMs: Long = 30_000L
+    private val lifetimeMs: Long = 30_000L,
+    private val maxEntries: Int = 128
 ) {
     private data class Entry<T>(val value: T, val bytes: Int, val createdAt: Long)
     private val entries = LinkedHashMap<String, Entry<T>>(16, .75f, true)
@@ -68,7 +69,7 @@ internal class SessionImagePreviewCache<T>(
         entries[key] = Entry(value, cost, now)
         bytes += cost
         val iterator = entries.entries.iterator()
-        while (bytes > maxBytes && iterator.hasNext()) {
+        while ((bytes > maxBytes || entries.size > maxEntries) && iterator.hasNext()) {
             bytes -= iterator.next().value.bytes
             iterator.remove()
         }

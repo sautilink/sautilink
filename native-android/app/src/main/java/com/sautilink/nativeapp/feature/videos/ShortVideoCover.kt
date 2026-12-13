@@ -12,6 +12,6 @@ import com.sautilink.nativeapp.feature.home.AuthorizedImage
 internal fun ShortVideoCover(auth: StagingAuthClient, mediaId: String, modifier: Modifier = Modifier,
     crop: Boolean = false) {
     AuthorizedImage(auth, "/api/sauti-media/$mediaId?poster=1", "Video cover", modifier,
-        crop = crop, showFailureFallback = false,
+        crop = crop, showFailureFallback = false, allowBlur = false,
         backgroundColor = Color.Black, loadingContent = {})
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -207,7 +208,7 @@ private fun FeedMediaPage(auth: StagingAuthClient, item: FeedMedia, page: Int, c
         } else {
             SautiPostGestureSurface(Modifier.fillMaxSize(), onLike = onLike,
                 onTap = onPhoto?.let { open -> { open(item) } }) {
-                AuthorizedImage(auth, "$path?w=960", "Photo ${page + 1} of $count",
+                AuthorizedImage(auth, "$path?w=1440", "Photo ${page + 1} of $count",
                     modifier = Modifier.fillMaxSize(), crop = fillPhotoFrame)
             }
         }
@@ -306,11 +307,15 @@ private fun InlineFeedVideo(
         }
     }
     val token = tokenRead.token
-    val incomingPlayback = remember(auth, accountId, media.id, mediaPath) {
-        if (adaptive) shortsSession?.peekHomePlayback(auth, media.id) else null
+    val incomingPlayback = remember(auth, accountId, media.id, mediaPath, token) {
+        if (adaptive && token != null) shortsSession?.takeHomePlayback(auth, media.id, token) else null
     }
+    val feedPlayback = remember(auth, accountId, media.id, token, mediaPath) {
+        if (adaptive && token != null && incomingPlayback == null) shortsSession?.takeFeedPlayback(auth, media.id, token) else null
+    }
+    val adoptedPlayback = incomingPlayback ?: feedPlayback
     val returnedRead = remember(auth, accountId, media.id, mediaPath) {
-        if (adaptive) shortsSession?.readForReturn(media.id, auth.mediaOrigin) else null
+        if (adaptive) shortsSession?.readForReturn(media.id, auth.mediaOrigin) ?: shortsSession?.feedRead(media.id, auth.mediaOrigin) else null
     }
     val playbackRead = rememberNativePlaybackSource(auth, media.id,
         if (adaptive) "$mediaPath/playback" else null,
@@ -319,7 +324,7 @@ private fun InlineFeedVideo(
         enabled = feedVideoMetadataEligible(adaptive, sessionReady && accountId != null,
             lifecycleState.isAtLeast(Lifecycle.State.STARTED), isCurrent, visibleFraction,
             NativePlaybackPreferences.autoplayEnabled, started, userInitiatedPlayback, manualPaused), fallbackPath = mediaPath,
-        retainedRead = incomingPlayback?.takeUnless { it.closed }?.read ?: returnedRead, keepReturnBootstrap = adaptive)
+        retainedRead = adoptedPlayback?.takeUnless { it.closed }?.read ?: returnedRead, keepReturnBootstrap = adaptive)
     val warmupHandoff = remember(auth, accountId, media.id, mediaPath) { FeedVideoWarmupHandoff() }
     LaunchedEffect(accountId, visibleFraction, isCurrent, selected, NativePlaybackPreferences.autoplayEnabled, autoplayReady) {
         val visible = visibleFraction >= .58f && isCurrent && selected
@@ -354,12 +359,12 @@ private fun InlineFeedVideo(
     val baseQuality = if (adaptive) autoQuality else "original"
     val latestBearer by rememberUpdatedState(playbackRead.bearer ?: token)
     val liveBearer = remember(auth,accountId,media.id,token) {
-        incomingPlayback?.takeIf { it.matchesToken(token) }?.bearer ?: java.util.concurrent.atomic.AtomicReference<String?>(latestBearer)
+        adoptedPlayback?.takeIf { it.matchesToken(token) }?.bearer ?: java.util.concurrent.atomic.AtomicReference<String?>(latestBearer)
     }
     SideEffect {if(handedPlayback[0]==null) liveBearer.set(latestBearer)}
     val replayOwner = com.sautilink.nativeapp.ui.components.LocalNativeVideoReplayOwner.current
     val resources = remember(auth, accountId, media.id, token, mediaPath, replayOwner) {
-        if (token == null) null else incomingPlayback?.takeIf { it.matchesToken(token) }?.resources ?: run {
+        if (token == null) null else adoptedPlayback?.takeIf { it.matchesToken(token) }?.resources ?: run {
             NativeVideoStartupProbe.mark(media.id, NativeVideoStartupStage.RESOURCES_BEGIN)
             nativeVideoPlaybackResources(context, auth.mediaOrigin, token, authorizationToken = { liveBearer.get() },
                 replay = accountId?.let { replayOwner?.bindingFor(auth, it, token) }) {
@@ -369,13 +374,14 @@ private fun InlineFeedVideo(
     }
     val player = remember(resources) {
         resources?.let {
-            if (it === incomingPlayback?.resources && !incomingPlayback.closed) return@let incomingPlayback.player
+            if (it === adoptedPlayback?.resources && !adoptedPlayback.closed) return@let adoptedPlayback.player
             NativeVideoStartupProbe.mark(media.id, NativeVideoStartupStage.PLAYER_BEGIN)
             ExoPlayer.Builder(context)
                 .setBandwidthMeter(androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(context))
                 .setMediaSourceFactory(DefaultMediaSourceFactory(it.dataSourceFactory))
-                .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(3_000, 15_000, 750, 1_500).setBackBuffer(5_000, true).build())
+                .setLoadControl(com.sautilink.nativeapp.ui.components.NativeVisibleVideoLoadControl(
+                    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(3_000, 15_000, 350, 1_500).setBackBuffer(5_000, true).build()))
                 .build().apply {
                     repeatMode = Player.REPEAT_MODE_ONE
                     volume = if (muted || suppressOriginalAudio) 0f else originalAudioVolume.coerceIn(0f, 1f)
@@ -417,7 +423,9 @@ private fun InlineFeedVideo(
     val currentDisplaySize by rememberUpdatedState(onDisplaySize)
     DisposableEffect(player, owner) {
         if (player == null) return@DisposableEffect onDispose { }
-        if (incomingPlayback?.owns(player) == true) incomingPlayback.confirmHome()
+        if (adoptedPlayback?.owns(player) == true) {
+            adoptedPlayback.confirmHome(); shortsSession?.confirmHomePlayback(adoptedPlayback)
+        }
         fun observeSize(size: androidx.media3.common.VideoSize) {
             if (auth.account?.id == playbackOwner && player.currentMediaItem?.mediaId == media.id)
                 currentDisplaySize(size)
@@ -460,7 +468,16 @@ private fun InlineFeedVideo(
             try {
                 if(handedPlayback[0]?.owns(player)!=true) {
                     if (auth.account?.id == playbackOwner) shortsSession?.positions?.set(media.id, player.currentPosition.coerceAtLeast(0L))
-                    if (incomingPlayback?.owns(player) == true) incomingPlayback.close() else retireFeedVideo(player, resources)
+                    val retained = if (adaptive && firstFrame && shortsSession != null && auth.account?.id == playbackOwner)
+                        (adoptedPlayback?.takeIf { it.owns(player) } ?: com.sautilink.nativeapp.feature.videos.HomeShortsPlayback.offer(
+                            auth, playbackOwner, media.id, player, resources, playbackRead, liveBearer) { position ->
+                            if (auth.account?.id == playbackOwner) shortsSession.positions[media.id] = position
+                        })?.offerForFeed() else null
+                    if (retained != null) {
+                        handedPlayback[0] = retained
+                        val device = context.getSystemService(android.app.ActivityManager::class.java)
+                        shortsSession?.retainFeedPlayback(retained, if (device?.isLowRamDevice == true || (device?.memoryClass ?: 128) <= 192) 1 else 2)
+                    } else if (adoptedPlayback?.owns(player) == true) adoptedPlayback.close() else retireFeedVideo(player, resources)
                 }
             } finally { android.os.Trace.endSection() }
         }
@@ -481,7 +498,9 @@ private fun InlineFeedVideo(
         if (player == null || auth.account?.id != playbackOwner || handedPlayback[0]?.owns(player)==true) return@LaunchedEffect
         if (playbackRead.denied) { player.stop(); return@LaunchedEffect }
         val uri = playbackUri ?: return@LaunchedEffect
-        streamSource?.let { resources?.hlsGrants?.authorize(it) }
+        streamSource?.let { resources?.hlsGrants?.authorize(
+            com.sautilink.nativeapp.ui.components.nativePlaybackBootstrapSource(playbackRead, it,
+                playbackOwner.orEmpty(), media.id, auth.mediaOrigin, "$mediaPath/playback", System.currentTimeMillis())) }
         if (player.currentMediaItem?.localConfiguration?.uri?.toString() != uri) {
             requestError = null
             NativeVideoStartupProbe.mark(media.id, NativeVideoStartupStage.SOURCE_PREPARE)
@@ -503,16 +522,9 @@ private fun InlineFeedVideo(
             if (overlayBlocked) {
                 player.pause() // Retain the prepared source and its samples while composing.
             } else if (!isCurrent || visibleFraction < .1f || !lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
-                if (!stoppedOffscreen && player.playbackState != Player.STATE_IDLE) {
-                    player.pause()
-                    // Stop the decoder before its Surface is removed by the lazy
-                    // list. Keeping it alive offscreen made Surface destruction
-                    // synchronously wait for that decoder during a scroll frame.
-                    stoppedPosition = player.currentPosition.coerceAtLeast(0L)
-                    player.stop()
-                    stoppedOffscreen = true
-                    firstFrame = false
-                }
+                // A paused prepared player retains its current samples. Surface
+                // detachment handles lazy-list recycling without stopping playback state.
+                player.pause()
             } else if (!selected || manualPaused) {
                 player.pause()
             } else if (wantsToPlay && requestError == null && (!adaptive || streamSource != null)) {
@@ -524,6 +536,16 @@ private fun InlineFeedVideo(
                 if (coordinator != null) coordinator.play(candidateKey, group, {if(handedPlayback[0]?.owns(player)!=true) player.pause()}) { player.play() } else player.play()
             }
             else player.pause()
+        }
+    }
+    var capturedDeparture by remember(player) { mutableStateOf(false) }
+    LaunchedEffect(player, firstFrame, visibleFraction >= .4f) {
+        if (visibleFraction >= .58f) capturedDeparture = false
+        else if (firstFrame && !capturedDeparture && auth.account?.id == playbackOwner) {
+            capturedDeparture = true
+            captureFeedVideoFrame(videoView[0], 480) { bitmap ->
+                if (bitmap != null && auth.account?.id == playbackOwner) shortsSession?.rememberFrame(media.id, bitmap)
+            }
         }
     }
     val overlayEligible = bufferingOverlayEnabled && isCurrent && visibleFraction > 0f &&
@@ -554,8 +576,8 @@ private fun InlineFeedVideo(
                     it.resizeMode = if (cropTallVideo) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                 },
-                onReset = { detachNativeFeedPlayerView(it,handedPlayback[0]?.owns(it.player)==true) },
-                onRelease = { detachNativeFeedPlayerView(it,handedPlayback[0]?.owns(it.player)==true) },
+                onReset = { detachNativeFeedPlayerView(it, adaptive || handedPlayback[0]?.owns(it.player)==true) },
+                onRelease = { detachNativeFeedPlayerView(it, adaptive || handedPlayback[0]?.owns(it.player)==true) },
                 modifier = Modifier.fillMaxSize()
                     .graphicsLayer {
                         alpha = if (firstFrame) 1f else 0f
@@ -563,8 +585,11 @@ private fun InlineFeedVideo(
                     }
             )
         }
-        // Poster overlays any decoder/player surface until a real frame has arrived.
-        if (!firstFrame) {
+        // A recent exact frame covers surface rebinding; videos never use a blur.
+        val recentFrame = shortsSession?.recentFrame(media.id)
+        if (!firstFrame && recentFrame != null) androidx.compose.foundation.Image(recentFrame.asImageBitmap(), null,
+            Modifier.fillMaxSize(), contentScale = if (cropTallVideo) ContentScale.Crop else ContentScale.Fit)
+        if (!firstFrame && recentFrame == null) {
             if (mediaPath == "/api/sauti-media/${media.id}") {
                 // Video covers share the same black matte/loading state as playback.
                 // A photo placeholder here used to flash white (and white letterbox bars).
@@ -614,7 +639,7 @@ private fun InlineFeedVideo(
                 playbackRead.returnDimensions = com.sautilink.nativeapp.ui.components.NativeVideoDimensions(it.width, it.height)
             }
             if (onOpenVideo != null && handedPlayback[0]==null && shortsSession!=null) {
-                val lease = if (incomingPlayback?.owns(player) == true) incomingPlayback.offerAgain()
+                val lease = if (adoptedPlayback?.owns(player) == true) adoptedPlayback.offerAgain()
                 else com.sautilink.nativeapp.feature.videos.HomeShortsPlayback.offer(auth,accountId,media.id,player,resources,playbackRead,liveBearer) {position ->
                     if(auth.account?.id==accountId) shortsSession.positions[media.id]=position
                 }

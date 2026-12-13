@@ -383,6 +383,16 @@ internal fun nativePlaybackReturnSnapshot(read: NativePlaybackRead, owner: Strin
     }
 }
 
+/** A fresh renderer gets its own single-use copy of already authorized VOD
+ * manifests/init data. It never reuses an expired credential or foreign source. */
+internal fun nativePlaybackBootstrapSource(read: NativePlaybackRead, source: NativeVideoSource,
+    owner: String, mediaId: String, origin: String, path: String, now: Long): NativeVideoSource {
+    if (read.source?.url != source.url || source.mediaId != mediaId ||
+        nativePlaybackReusableDelay(read, owner, mediaId, origin, path, now) == null) return source
+    val copy = read.returnBootstrap?.copyWithinDeadline(now) ?: return source
+    return source.copy(bootstrap = copy)
+}
+
 /** Account-scoped, two-entry memory-only handoff from Chats into the Story viewer.
  * Preparing a descriptor never starts a player or downloads video segments.
  */

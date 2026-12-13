@@ -82,6 +82,7 @@ private fun Modifier.sautiIconMotion(key: String, selected: Boolean): Modifier {
 }
 
 internal fun nativeHugeIconName(vectorName: String): String? = when (vectorName.substringAfterLast('.')) {
+    "Sensors" -> "live-streaming-01"
     "Home" -> "home-0-1"
     "Search", "ZoomIn" -> "search"
     "Explore" -> "compass-0-1"

@@ -19,7 +19,7 @@ import kotlin.coroutines.resumeWithException
 
 internal data class NativeEditedMedia(val uri: Uri, val ownedFile: File? = null)
 
-internal suspend fun loadEditableBitmap(context: Context, uri: Uri, maximum: Int = 2048): Bitmap = withContext(Dispatchers.IO) {
+internal suspend fun loadEditableBitmap(context: Context, uri: Uri, maximum: Int = 3072): Bitmap = withContext(Dispatchers.IO) {
     if (Build.VERSION.SDK_INT >= 28) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             val scale = minOf(1.0, maximum.toDouble() / maxOf(info.size.width, info.size.height))
@@ -79,7 +79,7 @@ internal suspend fun exportEditedImage(context: Context, bitmap: Bitmap, edits: 
             val result = renderEditedBitmap(bitmap, edits, context)
             try {
                 ensureActive()
-                output.outputStream().use { check(result.compress(if (result.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it)) { "Could not save the edited image." } }
+                output.outputStream().use { check(result.compress(if (result.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 96, it)) { "Could not save the edited image." } }
                 check(output.length() in 1..maximumBytes) { "The edited image is above ${maximumBytes / (1024 * 1024)} MB. Crop it further or choose another image." }
                 ensureActive()
                 NativeEditedMedia(Uri.fromFile(output), output)

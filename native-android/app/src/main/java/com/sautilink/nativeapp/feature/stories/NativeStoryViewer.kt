@@ -203,7 +203,7 @@ internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<Nativ
                     key(story.id, mediaRetry) {
                         if (story.kind == "video" && error == null) {
                             if (!ready && story.thumbnailPath.isNotBlank()) AuthorizedImage(auth, story.thumbnailPath,
-                                "Story video preview", Modifier.fillMaxSize(), crop = false,
+                                "Story video preview", Modifier.fillMaxSize(), crop = false, allowBlur = false,
                                 backgroundColor = Color.Transparent, loadingContent = {})
                             NativeStoryVideo(auth, story.id, story.playbackPath,
                                 active = foreground, paused = paused, modifier = Modifier.fillMaxSize(),

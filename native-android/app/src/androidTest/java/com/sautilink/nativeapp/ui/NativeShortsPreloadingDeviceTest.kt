@@ -507,7 +507,7 @@ class NativeShortsPreloadingDeviceTest {
             val oldSampleOpens=paths.filter { it.endsWith(".ts") }.sumOf { h.factory.opens(1,it) }
             val oldSampleBytes=h.factory.segmentBytes(1)
             compose.runOnIdle {
-                assertFalse("An unhealthy-current gate must not start cold history metadata",h.preload.hasPreparedHistorySource(id(1)))
+                assertTrue("Previously played history retains its parsed source even while speculation is disabled",h.preload.hasPreparedHistorySource(id(1)))
                 // No upcoming source is required to retain the previous one.
                 h.preload.updateWindow(1,emptyList(),true)
             }

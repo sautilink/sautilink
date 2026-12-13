@@ -124,25 +124,21 @@ class NativeMediaClient(private val auth: StagingAuthClient, private val context
             if (bounds.outWidth < 1 || bounds.outHeight < 1)
                 throw AuthRequestException("Invalid image dimensions.")
             var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
             resolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
             } ?: throw AuthRequestException("Could not open image.")
         }
         var output: File? = null
         try {
-            val alpha = bitmap.hasAlpha()
-            val image = tempFile(if (alpha) "png" else "jpg")
+            val image = tempFile("webp")
             output = image
-            image.outputStream().use { stream ->
-                if (!bitmap.compress(if (alpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
-                        if (alpha) 100 else 84, stream)) throw AuthRequestException("Image compression failed.")
-            }
+            val contentType = encodePostPhoto(bitmap, image, NativePostUploadPolicy.IMAGE_MAX_BYTES)
             checkActiveOwner()
             if (!NativePostUploadPolicy.imageSizeAllowed(image.length())) {
                 throw AuthRequestException("The compressed image is still above 5 MiB. Choose a smaller image.")
             }
-            return PreparedMedia(image, if (alpha) "image/png" else "image/jpeg", "image")
+            return PreparedMedia(image, contentType, "image")
         } catch (error: Exception) { output?.delete(); throw error }
         finally { bitmap.recycle() }
     }
@@ -154,9 +150,10 @@ class NativeMediaClient(private val auth: StagingAuthClient, private val context
             val width = info.size.width
             val height = info.size.height
             if (width < 1 || height < 1) throw AuthRequestException("Invalid image dimensions.")
-            val scale = minOf(1.0, 2048.0 / maxOf(width, height))
+            val scale = minOf(1.0, 4096.0 / maxOf(width, height))
             decoder.setTargetSize(maxOf(1, (width * scale).toInt()), maxOf(1, (height * scale).toInt()))
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
         }
     }
 

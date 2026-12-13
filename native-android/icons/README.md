@@ -14,3 +14,5 @@ Run `node native-android/icons/generate.mjs` from the repository root after upda
 Other native controls retain the pinned `@animateicons/vanilla@0.1.0` Hugeicons definitions in `source.json`. Brand/verification artwork keeps its original geometry. The adapter observes touches without consuming parent input, and preserves callbacks, TalkBack labels and touch targets. No browser engine or runtime icon dependency is required.
 
 Original SVGs, Repeat2 sources and licenses are retained under `upstream/`. Release notices are also included under `app/src/main/assets/licenses/`.
+
+Live feature uses the official Hugeicons `live-streaming-01` artwork at the existing menu icon size and 1.6-unit outline. The source SVG is retained under `upstream/hugeicons/`.

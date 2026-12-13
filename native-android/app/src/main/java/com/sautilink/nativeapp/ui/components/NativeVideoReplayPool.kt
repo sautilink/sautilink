@@ -74,8 +74,8 @@ internal class NativeVideoReplayPool(
         val diagnosticEpoch: Long = NativeVideoReplayProbe.nextEpoch())
 
     init {
-        require(maxStores in 1..8 && maxBytes in maxStores.toLong()..64L * 1024 * 1024)
-        require(idleTtlMillis in 1L..120_000L)
+        require(maxStores in 1..16 && maxBytes in maxStores.toLong()..64L * 1024 * 1024)
+        require(idleTtlMillis in 1L..300_000L)
         NativeVideoReplayProbe.mark(NativeVideoReplayStage.POOL_CREATE,
             ownerEpoch = diagnosticOwnerEpoch, poolEpoch = diagnosticEpoch)
     }
@@ -272,7 +272,8 @@ internal class NativeVideoReplayOwner(context: Context, private val authOwner: A
         if (previous != null) previous.pool.closeFor(if (!previous.scope.matches(candidate))
             NativeVideoReplayReason.CREDENTIAL_ROTATION else NativeVideoReplayReason.OWNER_CLEAR)
         return NativeVideoReplayBinding(NativeVideoReplayPool(context, candidate, sessionActive,
-            diagnosticOwnerEpoch = diagnosticEpoch), candidate).also { binding = it }
+            maxStores = if (context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) 8 else 16,
+            idleTtlMillis = 300_000L, diagnosticOwnerEpoch = diagnosticEpoch), candidate).also { binding = it }
     }
     @Synchronized fun clear(reason: NativeVideoReplayReason = NativeVideoReplayReason.OWNER_CLEAR) { binding?.pool?.closeFor(reason); binding = null }
     @Synchronized fun trimIdle(reason: NativeVideoReplayReason = NativeVideoReplayReason.MEMORY_TRIM, detail: Int = 0) { binding?.pool?.trimIdle(reason, detail) }
@@ -282,7 +283,7 @@ internal class NativeVideoReplayOwner(context: Context, private val authOwner: A
 internal val LocalNativeVideoReplayOwner = staticCompositionLocalOf<NativeVideoReplayOwner?> { null }
 
 /** Wrap once around the authenticated application. No token/vault/network read
- * occurs here. Background/memory pressure purges idle retention; auth disposal
+ * occurs here. Memory pressure purges idle retention; auth disposal
  * invalidates everything. Mounted loader leases remain safe on ordinary resume.
  */
 @Composable
@@ -299,11 +300,14 @@ internal fun NativeVideoReplaySession(auth: StagingAuthClient, content: @Composa
     SideEffect { if (!signedIn) replayOwner?.clear() }
     DisposableEffect(replayOwner, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) replayOwner?.trimIdle(NativeVideoReplayReason.BACKGROUND)
+            // Going to another app is not memory pressure; retain bounded immutable bytes until their normal TTL.
             if (event == Lifecycle.Event.ON_DESTROY) replayOwner?.clear(NativeVideoReplayReason.DESTROY)
         }
         val trim = object : ComponentCallbacks2 {
-            override fun onTrimMemory(level: Int) { replayOwner?.trimIdle(NativeVideoReplayReason.MEMORY_TRIM, level) }
+            override fun onTrimMemory(level: Int) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+                    replayOwner?.trimIdle(NativeVideoReplayReason.MEMORY_TRIM, level)
+            }
             override fun onLowMemory() { replayOwner?.trimIdle(NativeVideoReplayReason.LOW_MEMORY) }
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
         }

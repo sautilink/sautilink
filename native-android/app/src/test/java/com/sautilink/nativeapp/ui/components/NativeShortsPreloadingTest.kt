@@ -14,7 +14,15 @@ class NativeShortsPreloadingTest {
     @Test fun backgroundAndOfflineNeverSpeculate() { assertFalse(eligible(foreground = false)); assertFalse(eligible(online = false)) }
     @Test fun explicitPauseAndAutoplayOffNeverSpeculate() { assertFalse(eligible(autoplay = false)); assertFalse(eligible(playing = false)) }
     @Test fun dataSaverOverridesFastConnection() { assertFalse(eligible(saver = true, mbps = 100.0)) }
-    @Test fun meteredNeedsRecentMeasuredCapacity() { assertFalse(eligible(metered = true)); assertFalse(eligible(metered = true, mbps = 2.99)); assertTrue(eligible(metered = true, mbps = 3.0)) }
+    @Test fun meteredNeedsMeasuredCapacityOrHealthyVisibleRunway() {
+        assertFalse(eligible(metered = true))
+        assertFalse(eligible(metered = true, mbps = 1.24))
+        assertTrue(eligible(metered = true, mbps = 1.25))
+        assertFalse(eligible(metered = true, buffer = 7_999))
+        assertTrue(eligible(metered = true, buffer = 8_000))
+        assertFalse(eligible(metered = true, buffer = 8_000, saver = true))
+        assertFalse(eligible(metered = true, buffer = 8_000, playing = false))
+    }
     @Test fun invalidMeasurementsCannotEnableMeteredSpeculation() { for (value in listOf(Double.NaN, Double.POSITIVE_INFINITY, -1.0)) assertFalse(eligible(metered = true, mbps = value)) }
     @Test fun memoryHeatAndBatteryPressureDisablePreparation() { assertFalse(eligible(stressed = true)) }
     @Test fun unmatchedQualityDoesNotDownloadAnUnmatchedAutoTrack() { assertFalse(eligible(auto = false)) }

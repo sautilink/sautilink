@@ -303,7 +303,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
     LaunchedEffect(activeAccountId) { if (activeAccountId != null) showLogin = false }
     var homeRequest by remember(activeAccountId) { mutableStateOf<com.sautilink.nativeapp.feature.home.HomeFeedRequest?>(null) }
     DisposableEffect(productionAuth, activeAccountId) {
-        onDispose { StagingFeedClient(productionAuth).clearCache() }
+        onDispose { StagingFeedClient(productionAuth).clearCache(); com.sautilink.nativeapp.feature.home.AuthorizedImageContinuity.clear(productionAuth) }
     }
     val storyPlaybackWindow = remember(productionAuth, activeAccountId) { com.sautilink.nativeapp.ui.components.NativeStoryPlaybackWindow() }
     var storiesFeed by remember(activeAccountId) { mutableStateOf(NativeStoriesFeed()) }

@@ -24,8 +24,8 @@ internal fun homeShortsReadReusable(read:NativePlaybackRead,owner:String,mediaId
     nativePlaybackReusableDelay(read,owner,mediaId,origin,"/api/sauti-media/$mediaId/playback",now)!=null
 
 /** One owner at a time, within the same authenticated open journey. The original
- * decoder can return directly to Home; swiping away still retires it normally.
- * Every unclaimed offer retires after three seconds, including failed navigation.
+ * decoder can return directly to Home. Navigation offers expire after three seconds;
+ * the small paused feed pool has a separate bounded lifetime and retires on background.
  */
 @androidx.annotation.OptIn(markerClass=[UnstableApi::class])
 internal class HomeShortsPlayback private constructor(
@@ -35,6 +35,7 @@ internal class HomeShortsPlayback private constructor(
     private val onPosition: (Long)->Unit,
 ) : Closeable {
     private var offeredAt = SystemClock.elapsedRealtime()
+    private var retentionMillis = 3_000L
     private val handler = Handler(Looper.getMainLooper())
     private val expire = Runnable { if (!claimed) close() }
     private var claimed = false
@@ -43,11 +44,22 @@ internal class HomeShortsPlayback private constructor(
     var finalPosition = 0L; private set
     init { handler.postDelayed(expire, 3_000L) }
 
+    private fun withinOfferWindow(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return offeredAt >= 0L && now >= offeredAt && now - offeredAt < retentionMillis
+    }
+    fun offerForFeed(): HomeShortsPlayback? {
+        if (closed || auth.account?.id != owner || !healthy()) return null
+        player.pause(); returningHome = true; claimed = false
+        retentionMillis = 75_000L; offeredAt = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(expire); handler.postDelayed(expire, retentionMillis)
+        return this
+    }
     fun owns(candidate: Player?) = candidate === player
     fun claim(current: StagingAuthClient, account: String?): HomeShortsPlayback? {
         if (claimed || closed) return null
         if (current !== auth || account != owner || auth.account?.id != owner ||
-            !homeShortsTransferWindow(offeredAt,SystemClock.elapsedRealtime()) || !healthy()) {
+            !withinOfferWindow() || !healthy()) {
             close(); return null
         }
         claimed = true; handler.removeCallbacks(expire)
@@ -62,12 +74,12 @@ internal class HomeShortsPlayback private constructor(
     fun matchesToken(value: String?): Boolean = !closed && !value.isNullOrBlank() && value == read.bearer && value == bearer.get()
     fun forHome(current: StagingAuthClient, account: String?): HomeShortsPlayback? = takeIf {
         returningHome && !claimed && !closed && current === auth && account == owner && auth.account?.id == owner &&
-            homeShortsTransferWindow(offeredAt, SystemClock.elapsedRealtime()) && healthy()
+            withinOfferWindow() && healthy()
     }
     fun offerForHome(): HomeShortsPlayback? {
         if (closed || auth.account?.id != owner || !healthy()) return null
         player.pause()
-        returningHome = true; claimed = false; offeredAt = SystemClock.elapsedRealtime()
+        returningHome = true; claimed = false; retentionMillis = 3_000L; offeredAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(expire); handler.postDelayed(expire, 3_000L)
         return this
     }
@@ -79,7 +91,7 @@ internal class HomeShortsPlayback private constructor(
     }
     fun offerAgain(): HomeShortsPlayback? {
         if (closed || auth.account?.id != owner || !healthy()) return null
-        returningHome = false; claimed = false; offeredAt = SystemClock.elapsedRealtime()
+        returningHome = false; claimed = false; retentionMillis = 3_000L; offeredAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(expire); handler.postDelayed(expire, 3_000L)
         return this
     }

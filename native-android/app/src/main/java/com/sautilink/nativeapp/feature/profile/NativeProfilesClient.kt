@@ -1,5 +1,7 @@
 package com.sautilink.nativeapp.feature.profile
 
+import com.sautilink.nativeapp.ui.text.DisplayNamePolicy
+
 import com.sautilink.nativeapp.feature.auth.AuthRequestException
 import com.sautilink.nativeapp.feature.auth.SautiBackend
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
@@ -259,7 +261,7 @@ class NativeProfilesClient(private val auth: StagingAuthClient) {
     suspend fun changeIdentity(field: String, value: String): String {
         val normalized = value.trim()
         if (field == "display_name") {
-            if (normalized.length !in 1..80) throw AuthRequestException("Display name must be 1–80 characters.")
+            DisplayNamePolicy.problem(normalized)?.let { throw AuthRequestException(it) }
         } else if (field == "username") {
             if (!handle.matches(normalized)) throw AuthRequestException("Username must be 3–30 lowercase letters, numbers, dots or underscores.")
         } else throw AuthRequestException("Invalid account field.")

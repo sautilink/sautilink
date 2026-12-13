@@ -29,7 +29,7 @@ internal fun shortsPreloadEligible(foreground: Boolean, online: Boolean, autopla
     measuredMbps: Double?, stressed: Boolean, qualityAligned: Boolean): Boolean =
     foreground && online && autoplay && playing && bufferedMs >= 2_000L &&
         !saveData && !stressed && qualityAligned &&
-        (!metered || measuredMbps?.let { it.isFinite() && it >= 3.0 } == true)
+        (!metered || measuredMbps?.let { it.isFinite() && it >= 1.25 } == true || bufferedMs >= 8_000L)
 
 internal enum class ShortsPreloadTarget { NONE, RETAIN_CURRENT, RETAIN_SOURCE, LOAD_NEXT }
 
@@ -139,7 +139,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         .setMediaSourceFactory(DefaultMediaSourceFactory(resources.dataSourceFactory))
         .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(context))
         .setLoadControl(DefaultLoadControl.Builder()
-            .setBufferDurationsMs(3_000, 15_000, 750, 1_500)
+            .setBufferDurationsMs(3_000, 15_000, 350, 1_500)
             .setBackBuffer(5_000, true)
             .setPlayerTargetBufferBytes("preload", 6 * 1_024 * 1_024)
             .build())
@@ -280,6 +280,11 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         val mediaSource = sourceFor(source, index) ?: return false
         NativeVideoStartupProbe.mark(source.mediaId, if (source.mediaId in completed)
             NativeVideoStartupStage.PRELOAD_HIT else NativeVideoStartupStage.PRELOAD_MISS)
+        // A source which actually played already has its parsed timeline. Keep
+        // that fact even when speculative network loading is currently disabled.
+        player.currentMediaItem?.mediaId?.takeIf { it != source.mediaId && items.containsKey(it) }?.let {
+            historyPrepared += it
+        }
         retainCurrent = true
         player.setMediaSource(mediaSource, positionMs.coerceAtLeast(0L))
         player.prepare()
