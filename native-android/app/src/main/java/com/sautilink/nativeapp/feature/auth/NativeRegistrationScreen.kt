@@ -59,7 +59,8 @@ private fun signupValidation(username: String, name: String, email: String, pass
 fun NativeRegistrationScreen(
     client: StagingAuthClient, onBack: () -> Unit, onFinished: () -> Unit,
     onLogin: (() -> Unit)? = null, onGoogle: (() -> Unit)? = null,
-    googleBusy: Boolean = false, googleMessage: String? = null
+    googleBusy: Boolean = false, googleMessage: String? = null,
+    onRegistrationCompleted: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -399,7 +400,11 @@ fun NativeRegistrationScreen(
                         error = "Enter a display name (1–80 characters) and valid date of birth."; return@AuthPrimaryButton
                     }
                     val isoBirthDate = signupBirthDateIso(birthDate) ?: return@AuthPrimaryButton
-                    action { client.finishSignup(username, displayName, isoBirthDate, phone); step = SignupStep.COMPLETE }
+                    action {
+                        client.finishSignup(username, displayName, isoBirthDate, phone)
+                        onRegistrationCompleted()
+                        step = SignupStep.COMPLETE
+                    }
                 }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Finish registration") }
             }
             SignupStep.COMPLETE -> {

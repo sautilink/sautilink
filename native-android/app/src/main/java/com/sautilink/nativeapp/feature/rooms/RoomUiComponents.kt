@@ -261,7 +261,7 @@ internal fun RoomPerson(auth: StagingAuthClient, name: String, handle: String, r
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                SautiVerificationBadge(verified, badgeType, name, size = 15.dp)
+                SautiVerificationBadge(verified, badgeType, name)
             }
             Text(if (role != null) "${if (handle.isNotBlank()) "@$handle · " else ""}${roomRoleLabel(role)}" else "@$handle",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -339,7 +339,7 @@ internal fun RoomPostCard(auth: StagingAuthClient, post: NativeRoomPost, state: 
                             Text(post.authorName, color = colors.primary, style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false))
-                            SautiVerificationBadge(post.verified, post.badgeType, post.authorName, size = 14.dp)
+                            SautiVerificationBadge(post.verified, post.badgeType, post.authorName)
                         }
                     }
                     post.reply?.let { RoomMessageQuote(it, onJumpToReply) }

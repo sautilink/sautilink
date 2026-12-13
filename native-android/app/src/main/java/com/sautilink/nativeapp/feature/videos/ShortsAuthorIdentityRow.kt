@@ -53,7 +53,7 @@ internal fun ShortsAuthorIdentityRow(auth: StagingAuthClient, post: StagingFeedP
                 Text(post.authorName, color = Color.White, style = MaterialTheme.typography.titleSmall.copy(lineHeight = 18.sp),
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false))
-                SautiVerificationBadge(post.verified, post.badgeType, post.authorName, size = 13.dp, onDarkSurface = true)
+                SautiVerificationBadge(post.verified, post.badgeType, post.authorName, onDarkSurface = true)
             }
             if (post.audio != null) com.sautilink.nativeapp.feature.music.NativeMusicIdentity(post.authorHandle,
                 verifiedRank?.let { "#$it on trending" }.orEmpty(), post.audio, post.id,

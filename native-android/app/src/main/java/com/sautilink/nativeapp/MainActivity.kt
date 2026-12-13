@@ -334,8 +334,31 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
         mutableStateOf(activeAccountId == null ||
             welcomePreferences.getBoolean("completed_$activeAccountId", false))
     }
+    val followSuggestions = remember(welcomePreferences) {
+        com.sautilink.nativeapp.feature.auth.RegistrationFollowSuggestions(
+            { welcomePreferences.getBoolean(it, false) },
+            { key, value -> welcomePreferences.edit().putBoolean(key, value).apply() })
+    }
+    var suggestedFollowsPending by remember(activeAccountId) {
+        mutableStateOf(followSuggestions.pending(activeAccountId))
+    }
     // Don't allow a partially verified registration to bypass its existing server-side gates.
     var profileGate by remember(activeAccountId) { mutableStateOf<Boolean?>(null) }
+    fun markNativeRegistrationCompleted() {
+        val owner = productionAuth.account?.id
+        followSuggestions.registered(owner)
+        suggestedFollowsPending = followSuggestions.pending(owner)
+    }
+    fun finishNativeRegistration() {
+        suggestedFollowsPending = followSuggestions.pending(productionAuth.account?.id)
+        detail = null; root = 0; profileGate = true
+    }
+    fun finishFollowSuggestions() {
+        val owner = activeAccountId ?: return
+        if (productionAuth.account?.id != owner) return
+        followSuggestions.complete(owner)
+        suggestedFollowsPending = false
+    }
     LaunchedEffect(activeAccountId) {
         if (activeAccountId == null) { profileGate = null; return@LaunchedEffect }
         profileGate = null
@@ -571,7 +594,8 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                     "production-signup" -> NativeRegistrationScreen(
                         client = productionAuth,
                         onBack = { detail = null; googleMessage = null },
-                        onFinished = { detail = null; root = 0 },
+                        onRegistrationCompleted = ::markNativeRegistrationCompleted,
+                        onFinished = ::finishNativeRegistration,
                         onLogin = { detail = null; showLogin = true; googleMessage = null },
                         onGoogle = ::startGoogleSignIn,
                         googleBusy = googleBusy, googleMessage = googleMessage)
@@ -592,14 +616,19 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
             detail == "production-signup" -> {
                 NativeRegistrationScreen(client = productionAuth,
                     onBack = { detail = "production-auth" },
-                    onFinished = { detail = null; root = 0; profileGate = true })
+                    onRegistrationCompleted = ::markNativeRegistrationCompleted,
+                        onFinished = ::finishNativeRegistration)
             }
             profileGate == null -> SautiStartupSplash()
             profileGate == false -> {
                 NativeRegistrationScreen(client = productionAuth,
                     onBack = { detail = "production-auth" },
-                    onFinished = { detail = null; root = 0; profileGate = true })
+                    onRegistrationCompleted = ::markNativeRegistrationCompleted,
+                        onFinished = ::finishNativeRegistration)
             }
+            suggestedFollowsPending -> com.sautilink.nativeapp.feature.explore.NativeSuggestedFollows(
+                productionAuth, operationScope = scope,
+                onSkip = ::finishFollowSuggestions, onNext = ::finishFollowSuggestions)
             !welcomeDone -> {
                 SautiWelcomeOnboarding(auth = productionAuth, onComplete = {
                     activeAccountId?.let { id ->
@@ -769,7 +798,8 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                         onBeforeSignOut = { NativePushManager.unregister(context, productionAuth) })
                     "production-signup" -> NativeRegistrationScreen(client = productionAuth,
                         onBack = { detail = null; googleMessage = null },
-                        onFinished = { detail = null; root = 0 },
+                        onRegistrationCompleted = ::markNativeRegistrationCompleted,
+                        onFinished = ::finishNativeRegistration,
                         onLogin = { detail = null; showLogin = true; googleMessage = null },
                         onGoogle = ::startGoogleSignIn,
                         googleBusy = googleBusy, googleMessage = googleMessage)

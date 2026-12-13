@@ -416,7 +416,7 @@ internal fun ProfileActivityCard(
                             overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(4.dp))
                         SautiVerificationBadge(item.verified, item.badgeType,
-                            item.authorName, size = 14.dp)
+                            item.authorName)
                     }
                     com.sautilink.nativeapp.feature.music.NativeMusicIdentity(item.authorHandle,
                         relativePostTime(item.postedAt), item.audio, item.id)

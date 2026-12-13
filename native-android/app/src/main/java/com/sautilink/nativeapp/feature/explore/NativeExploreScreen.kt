@@ -38,6 +38,7 @@ import com.sautilink.nativeapp.ui.components.SautiPostText
 import com.sautilink.nativeapp.ui.text.normalizeExploreQuery
 import com.sautilink.nativeapp.ui.text.limitExploreQueryInput
 import com.sautilink.nativeapp.ui.theme.SautiColors
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
 /** Web-inspired discovery with native keyboard search and existing RLS-secured people/post queries. */
@@ -52,6 +53,8 @@ fun NativeExploreScreen(
     onOpenTrending: (() -> Unit)? = null
 ) {
     val client = remember(auth) { NativeExploreClient(auth) }
+    val follows = rememberExploreFollows(auth)
+    val scope = rememberCoroutineScope()
     var query by rememberSaveable(initialQuery) { mutableStateOf(normalizeExploreQuery(initialQuery)) }
     var committedQuery by rememberSaveable(initialQuery) { mutableStateOf(normalizeExploreQuery(initialQuery)) }
     var searchRevision by remember { mutableIntStateOf(0) }
@@ -68,6 +71,9 @@ fun NativeExploreScreen(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (e: Exception) { error = e.message ?: "Search failed." }
         finally { loading = false }
+    }
+    LaunchedEffect(follows, results.people.map { it.id }, loading) {
+        if (!loading) follows.load(results.people.map { it.id }, retry = true)
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -132,7 +138,7 @@ fun NativeExploreScreen(
                 Row(
                     Modifier.fillMaxWidth()
                         .clickable(enabled = validHandle) { onOpenProfile(person.username) }
-                        .padding(horizontal = 18.dp, vertical = 13.dp),
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -142,7 +148,7 @@ fun NativeExploreScreen(
                             modifier = Modifier.size(48.dp).clip(CircleShape),
                             fallback = { SautiAvatar(initials, Modifier.size(48.dp), SautiColors.Blue) })
                     } else SautiAvatar(initials, Modifier.size(48.dp), SautiColors.Blue)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(person.name, fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.titleSmall, maxLines = 1,
@@ -150,7 +156,7 @@ fun NativeExploreScreen(
                                 overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.width(4.dp))
                             SautiVerificationBadge(person.verified, person.badgeType,
-                                person.name, size = 15.dp)
+                                person.name)
                         }
                         Text("@${person.username}", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -160,13 +166,14 @@ fun NativeExploreScreen(
                         Text("${person.followers} followers",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall)
-                        OutlinedButton(
-                            onClick = { onOpenProfile(person.username) },
-                            enabled = validHandle,
-                            modifier = Modifier.heightIn(min = 44.dp),
-                            shape = RoundedCornerShape(13.dp),
-                            contentPadding = PaddingValues(horizontal = 19.dp, vertical = 0.dp)
-                        ) { Text("View profile") }
+                        ExploreAccountActions(follows.state(person.id), validHandle,
+                            onProfile = { onOpenProfile(person.username) },
+                            onFollow = {
+                                scope.launch {
+                                    if (follows.state(person.id).readFailed) follows.load(listOf(person.id), retry = true)
+                                    else follows.toggle(person)
+                                }
+                            })
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .60f))
@@ -211,7 +218,7 @@ fun NativeExploreScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(post.authorName, fontWeight = FontWeight.SemiBold)
                             SautiVerificationBadge(post.verified, post.badgeType,
-                                post.authorName, size = 15.dp)
+                                post.authorName)
                             Spacer(Modifier.weight(1f))
                             Text(relativePostTime(post.createdAt),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

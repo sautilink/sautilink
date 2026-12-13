@@ -200,7 +200,7 @@ fun NativeMenuScreen(
                                 SautiVerificationBadge(
                                     ownProfile?.verified == true,
                                     ownProfile?.badgeType ?: "standard",
-                                    display, size = 16.dp, profileOwner = true
+                                    display, profileOwner = true
                                 )
                             }
                             Text(

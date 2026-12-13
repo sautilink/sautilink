@@ -156,14 +156,14 @@ internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<Nativ
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(if (owner) "Your story" else author.displayName, color = Color.White, fontWeight = FontWeight.SemiBold,
                                 maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                            SautiVerificationBadge(author.verified, author.badgeType, author.displayName, size = 16.dp, interactive = false)
+                            SautiVerificationBadge(author.verified, author.badgeType, author.displayName, interactive = false)
                         }
                         Text(relativePostTime(story.createdAt), color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.labelSmall)
                     }
                     com.sautilink.nativeapp.ui.components.SautiHeaderAction(if (manuallyPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        if (manuallyPaused) "Resume story" else "Pause story", { manuallyPaused = !manuallyPaused })
-                    if (owner) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Story options", { options = true })
-                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Close, "Close story", onClose)
+                        if (manuallyPaused) "Resume story" else "Pause story", { manuallyPaused = !manuallyPaused }, tint = Color.White)
+                    if (owner) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.MoreHoriz, "Story options", { options = true }, tint = Color.White)
+                    com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Close, "Close story", onClose, tint = Color.White)
                 }
             }
             if (!ready && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
@@ -276,7 +276,7 @@ private fun StoryViewersSheet(auth: StagingAuthClient, storyId: String, onClose:
                         StoryAuthorAvatar(auth, row.author, Modifier.size(42.dp))
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(row.author.displayName, Modifier.weight(1f, fill = false), maxLines = 1, fontWeight = FontWeight.SemiBold)
-                            SautiVerificationBadge(row.author.verified, row.author.badgeType, row.author.displayName, size = 15.dp, interactive = false)
+                            SautiVerificationBadge(row.author.verified, row.author.badgeType, row.author.displayName, interactive = false)
                         }
                         OutlinedButton(onClick = { onClose(); onOpenProfile(row.author.username) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("View profile", style = MaterialTheme.typography.labelSmall) }
                     }

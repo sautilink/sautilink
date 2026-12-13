@@ -20,7 +20,8 @@ import androidx.compose.ui.unit.dp
 /** Shared Back/More navigation chrome, including photographic and video headers. */
 @Composable
 internal fun SautiHeaderAction(icon: ImageVector, description: String, onClick: () -> Unit,
-    modifier: Modifier = Modifier, enabled: Boolean = true, large: Boolean = false) {
+    modifier: Modifier = Modifier, enabled: Boolean = true, large: Boolean = false,
+    overlay: Boolean = large, tint: Color? = null) {
     val interaction = remember { MutableInteractionSource() }
     // Keep a comfortable touch target without making toolbar chrome dominate its title.
     // Shorts deliberately retains its existing 48dp overlay treatment.
@@ -28,9 +29,11 @@ internal fun SautiHeaderAction(icon: ImageVector, description: String, onClick: 
         .clickable(interactionSource = interaction, indication = null, role = Role.Button,
             enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.size(if (large) 48.dp else 34.dp).testTag("header-artwork:$description").sautiActionFeedback(interaction)
-            .clip(CircleShape).background(Color.Black.copy(alpha = .62f)), contentAlignment = Alignment.Center) {
-            SautiIcon(icon, description, Modifier.size(if (large) 24.dp else 20.dp),
-                tint = Color.White.copy(alpha = if (enabled) 1f else .5f))
+            .then(if (overlay) Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .62f)) else Modifier),
+            contentAlignment = Alignment.Center) {
+            val ink = tint ?: if (overlay) Color.White else com.sautilink.nativeapp.ui.theme.sautiChromeInk()
+            SautiIcon(icon, description, Modifier.size(if (large) 24.dp else if (overlay) 20.dp else 22.dp),
+                tint = ink.copy(alpha = if (enabled) 1f else .5f))
         }
     }
 }

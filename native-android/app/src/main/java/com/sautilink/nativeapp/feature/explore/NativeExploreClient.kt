@@ -4,6 +4,8 @@ import com.sautilink.nativeapp.feature.auth.AuthRequestException
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import com.sautilink.nativeapp.feature.home.StagingFeedClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
@@ -57,7 +59,11 @@ class NativeExploreClient(private val auth: StagingAuthClient) {
         catch (_: Exception) { throw AuthRequestException("Could not connect to search.") }
     }
 
-    suspend fun search(rawQuery: String): ExploreResults {
+    suspend fun search(rawQuery: String): ExploreResults = searchInternal(rawQuery, peopleOnly = false)
+
+    suspend fun suggestedPeople(): List<ExplorePerson> = searchInternal("", peopleOnly = true).people
+
+    private suspend fun searchInternal(rawQuery: String, peopleOnly: Boolean): ExploreResults {
         val ownId = auth.account?.id?.takeIf(uuid::matches)
             ?: throw AuthRequestException("Sign in to explore SautiLink.")
         // The wildcard syntax belongs to the app; user input cannot turn into a broad PostgREST pattern.
@@ -74,18 +80,32 @@ class NativeExploreClient(private val auth: StagingAuthClient) {
                 addQueryParameter("select", "muted_id")
             }, token).objects().mapNotNull { it.optString("muted_id").takeIf(uuid::matches) }.toSet()
             val personSelect = "id,username,display_name,bio,followers_count,is_verified,verification_badge_type,avatar_key"
-            val personRows = if (query.isNotBlank()) NativeUserSearch(auth).search(query, 20) else listOf("")
-                .flatMap { column -> rows(url("social_profiles") {
-                    addQueryParameter("select", personSelect)
-                    addQueryParameter("is_discoverable", "eq.true")
-                    addQueryParameter("id", "neq.$ownId")
-                    if (column.isNotBlank()) addQueryParameter(column, "ilike.$pattern")
-                    addQueryParameter("order", "followers_count.desc,created_at.desc")
-                    addQueryParameter("limit", "12")
-                }, token).objects() }
-            val people = personRows.asSequence().filter { it.optString("id") !in blocked }
+            val personRows = if (query.isNotBlank()) NativeUserSearch(auth).search(query, 20) else coroutineScope {
+                // Fetch these explicitly so a lower follower count never excludes a priority profile.
+                // Both reads retain the same discoverability, owner and RLS rules.
+                val priority = async {
+                    rows(url("social_profiles") {
+                        addQueryParameter("select", personSelect)
+                        addQueryParameter("is_discoverable", "eq.true")
+                        addQueryParameter("id", "neq.$ownId")
+                        addQueryParameter("username", "in.(${discoveryPriorityHandles.joinToString(",")})")
+                        addQueryParameter("limit", "4")
+                    }, token).objects()
+                }
+                val popular = async {
+                    rows(url("social_profiles") {
+                        addQueryParameter("select", personSelect)
+                        addQueryParameter("is_discoverable", "eq.true")
+                        addQueryParameter("id", "neq.$ownId")
+                        addQueryParameter("order", "followers_count.desc,created_at.desc")
+                        addQueryParameter("limit", "12")
+                    }, token).objects()
+                }
+                priority.await() + popular.await()
+            }
+            val eligiblePeople = personRows.asSequence().filter { it.optString("id") !in blocked }
                 .filter { query.isNotBlank() || it.optString("id") !in muted }
-                .distinctBy { it.optString("id") }.take(12).map { row ->
+                .distinctBy { it.optString("id") }.map { row ->
                     ExplorePerson(row.optString("id"), row.optString("username"),
                         row.optString("display_name").takeUnless { it.isBlank() || it == "null" }
                             ?: row.optString("username"),
@@ -94,6 +114,11 @@ class NativeExploreClient(private val auth: StagingAuthClient) {
                         row.optString("verification_badge_type", "standard"),
                         row.optString("avatar_key").takeIf { it.isNotBlank() && it != "null" } != null)
                 }.toList()
+            val people = discoveryPeopleOrder(eligiblePeople, query)
+            if (peopleOnly) {
+                if (auth.account?.id != ownId) throw CancellationException("Explore account changed")
+                return@withContext ExploreResults(people, emptyList())
+            }
             if (query.isBlank()) {
                 // Use Home's existing public/RLS/block/mute-aware ranking, not a
                 // chronological list presented as trending or invented metrics.

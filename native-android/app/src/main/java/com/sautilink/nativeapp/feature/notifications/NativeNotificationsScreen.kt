@@ -239,7 +239,7 @@ fun NativeNotificationsScreen(
                                 modifier = Modifier.weight(1f, fill = false),
                                 color = bodyTextColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             SautiVerificationBadge(item.actorVerified, item.actorBadgeType,
-                                item.actorName, size = 16.dp)
+                                item.actorName)
                         }
                             Text(notificationActionCopy(item),
                                 style = MaterialTheme.typography.bodyMedium,

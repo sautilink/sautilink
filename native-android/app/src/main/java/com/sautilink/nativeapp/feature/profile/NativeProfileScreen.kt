@@ -211,7 +211,7 @@ fun NativeProfileScreen(
 
     val profileMenu: @Composable () -> Unit = {
         Box {
-            SautiHeaderAction(Icons.Rounded.MoreHoriz, "More profile options", { moreOpen = true }, enabled = profile != null)
+            SautiHeaderAction(Icons.Rounded.MoreHoriz, "More profile options", { moreOpen = true }, enabled = profile != null, overlay = true)
             DropdownMenu(expanded = moreOpen && ownerRoute, onDismissRequest = { moreOpen = false }) {
                 DropdownMenuItem(text = { Text("Copy profile link") }, leadingIcon = { Icon(Icons.Rounded.Public, null) }, onClick = {
                     moreOpen = false
@@ -274,7 +274,7 @@ fun NativeProfileScreen(
         if (edit || connectionList != null || profile == null) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", {
                 when { edit -> edit = false; connectionList != null -> connectionList = null; else -> onBack?.invoke() }
-            })
+            }, overlay = true)
             Spacer(Modifier.width(12.dp))
             if (edit || connectionList != null) Text(if (edit) "Edit profile" else connectionList.orEmpty().replaceFirstChar { it.uppercase() },
                 style = MaterialTheme.typography.headlineSmall, fontFamily = SautiHeaderFont)
@@ -363,7 +363,7 @@ fun NativeProfileScreen(
                                 ProfileStoryAvatarFrame(active = activeProfileStory, onOpen = { onOpenStories(member.username) }) {
                                     ProfileAvatar(auth, member, 86, revision = refresh)
                                 }
-                            }, back = { SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { onBack?.invoke() }) },
+                            }, back = { SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { onBack?.invoke() }, overlay = true) },
                                 more = profileMenu)
                             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {

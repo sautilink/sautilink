@@ -1184,7 +1184,7 @@ private fun RealPostCard(
                             modifier = Modifier.weight(1f, fill = false),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         SautiVerificationBadge(post.verified, post.badgeType,
-                            post.authorName, size = 16.dp)
+                            post.authorName)
                     }
                     com.sautilink.nativeapp.feature.music.NativeMusicIdentity(
                         post.authorHandle, relativePostTime(post.createdAt), post.audio, post.id, showTimestamp = true)

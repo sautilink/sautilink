@@ -217,8 +217,7 @@ private fun PostCard(post: DemoPost, onOpenProfile: () -> Unit, onOpenMedia: (In
                         Text(post.name, style = MaterialTheme.typography.titleMedium)
                         if (post.verified) {
                             Spacer(Modifier.width(5.dp))
-                            SautiVerificationBadge(true, "standard", post.name,
-                                size = 16.dp, interactive = false)
+                            SautiVerificationBadge(true, "standard", post.name, interactive = false)
                         }
                     }
                     Text(post.meta, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

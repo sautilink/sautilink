@@ -303,7 +303,7 @@ fun PremiumVideosScreen(onBack: () -> Unit, onOpenMedia: (Int) -> Unit, onNotice
         }
         Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 7.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBackIosNew, "Back", onBack)
+            com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBackIosNew, "Back", onBack, overlay = true)
             Spacer(Modifier.weight(1f))
             Text("Short Videos", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))

@@ -65,7 +65,7 @@ internal fun PostCommentContent(
                             else Modifier),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, lineHeight = 18.sp),
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    SautiVerificationBadge(comment.verified, comment.badgeType, comment.author, size = 14.dp)
+                    SautiVerificationBadge(comment.verified, comment.badgeType, comment.author)
                     Text(relativePostTime(comment.createdAt), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)

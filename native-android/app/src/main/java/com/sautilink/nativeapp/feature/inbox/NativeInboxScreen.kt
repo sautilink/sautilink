@@ -474,7 +474,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                             maxLines = 1, softWrap = false,
                             overflow = TextOverflow.Ellipsis)
                         active?.conversation?.let { peer ->
-                            SautiVerificationBadge(peer.verified, peer.badgeType, peer.name, size = 17.dp)
+                            SautiVerificationBadge(peer.verified, peer.badgeType, peer.name)
                         }
                     }
                     val status = peerActivity.label(peerOnline, peerTyping)
@@ -901,7 +901,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(account.name, fontWeight = FontWeight.SemiBold)
                             SautiVerificationBadge(account.verified, account.badgeType,
-                                account.name, size = 15.dp)
+                                account.name)
                         }
                         Text("@${account.handle}", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -924,12 +924,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.Edit, "New message", { error = null; newConversation = true }, enabled = auth.account != null)
         }
         NativeSearchField(query, { query = it.take(80) }, Modifier.fillMaxWidth().padding(horizontal = 18.dp), placeholder = "Search conversations")
-        Row(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !unreadOnly, onClick = { unreadOnly = false }, shape = SautiShape.Pill,
-                leadingIcon = { Icon(Icons.Rounded.Forum, null, Modifier.size(18.dp), selected = !unreadOnly) }, label = { Text("All") })
-            FilterChip(selected = unreadOnly, onClick = { unreadOnly = true }, shape = SautiShape.Pill,
-                leadingIcon = { Icon(Icons.Rounded.MarkEmailUnread, null, Modifier.size(18.dp), selected = unreadOnly) }, label = { Text("Unread") })
-        }
+        NativeInboxFilters(unreadOnly, { unreadOnly = it })
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (auth.account == null) {
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -958,36 +953,19 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(shown, key = { it.id }) { item ->
-                    Row(Modifier.fillMaxWidth().clickable { selectedId = item.id }.padding(horizontal = 18.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NativeInboxConversationRow(item, onClick = { selectedId = item.id }) {
                         val initials = item.name.split(" ").filter { it.isNotBlank() }
                             .take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "SL" }
                         if (item.hasAvatar && item.handle.isNotBlank()) {
                             AuthorizedImage(auth, "/api/profile-media/${item.handle}/avatar",
-                                "Profile picture", Modifier.size(54.dp).clip(CircleShape),
-                                fallback = { SautiAvatar(initials, Modifier.size(54.dp), SautiColors.Blue) })
-                        } else SautiAvatar(initials, Modifier.size(54.dp), SautiColors.Blue)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(item.name, style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false))
-                                SautiVerificationBadge(item.verified, item.badgeType,
-                                    item.name, size = 15.dp)
-                            }
-                            Text("@${item.handle}" + if (item.muted) " · Muted" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(dmConversationPreview(item.latestBody), maxLines = 1,
-                                style = MaterialTheme.typography.bodyMedium,
-                                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (item.unread > 0) Badge { Text(item.unread.coerceAtMost(99).toString()) }
+                                "Profile picture", Modifier.size(48.dp).clip(CircleShape),
+                                fallback = { SautiAvatar(initials, Modifier.size(48.dp), SautiColors.Blue) })
+                        } else SautiAvatar(initials, Modifier.size(48.dp), SautiColors.Blue)
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(Modifier.padding(start = 76.dp), thickness = .5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
                 }
+
             }
         }
     }

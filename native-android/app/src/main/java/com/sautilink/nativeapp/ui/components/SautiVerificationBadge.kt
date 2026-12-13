@@ -19,14 +19,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sautilink.nativeapp.R
 
-/** The original SautiLink PNG artwork, with status and type always supplied by the server. */
+/** Original artwork with server-supplied status/type. Inline author names share a compact
+ * 14dp badge; large profile headings can explicitly opt into a larger size. */
 @Composable
 fun SautiVerificationBadge(
     verified: Boolean,
     badgeType: String,
     displayName: String,
     modifier: Modifier = Modifier,
-    size: Dp = 16.dp,
+    size: Dp = 14.dp,
     profileOwner: Boolean = false,
     interactive: Boolean = true,
     onDarkSurface: Boolean? = null,

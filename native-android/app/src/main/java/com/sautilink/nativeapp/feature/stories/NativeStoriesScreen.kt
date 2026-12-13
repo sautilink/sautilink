@@ -193,7 +193,7 @@ private fun StoryPreviewCard(auth: StagingAuthClient, group: NativeStoryGroup, s
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(if (own) "Your story" else group.author.displayName, color = Color.White, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                SautiVerificationBadge(group.author.verified, group.author.badgeType, group.author.displayName, size = 15.dp, interactive = false)
+                SautiVerificationBadge(group.author.verified, group.author.badgeType, group.author.displayName, interactive = false)
             }
             Text("${group.stories.size} ${if (group.stories.size == 1) "moment" else "moments"}", color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.labelSmall)
         }

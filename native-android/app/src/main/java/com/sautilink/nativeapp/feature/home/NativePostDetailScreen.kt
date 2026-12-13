@@ -173,7 +173,7 @@ fun NativePostDetailScreen(
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.width(5.dp))
                                     SautiVerificationBadge(item.verified, item.badgeType,
-                                        item.authorName, size = 16.dp)
+                                        item.authorName)
                                 }
                                 com.sautilink.nativeapp.feature.music.NativeMusicIdentity(
                                     item.authorHandle, relativePostTime(item.createdAt), item.audio, item.id)
