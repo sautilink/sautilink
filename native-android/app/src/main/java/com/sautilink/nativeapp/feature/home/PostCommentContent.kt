@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import com.sautilink.nativeapp.ui.components.SautiAvatar
-import com.sautilink.nativeapp.ui.components.SautiEntityText
+import com.sautilink.nativeapp.ui.components.SautiCommentText
 import com.sautilink.nativeapp.ui.components.SautiIcon as Icon
 import com.sautilink.nativeapp.ui.components.SautiVerificationBadge
 import com.sautilink.nativeapp.ui.theme.SautiColors
@@ -89,7 +89,7 @@ internal fun PostCommentContent(
                     }
                 }
             }
-            SautiEntityText(comment.body,
+            SautiCommentText(comment.body,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp),
                 maxLines = maxBodyLines, overflow = TextOverflow.Ellipsis)
             actions()

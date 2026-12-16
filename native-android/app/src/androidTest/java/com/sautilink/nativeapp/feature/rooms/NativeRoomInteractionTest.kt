@@ -25,6 +25,12 @@ import org.junit.Test
 /** Real Room bubbles/composer, isolated from the signed-in account and all writes. */
 class NativeRoomInteractionTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun roomComposerStopsAtFiveHundredUnicodeCharactersWithoutPosting() {
+        compose.setContent { Fixture() }
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextReplacement("😀".repeat(501))
+        field.assertTextContains("😀".repeat(500))
+    }
     private val room = NativeRoom(java.util.UUID.randomUUID().toString(),
         "00000000-0000-4000-8000-000000000002", "room-fixture", "Room fixture", "",
         "open", "owner", null)

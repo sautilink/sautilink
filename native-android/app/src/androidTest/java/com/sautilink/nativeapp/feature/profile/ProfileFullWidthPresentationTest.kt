@@ -31,7 +31,7 @@ import org.junit.Test
 class ProfileFullWidthPresentationTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun fullWidthCoverKeepsSixteenByNineAndItsControlsStayOnThePhotograph() {
+    @Test fun fullWidthCoverKeepsThreeByOneAndItsControlsStayOnThePhotograph() {
         var back = 0; var more = 0
         compose.setContent { SautiTheme(darkTheme = false) {
             Box(Modifier.width(320.dp).testTag("frame")) {
@@ -45,7 +45,7 @@ class ProfileFullWidthPresentationTest {
         val cover = compose.onNodeWithTag("profile-cover").getUnclippedBoundsInRoot()
         assertEquals(frame.left.value, cover.left.value, .1f)
         assertEquals(frame.right.value, cover.right.value, .1f)
-        assertEquals(180f, (cover.bottom - cover.top).value, .5f)
+        assertEquals(320f / 3f, (cover.bottom - cover.top).value, .5f)
         listOf("Back", "More").forEach { label ->
             val bounds = compose.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
             assertEquals(48f, (bounds.right - bounds.left).value, .5f)
@@ -68,6 +68,21 @@ class ProfileFullWidthPresentationTest {
         compose.runOnIdle { dark = true }
         val value = pixel()
         assertTrue(android.graphics.Color.red(value) < 40 && android.graphics.Color.green(value) < 40)
+    }
+
+    @Test fun coverExportMatchesTheThreeByOneCropWithoutStretchingAndAvatarStaysSquare() {
+        val source = android.graphics.Bitmap.createBitmap(1500, 1500, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            val crop = profileCropSourceRect(source, "header", 1f, 0f, 0f)
+            assertEquals(1500, crop.width()); assertEquals(500, crop.height())
+            assertEquals(500, crop.top)
+            val encoded = croppedProfileJpeg(source, "header", 1f, 0f, 0f)
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(encoded, 0, encoded.size, bounds)
+            assertEquals(1500, bounds.outWidth); assertEquals(500, bounds.outHeight)
+            val avatar = profileCropSourceRect(source, "avatar", 1f, 0f, 0f)
+            assertEquals(avatar.width(), avatar.height())
+        } finally { source.recycle() }
     }
 
     @Test fun ownAndViewerLoadingHeadersDoNotFlashMyProfileOrProfileTitles() {

@@ -11,14 +11,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
-/** Full-width 16:9 cover; avatar overlaps the cover without rounding/cropping its edges. */
+/** One ratio for the full-width header, crop preview and exported cover pixels. */
+internal const val PROFILE_COVER_WIDTH = 1500
+internal const val PROFILE_COVER_HEIGHT = 500
+internal const val PROFILE_COVER_ASPECT = PROFILE_COVER_WIDTH.toFloat() / PROFILE_COVER_HEIGHT
+
+/** Full-width 3:1 cover; avatar overlaps the photograph without rounding its edges. */
 @Composable
 internal fun ProfileCoverHeader(cover: @Composable BoxScope.() -> Unit,
-    avatar: @Composable () -> Unit, back: @Composable () -> Unit, more: @Composable () -> Unit) {
+    avatar: @Composable () -> Unit, back: @Composable () -> Unit, more: @Composable () -> Unit,
+    coverModifier: Modifier = Modifier) {
     Box(Modifier.fillMaxWidth().testTag("profile-cover-header")) {
         Column {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).testTag("profile-cover")
-                .background(MaterialTheme.colorScheme.primaryContainer), content = cover)
+            Box(Modifier.fillMaxWidth().aspectRatio(PROFILE_COVER_ASPECT).testTag("profile-cover")
+                .background(MaterialTheme.colorScheme.primaryContainer).then(coverModifier), content = cover)
             Spacer(Modifier.height(47.dp))
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween,

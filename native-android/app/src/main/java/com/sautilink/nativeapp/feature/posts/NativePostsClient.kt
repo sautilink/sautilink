@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.posts
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.feature.auth.AuthRequestException
 import com.sautilink.nativeapp.feature.auth.SautiBackend
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
@@ -64,7 +65,7 @@ class NativePostsClient(private val auth: StagingAuthClient) {
     private fun validBody(body: String, mediaCount: Int = 0): String {
         val normalized = body.trim()
         if (normalized.isEmpty() && mediaCount == 0) throw AuthRequestException("Write something or add media before publishing.")
-        if (normalized.length > 2000) throw AuthRequestException("Post text must be 2,000 characters or fewer.")
+        ContentLimits.postProblem(normalized)?.let { throw AuthRequestException(it) }
         return normalized
     }
 

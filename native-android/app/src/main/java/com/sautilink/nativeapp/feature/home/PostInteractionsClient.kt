@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.home
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.feature.auth.AuthRequestException
 import com.sautilink.nativeapp.feature.auth.SautiBackend
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
@@ -340,7 +341,7 @@ class PostInteractionsClient(private val auth: StagingAuthClient) {
     suspend fun sendComment(id: String, message: String, requestId: String): String {
         val postId = checkedPostId(id)
         val text = message.trim()
-        if (text.isEmpty() || text.length > 500) throw AuthRequestException("Comment must be 1–500 characters.")
+        if (text.isEmpty() || ContentLimits.count(text) > ContentLimits.COMMENT) throw AuthRequestException("Comment must be 1–500 characters.")
         if (!postIdPattern.matches(requestId)) throw AuthRequestException("Invalid comment request.")
         val (_, token) = writingAccess()
         return withContext(Dispatchers.IO) {
@@ -358,7 +359,7 @@ class PostInteractionsClient(private val auth: StagingAuthClient) {
     suspend fun editOwnComment(comment: NativePostComment, message: String): NativePostComment {
         val id = checkedPostId(comment.id)
         val text = message.trim()
-        if (text.isEmpty() || text.length > 500) throw AuthRequestException("Comment must be 1–500 characters.")
+        if (text.isEmpty() || ContentLimits.count(text) > ContentLimits.COMMENT) throw AuthRequestException("Comment must be 1–500 characters.")
         val (account, token) = writingAccess()
         if (account != comment.authorId || comment.editCount > 0) throw AuthRequestException("This comment cannot be edited again.")
         return withContext(Dispatchers.IO) {

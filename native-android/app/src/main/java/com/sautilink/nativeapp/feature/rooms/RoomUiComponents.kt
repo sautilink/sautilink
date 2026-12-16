@@ -347,7 +347,7 @@ internal fun RoomPostCard(auth: StagingAuthClient, post: NativeRoomPost, state: 
                         SautiPostGestureSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
                             onLike = likeGesture, onTap = { menu = true }, tapLabel = "Message options",
                             onLongPress = { menu = true }) {
-                            SautiPostText(post.body, style = MaterialTheme.typography.bodyMedium)
+                            SautiPostCaption(post.body, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     if (post.media.isNotEmpty()) Box(Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(13.dp))) {

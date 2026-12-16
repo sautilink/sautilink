@@ -4,6 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AuthorizedImageContinuityTest {
+    @Test fun profileImagesReuseOnlyExactSlotsAndAvatarsDecodeForTheirDisplaySize() {
+        assertEquals("avatar", profileImageSlot("/api/profile-media/ester/avatar?v=a1-0"))
+        assertEquals("header", profileImageSlot("/api/profile-media/ester/header"))
+        assertTrue(imageContinuityRoute("/api/profile-media/ester/header?v=123"))
+        listOf("https://sautilink.com/api/profile-media/ester/avatar", "/api/profile-media/ester/avatar?review=1",
+            "/api/profile-media/ester/private", "/api/profile-media/ester/avatar/../header",
+            "/api/profile-media/ester/avatar#fragment").forEach { assertNull(it, profileImageSlot(it)) }
+        assertEquals(384, imageContinuityDecodeWidth("/api/profile-media/ester/avatar", 1080))
+        assertEquals(1080, imageContinuityDecodeWidth("/api/profile-media/ester/header", 1080))
+    }
+    @Test fun retainedSeenPixelsDoNotExpireWhileReadingAndStillClearOnSessionChange() {
+        val cache = SessionImagePreviewCache<String>(8, { 1 }, Long.MAX_VALUE)
+        val stamp = cache.activate("owner:session")
+        cache.put("owner:session", stamp, "cover", "sharp pixels", 1)
+        assertEquals("sharp pixels", cache.get("owner:session", stamp, "cover", 3_600_000))
+        cache.activate("other:session")
+        assertNull(cache.get("owner:session", stamp, "cover", 3_600_001))
+    }
     @Test fun portraitDecodeKeepsEnoughPixelsInsteadOfHalvingBelowDisplayWidth() {
         assertEquals(ImageDecodeSize(960, 1707, 1), imageDecodeSize(960, 1707, 1080, 3072))
         val large = imageDecodeSize(3072, 5461, 1080, 3072)

@@ -199,7 +199,7 @@ fun NativePostDetailScreen(
                         com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(Modifier.fillMaxWidth().then(if (item.media.isEmpty()) Modifier.nativePostView(item.id, item.authorId, false) else Modifier).padding(start = 14.dp, end = 14.dp,
                             bottom = if (item.media.isEmpty()) 4.dp else 10.dp),
                             onLike = if (auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
-                            com.sautilink.nativeapp.ui.components.SautiPostText(item.body,
+                            com.sautilink.nativeapp.ui.components.SautiPostCaption(item.body,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp))
                         }
                     }

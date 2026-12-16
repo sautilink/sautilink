@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.rooms
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.feature.auth.AuthRequestException
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import com.sautilink.nativeapp.feature.home.FeedMedia
@@ -347,7 +348,7 @@ class NativeRoomsClient(auth: StagingAuthClient) {
         if (!room.canPost) throw AuthRequestException("Room posting is available only to permitted members.")
         val body = bodyValue.trim()
         if (body.isBlank() && media.isEmpty()) throw AuthRequestException("Write something or add media before posting.")
-        if (bodyValue.length > 2000) throw AuthRequestException("Room post text must be 2,000 characters or fewer.")
+        if (ContentLimits.count(bodyValue.trim()) > ContentLimits.MESSAGE) throw AuthRequestException("Room messages must be 500 characters or fewer.")
         if (replyToId != null && !uuid.matches(replyToId)) throw AuthRequestException("The replied-to message is unavailable.")
         if (!uuid.matches(clientRequestId)) throw AuthRequestException("Invalid post request. Reopen the composer.")
         if (media.size > NativeRoomRules.MAX_MESSAGE_ATTACHMENTS || media.map { it.id.lowercase(Locale.ROOT) }.distinct().size != media.size ||

@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.stickers
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -48,7 +49,7 @@ internal fun stickerCaption(value: TextFieldValue): TextFieldValue {
 internal fun editStickerCaption(original: String, caption: TextFieldValue, limit: Int): TextFieldValue {
     val attachments = draftStickerPattern.findAll(original).map { it.value }.toList()
     val suffix = if (attachments.isEmpty()) "" else "\n" + attachments.joinToString(" ")
-    val text = caption.text.take((limit - suffix.length).coerceAtLeast(0))
+    val text = ContentLimits.clip(caption.text, (limit - ContentLimits.count(suffix)).coerceAtLeast(0))
         .let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
     return TextFieldValue(text + suffix, TextRange(caption.selection.start.coerceAtMost(text.length),
         caption.selection.end.coerceAtMost(text.length)), caption.composition?.takeIf { it.end <= text.length })

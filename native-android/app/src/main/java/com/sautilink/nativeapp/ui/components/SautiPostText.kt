@@ -6,7 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -101,22 +102,43 @@ fun SautiPostText(text: String, modifier: Modifier = Modifier,
         tapToExpand=tapToExpand,onExpandedChange=onExpandedChange)
 }
 
+/** Post captions alone collapse; bios, comments, chat messages and Shorts keep their own layout. */
+@Composable
+fun SautiPostCaption(text: String, modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified, style: TextStyle = LocalTextStyle.current,
+    maxLines: Int = 3, overflow: TextOverflow = TextOverflow.Ellipsis,
+    linkEntities: Boolean = true, expandedMaxHeight: Dp = Dp.Infinity) {
+    SautiPostText(text, modifier, color, style, maxLines, overflow, linkEntities,
+        expandedMaxHeight = expandedMaxHeight)
+}
+
 /** Bio/comment text stays literal: formatting markers in these fields are never removed. */
 @Composable
 fun SautiEntityText(text: String, modifier: Modifier = Modifier,
     color: Color = Color.Unspecified, style: TextStyle = LocalTextStyle.current,
     maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip,
-    linkSocialEntities: Boolean = true, renderStickers: Boolean = true) {
+    linkSocialEntities: Boolean = true, renderStickers: Boolean = true,
+    expandedMaxHeight: Dp? = null) {
     if (renderStickers && com.sautilink.nativeapp.feature.stickers.hasStickerTokens(text)) {
         com.sautilink.nativeapp.feature.stickers.NativeStickerText(text, modifier) { part ->
             SautiEntityText(part, color = color, style = style, maxLines = maxLines,
-                overflow = overflow, linkSocialEntities = linkSocialEntities, renderStickers = false)
+                overflow = overflow, linkSocialEntities = linkSocialEntities, renderStickers = false,
+                expandedMaxHeight = expandedMaxHeight)
         }
         return
     }
     val literal = remember(text) { buildAnnotatedString { append(text) } }
     SautiEntityTextContent(literal, modifier, color, style, maxLines, overflow,
-        linkEntities = true, linkSocialEntities = linkSocialEntities)
+        linkEntities = true, linkSocialEntities = linkSocialEntities, expandedMaxHeight = expandedMaxHeight)
+}
+
+/** Comments remain literal and keep mention/email links while offering the same compact preview. */
+@Composable
+fun SautiCommentText(text: String, modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified, style: TextStyle = LocalTextStyle.current,
+    maxLines: Int = 3, overflow: TextOverflow = TextOverflow.Ellipsis) {
+    SautiEntityText(text, modifier, color, style, minOf(maxLines, 3), overflow,
+        expandedMaxHeight = Dp.Infinity)
 }
 
 @Composable
@@ -165,9 +187,12 @@ private fun ExpandablePostText(text: AnnotatedString, modifier: Modifier, color:
     tapToExpand:Boolean,onExpandedChange:((Boolean)->Unit)?) {
     var expanded by rememberSaveable(text.text) { mutableStateOf(false) }
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier) {
-        val size = Constraints(maxWidth = constraints.maxWidth)
-        val overflows = remember(text, style, lines, size, measurer) {
+    var availableWidth by remember(text.text) { mutableStateOf(0) }
+    // Chat bubbles ask children for intrinsic width. BoxWithConstraints cannot answer
+    // those queries; a plain Box measures naturally and reports its final width instead.
+    Box(modifier.onSizeChanged { if (availableWidth != it.width) availableWidth = it.width }) {
+        val size = Constraints(maxWidth = availableWidth.coerceAtLeast(1))
+        val overflows = if (availableWidth == 0) false else {
             val layout = measurer.measure(text, style, overflow = TextOverflow.Ellipsis, maxLines = lines,
                 constraints = size)
             layout.hasVisualOverflow || layout.isLineEllipsized(layout.lineCount - 1)
@@ -192,14 +217,16 @@ private fun ExpandablePostText(text: AnnotatedString, modifier: Modifier, color:
                     styles = TextLinkStyles(style = SpanStyle(fontWeight = FontWeight.SemiBold)),
                     linkInteractionListener = { expanded = false }), start, length)
             }
-            Text(linked, Modifier.heightIn(max = expandedMaxHeight).verticalScroll(rememberScrollState()),
+            Text(linked, if (expandedMaxHeight == Dp.Infinity) Modifier else
+                Modifier.heightIn(max = expandedMaxHeight).verticalScroll(rememberScrollState()),
                 color = color, style = style)
         } else if (overflows) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(text, Modifier.weight(1f), color = color, style = style,
                     maxLines = lines, overflow = TextOverflow.Ellipsis)
-                Text("See more", Modifier.clickable(role = Role.Button) { expanded = true }.padding(start = 4.dp),
-                    color = color, style = style, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("...see more", Modifier.clickable(role = Role.Button, onClickLabel = "Expand caption") { expanded = true }.padding(start = 4.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = style,
+                    fontWeight = FontWeight.Normal, maxLines = 1)
             }
         } else {
             Text(text, color = color, style = style, maxLines = lines)

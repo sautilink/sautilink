@@ -1078,7 +1078,7 @@ private fun FeedPostBodyAndMedia(post: StagingFeedPost, auth: StagingAuthClient,
         com.sautilink.nativeapp.feature.music.NativeTextPostSoundSurface(post.id, post.audio != null && post.media.isEmpty()) {
         com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(
             Modifier.fillMaxWidth().then(if (post.media.isEmpty()) Modifier.nativePostView(post.id, post.authorId, false) else Modifier), onLike = onDoubleTapLike) {
-            com.sautilink.nativeapp.ui.components.SautiPostText(post.body,
+            com.sautilink.nativeapp.ui.components.SautiPostCaption(post.body,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
                 modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp,
                     bottom = if (post.media.isEmpty()) 4.dp else 10.dp))

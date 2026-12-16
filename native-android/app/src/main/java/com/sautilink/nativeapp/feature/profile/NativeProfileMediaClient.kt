@@ -78,6 +78,7 @@ internal class NativeProfileMediaClient(private val auth: StagingAuthClient) {
             confirmed.optInt("width") <= 0 || confirmed.optInt("height") <= 0) {
             throw AuthRequestException("Photo update could not be confirmed. Refresh your profile.")
         }
+        com.sautilink.nativeapp.feature.home.AuthorizedImageContinuity.clearProfiles(auth)
     }
 
     suspend fun remove(slot: String) {
@@ -85,6 +86,7 @@ internal class NativeProfileMediaClient(private val auth: StagingAuthClient) {
         api("/api/profile-media/remove", "POST",
             JSONObject().put("slot", slot).toString()
                 .toRequestBody("application/json; charset=utf-8".toMediaType()))
+        com.sautilink.nativeapp.feature.home.AuthorizedImageContinuity.clearProfiles(auth)
     }
 }
 
@@ -138,7 +140,7 @@ internal suspend fun decodeProfileCropSource(context: Context, uri: Uri): Bitmap
 internal fun profileCropSourceRect(
     bitmap: Bitmap, slot: String, zoom: Float, panX: Float, panY: Float
 ): android.graphics.Rect {
-    val aspect = if (slot == "avatar") 1f else 1440f / 540f
+    val aspect = if (slot == "avatar") 1f else PROFILE_COVER_ASPECT
     val cropW = minOf(bitmap.width.toFloat(), bitmap.height * aspect) / zoom.coerceIn(1f, 3f)
     val cropH = cropW / aspect
     val centerX = bitmap.width / 2f + panX.coerceIn(-1f, 1f) * (bitmap.width - cropW) / 2f
@@ -151,8 +153,8 @@ internal fun profileCropSourceRect(
 }
 
 internal fun croppedProfileJpeg(bitmap: Bitmap, slot: String, zoom: Float, panX: Float, panY: Float): ByteArray {
-    val width = if (slot == "avatar") 1000 else 1440
-    val height = if (slot == "avatar") 1000 else 540
+    val width = if (slot == "avatar") 1000 else PROFILE_COVER_WIDTH
+    val height = if (slot == "avatar") 1000 else PROFILE_COVER_HEIGHT
     val src = profileCropSourceRect(bitmap, slot, zoom, panX, panY)
     val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(output)

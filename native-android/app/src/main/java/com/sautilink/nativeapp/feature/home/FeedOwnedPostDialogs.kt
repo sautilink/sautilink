@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.home
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -37,14 +38,17 @@ internal fun FeedEditPostDialog(post: NativeOwnPost?, body: String, loading: Boo
                 OutlinedTextField(stickerCaption(TextFieldValue(body)).text,
                     { onBodyChange(editStickerCaption(body, TextFieldValue(it), 2000).text) },
                     label = { Text("Caption") }, minLines = 3, maxLines = 8, enabled = !busy,
-                    supportingText = { Text("${body.length}/2000") })
+                    supportingText = { Column {
+                        Text("${ContentLimits.count(body)}/2000")
+                        ContentLimits.postProblem(body)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    } })
                 NativeStickerDraftPreview(body, !busy, onBodyChange)
             } else if (post != null) Text(if (post.editCount > 0) "This post has already used its edit."
                 else "Only posts with an existing caption can be edited.")
             if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
         } },
         confirmButton = { TextButton(onClick = onSave, enabled = editable && !loading && !busy && online &&
-            body.trim().isNotEmpty() && body.trim().length <= 2000 && body.trim() != post?.body) { Text(if (busy) "Saving…" else "Save changes") } },
+            body.trim().isNotEmpty() && ContentLimits.postProblem(body) == null && body.trim() != post?.body) { Text(if (busy) "Saving…" else "Save changes") } },
         dismissButton = { TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel") } })
 }
 

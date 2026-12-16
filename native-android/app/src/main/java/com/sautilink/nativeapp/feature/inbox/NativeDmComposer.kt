@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.inbox
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -49,7 +50,7 @@ internal fun NativeDmComposer(draft: String, onChange: (String) -> Unit, sending
                 .border(.6.dp,if(dark) Color(0xFF44525A) else Color(0xFFD0D4D7),RoundedCornerShape(22.dp)),
                 verticalAlignment=Alignment.Bottom) {
                 BasicTextField(caption,{ next ->
-                    onChange(editStickerCaption(draft,TextFieldValue(next),4000).text)
+                    onChange(editStickerCaption(draft,TextFieldValue(next),ContentLimits.MESSAGE).text)
                 },modifier=Modifier.weight(1f).heightIn(min=36.dp,max=132.dp).testTag("dm-composer-field")
                     .padding(start=12.dp,top=7.dp,bottom=7.dp),enabled=!sending,
                     textStyle=MaterialTheme.typography.bodyMedium.copy(fontSize=16.sp,lineHeight=21.sp,color=ink),
@@ -58,7 +59,7 @@ internal fun NativeDmComposer(draft: String, onChange: (String) -> Unit, sending
                     decorationBox={ input -> Box { if(caption.isEmpty()) Text("Message",color=ink.copy(alpha=.45f),
                         fontSize=16.sp,lineHeight=21.sp); input() } })
                 NativeStickerButton(!sending && mediaEnabled,Modifier.size(36.dp),artwork={NativeDmStickerGlyph(ink)}) { token ->
-                    val wire=insertNativeSticker(TextFieldValue(draft,TextRange(draft.length)),token,4000)
+                    val wire=insertNativeSticker(TextFieldValue(draft,TextRange(draft.length)),token,ContentLimits.MESSAGE)
                     onChange(wire.text)
                 }
             }

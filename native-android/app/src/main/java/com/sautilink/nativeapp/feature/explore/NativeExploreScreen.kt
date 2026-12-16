@@ -34,7 +34,7 @@ import com.sautilink.nativeapp.ui.components.SautiAvatar
 import com.sautilink.nativeapp.ui.components.SautiExploreSkeleton
 import com.sautilink.nativeapp.ui.components.SautiVerificationBadge
 import com.sautilink.nativeapp.ui.components.SautiEntityText
-import com.sautilink.nativeapp.ui.components.SautiPostText
+import com.sautilink.nativeapp.ui.components.SautiPostCaption
 import com.sautilink.nativeapp.ui.text.normalizeExploreQuery
 import com.sautilink.nativeapp.ui.text.limitExploreQueryInput
 import com.sautilink.nativeapp.ui.theme.SautiColors
@@ -226,7 +226,7 @@ fun NativeExploreScreen(
                         }
                         com.sautilink.nativeapp.feature.music.NativeMusicIdentity(post.authorHandle,
                             relativePostTime(post.createdAt), post.audio, post.id, showTimestamp = false)
-                        SautiPostText(post.body.ifBlank { "Media post" },
+                        SautiPostCaption(post.body.ifBlank { "Media post" },
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
                             maxLines = 5, overflow = TextOverflow.Ellipsis)
                         val totals = listOfNotNull(

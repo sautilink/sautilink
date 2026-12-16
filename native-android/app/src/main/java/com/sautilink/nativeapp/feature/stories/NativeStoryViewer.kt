@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.stories
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -152,7 +153,7 @@ internal fun NativeStoryViewer(auth: StagingAuthClient, stories: List<Pair<Nativ
                 else -> NativeStoryPolicy.progress(position, duration)
             } }, owner = owner, following = followState.following, followBusy = followState.pending,
             liked = reaction == "love", busy = busy || !ready || error != null, caption = caption,
-            viewers = viewerCount, draft = draft, error = actionError, onDraft = { draft = it.take(3500) },
+            viewers = viewerCount, draft = draft, error = actionError, onDraft = { draft = ContentLimits.clip(it, ContentLimits.MESSAGE) },
             onFocus = { replyFocused = it }, onSend = ::sendReply,
             onFollow = { scope.launch {
                 follows.toggle(com.sautilink.nativeapp.feature.explore.ExplorePerson(author.id, author.username,

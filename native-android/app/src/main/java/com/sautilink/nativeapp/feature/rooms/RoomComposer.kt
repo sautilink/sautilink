@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.rooms
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.feature.stickers.*
 import android.graphics.Bitmap
 import android.os.Build
@@ -132,11 +133,11 @@ internal fun RoomInlineComposer(
                     color = colors.surfaceContainer, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .4f))) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         com.sautilink.nativeapp.feature.stickers.NativeStickerButton(!publishing) { token ->
-                            draft.edit(com.sautilink.nativeapp.feature.stickers.insertNativeSticker(draft.editor, token, 2000))
+                            draft.edit(com.sautilink.nativeapp.feature.stickers.insertNativeSticker(draft.editor, token, 500))
                         }
                         BasicTextField(stickerCaption(text), { input ->
                             panel = null
-                            draft.edit(editStickerCaption(text.text, input, 2000))
+                            draft.edit(editStickerCaption(text.text, input, 500))
                         }, enabled = !publishing,
                             modifier = Modifier.weight(1f).focusRequester(focusRequester)
                                 .onFocusChanged { if (it.isFocused) panel = null },
@@ -238,7 +239,7 @@ private fun RoomMessageTools(draft: RoomDraft, publishing: Boolean) {
                 IconButton(onClick = {
                     val value = draft.editor
                     insertPostFormatting(value.text, value.selection.start, value.selection.end, format)?.let {
-                        draft.edit(boundedRoomEditor(TextFieldValue(it.text, TextRange(it.selectionStart, it.selectionEnd)), 2000))
+                        draft.edit(boundedRoomEditor(TextFieldValue(it.text, TextRange(it.selectionStart, it.selectionEnd)), 500))
                     }
                 }, enabled = !publishing && !draft.editor.selection.collapsed) {
                     Icon(when (format) {
@@ -325,12 +326,12 @@ private fun RoomAttachmentDetails(item: RoomDraftMedia, publishing: Boolean, onD
 
 private fun roomDraftReady(draft: RoomDraft): Boolean =
     (draft.editor.text.isNotBlank() || draft.media.isNotEmpty()) &&
-        draft.editor.text.length <= 2000 && !draft.uploading &&
+        ContentLimits.count(draft.editor.text) <= ContentLimits.MESSAGE && !draft.uploading &&
         draft.media.all { it.ready != null && it.alt.length <= 1000 }
 
 private fun boundedRoomEditor(value: TextFieldValue, maxLength: Int): TextFieldValue {
-    if (value.text.length <= maxLength) return value
-    val text = value.text.take(maxLength)
+    if (ContentLimits.count(value.text) <= maxLength) return value
+    val text = ContentLimits.clip(value.text, maxLength)
     return TextFieldValue(text, TextRange(value.selection.start.coerceAtMost(text.length),
         value.selection.end.coerceAtMost(text.length)))
 }

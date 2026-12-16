@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.auth
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.ui.text.DisplayNamePolicy
 import com.sautilink.nativeapp.ui.components.displayNameLimitHint
 
@@ -39,8 +40,8 @@ private fun birthDateOk(value: String) = signupBirthDateIso(value) != null
 private fun signupValidation(username: String, name: String, email: String, password: String,
                              phone: String, birthDate: String): String? {
     val handle = username.trim().lowercase().removePrefix("@")
-    if (!Regex("^[a-z0-9][a-z0-9._]{2,29}$").matches(handle) || handle in reservedNames)
-        return "Choose a username with 3–30 lowercase letters, numbers, dots or underscores (not reserved)."
+    if (!Regex("^[a-z0-9][a-z0-9._]{2,19}$").matches(handle) || handle in reservedNames)
+        return "Choose a username with 3–20 lowercase letters, numbers, dots or underscores (not reserved)."
     DisplayNamePolicy.problem(name)?.let { return it }
     if (!validAuthEmail(email)) return "Enter a valid email address."
     if (phone.isNotBlank() && !validSignupPhone(phone)) return "Enter a valid phone with country code, or leave phone empty."
@@ -69,6 +70,8 @@ fun NativeRegistrationScreen(
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(SignupStep.DETAILS) }
     var username by rememberSaveable { mutableStateOf("") }
+    var existingUsername by rememberSaveable { mutableStateOf<String?>(null) }
+    var existingDisplayName by rememberSaveable { mutableStateOf<String?>(null) }
     var displayName by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
@@ -125,6 +128,8 @@ fun NativeRegistrationScreen(
             if (existing != null) {
                 username = existing.username
                 displayName = existing.displayName
+                existingUsername = existing.username
+                existingDisplayName = existing.displayName
                 val savedBirthDate = client.loadOwnBirthDate()
                 if (savedBirthDate != null) {
                     birthDate = birthDateDigitsFromIso(savedBirthDate)
@@ -193,7 +198,7 @@ fun NativeRegistrationScreen(
                     Text(googleMessage, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium)
                 }
-                TextField(username, { username = it.lowercase().removePrefix("@") },
+                TextField(username, { username = ContentLimits.clip(it.lowercase().removePrefix("@"), ContentLimits.USERNAME) },
                     label = { Text("Username") },
                     leadingIcon = { Icon(Icons.Rounded.AlternateEmail, null, Modifier.size(21.dp)) },
                     colors = authUnderlineColors(), singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -384,7 +389,7 @@ fun NativeRegistrationScreen(
             SignupStep.ONBOARDING -> {
                 AuthSectionTitle("4 of 4 · Finish your account", Icons.Rounded.PersonOutline)
                 Text("Choose the public details for your verified SautiLink profile.")
-                OutlinedTextField(username, { username = it.lowercase().removePrefix("@") },
+                OutlinedTextField(username, { username = ContentLimits.clip(it.lowercase().removePrefix("@"), ContentLimits.USERNAME) },
                     label = { Text("Username") },
                     leadingIcon = { Icon(Icons.Rounded.AlternateEmail, null, Modifier.size(21.dp)) },
                     shape = RoundedCornerShape(16.dp), colors = authFieldColors(),
@@ -398,10 +403,10 @@ fun NativeRegistrationScreen(
                 AuthBirthDateField(birthDate, { birthDate = it }, Modifier.fillMaxWidth())
                 AuthPrimaryButton(onClick = {
                     val handle = username.trim().lowercase()
-                    if (!Regex("^[a-z0-9][a-z0-9._]{2,29}$").matches(handle) || handle in reservedNames) {
+                    if (handle != existingUsername && (!Regex("^[a-z0-9][a-z0-9._]{2,19}$").matches(handle) || handle in reservedNames)) {
                         error = "Choose a valid, non-reserved username."; return@AuthPrimaryButton
                     }
-                    DisplayNamePolicy.problem(displayName)?.let { error = it; return@AuthPrimaryButton }
+                    ContentLimits.nameProblem(displayName, existingDisplayName)?.let { error = it; return@AuthPrimaryButton }
                     if (!birthDateOk(birthDate)) { error = "Enter a valid date of birth."; return@AuthPrimaryButton }
                     val isoBirthDate = signupBirthDateIso(birthDate) ?: return@AuthPrimaryButton
                     action {

@@ -3,7 +3,6 @@ package com.sautilink.nativeapp.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +44,7 @@ fun SautiVerificationBadge(
         else Modifier)
     Image(painter = painterResource(art), contentDescription = label, modifier = target)
     val info = verificationBadgeCopy(team, profileOwner, displayName)
-    if (showInfo) AlertDialog(
+    if (showInfo) SautiGlassAlertDialog(
         onDismissRequest = { showInfo = false },
         title = { Text(info.title) },
         text = { Text(info.description) },

@@ -13,7 +13,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sautilink.nativeapp.feature.home.relativePostTime
 import com.sautilink.nativeapp.ui.components.SautiPostSkeleton
-import com.sautilink.nativeapp.ui.components.SautiPostText
+import com.sautilink.nativeapp.ui.components.SautiPostCaption
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
@@ -71,7 +71,7 @@ private fun RoomFeaturedPreview(room: NativeRoom, state: RoomManagementState, po
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             RoomPerson(state.auth, post.authorName, post.authorHandle, null, post.verified, post.badgeType,
                 post.hasAvatar, { onOpenProfile(post.authorHandle) })
-            if (post.body.isNotBlank()) SautiPostText(post.body, style = MaterialTheme.typography.bodyMedium,
+            if (post.body.isNotBlank()) SautiPostCaption(post.body, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (post.mediaCount > 0) Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -146,7 +146,7 @@ internal fun RoomPublishedPostManagementSheet(room: NativeRoom, state: RoomManag
     LaunchedEffect(state.accountId, room.id, room.role, post.id) { state.loadPostAccess(room, post) }
     RoomSheet("Manage message", onDismiss) {
         Text(post.authorName, style = MaterialTheme.typography.titleSmall)
-        if (post.body.isNotBlank()) SautiPostText(post.body, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        if (post.body.isNotBlank()) SautiPostCaption(post.body, maxLines = 3, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = { onDismiss(); onOpenPost(post.id) }) { Text("View message") }
         if (state.busy("permissions:${post.id}")) LinearProgressIndicator(Modifier.fillMaxWidth())

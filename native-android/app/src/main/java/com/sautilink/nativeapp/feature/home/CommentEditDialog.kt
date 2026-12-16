@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.home
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,14 +26,14 @@ internal fun CommentEditDialog(comment: NativePostComment, busy: Boolean, error:
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             NativeStickerDraftPreview(draft.text, !busy) { draft = TextFieldValue(it) }
             NativeCommentField(stickerCaption(draft),
-                onValueChange = { draft = editStickerCaption(draft.text, it, 500) },
+                onValueChange = { draft = editStickerCaption(draft.text, it, maxOf(ContentLimits.COMMENT, ContentLimits.count(comment.body))) },
                 placeholder = "Your comment", enabled = !busy,
-                counter = "${draft.text.length}/500", modifier = Modifier.fillMaxWidth())
+                counter = "${ContentLimits.count(draft.text)}/500", modifier = Modifier.fillMaxWidth())
             if (error != null) Text(error, color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall)
         } },
         confirmButton = { TextButton(onClick = { onSave(body) },
-            enabled = !busy && body.isNotEmpty() && body.length <= 500 && body != comment.body.trim() && comment.editCount == 0) {
+            enabled = !busy && body.isNotEmpty() && ContentLimits.count(body) <= ContentLimits.COMMENT && body != comment.body.trim() && comment.editCount == 0) {
             Text(if (busy) "Saving…" else "Save changes")
         } },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } })

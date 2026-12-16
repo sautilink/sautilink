@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.posts
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.feature.stickers.*
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,7 +34,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
-import com.sautilink.nativeapp.ui.components.SautiPostText
+import com.sautilink.nativeapp.ui.components.SautiPostCaption
 import com.sautilink.nativeapp.ui.theme.SautiShape
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
@@ -214,7 +215,7 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
                     finally { busy = false }
                 }
             }, enabled = !busy && (draft.trim().isNotEmpty() || mediaItems.any { it.ready != null } || music?.selection != null) &&
-                draft.trim().length <= 2000 && mediaItems.all { it.ready != null && it.altText.length <= 1000 },
+                ContentLimits.postProblem(draft) == null && mediaItems.all { it.ready != null && it.altText.length <= 1000 },
                 modifier = Modifier.fillMaxWidth().height(50.dp), shape = SautiShape.Pill) {
                 Icon(Icons.Rounded.Send, null, Modifier.size(19.dp))
                 Spacer(Modifier.width(8.dp))
@@ -233,12 +234,15 @@ private fun ComposerSectionTitle(label: String, icon: androidx.compose.ui.graphi
     }
 }
 
-/** Plain caption authoring; historical post formatting remains supported by SautiPostText. */
+/** Plain caption authoring; historical post formatting remains supported by SautiPostCaption. */
 @Composable
 internal fun PostComposerTextEditor(editor: TextFieldValue, draftLength: Int,
     enabled: Boolean, focus: FocusRequester, onValueChange: (TextFieldValue) -> Unit) {
     OutlinedTextField(stickerCaption(editor), { onValueChange(editStickerCaption(editor.text, it, 2000)) }, label = { Text("What's happening?") },
-        supportingText = { Text("$draftLength/2000") }, minLines = 4,
+        supportingText = { Column {
+            Text("${ContentLimits.count(editor.text)}/2000")
+            ContentLimits.postProblem(editor.text)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        } }, minLines = 4,
         shape = SautiShape.Card,
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
         modifier = Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled)
@@ -283,7 +287,7 @@ fun NativeOwnPostsScreen(auth: StagingAuthClient, refreshKey: Int, onBack: () ->
             items(posts, key = { it.id }) { post ->
                 Surface(shape = SautiShape.Card, color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SautiPostText(post.body.ifBlank { "Media post" }, style = MaterialTheme.typography.bodyLarge)
+                        SautiPostCaption(post.body.ifBlank { "Media post" }, style = MaterialTheme.typography.bodyLarge)
                         Text("${post.createdAt.take(10)} · ${post.visibility}" + if (post.editCount > 0) " · Edited" else "",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -304,7 +308,10 @@ fun NativeOwnPostsScreen(auth: StagingAuthClient, refreshKey: Int, onBack: () ->
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Posts can be edited once. Media and audience stay the same.")
                 OutlinedTextField(stickerCaption(TextFieldValue(editBody)).text, { editBody = editStickerCaption(editBody, TextFieldValue(it), 2000).text }, minLines = 4,
-                    supportingText = { Text("${editBody.length}/2000") }, enabled = busyId == null)
+                    supportingText = { Column {
+                        Text("${ContentLimits.count(editBody)}/2000")
+                        ContentLimits.postProblem(editBody)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    } }, enabled = busyId == null)
                 NativeStickerDraftPreview(editBody, busyId == null) { editBody = it }
             } },
             confirmButton = { TextButton(onClick = {
@@ -318,7 +325,7 @@ fun NativeOwnPostsScreen(auth: StagingAuthClient, refreshKey: Int, onBack: () ->
                     } catch (e: Exception) { error = e.message ?: "Could not edit post."; editTarget = null }
                     finally { busyId = null }
                 }
-            }, enabled = busyId == null && editBody.trim().isNotEmpty() && editBody.trim().length <= 2000 &&
+            }, enabled = busyId == null && editBody.trim().isNotEmpty() && ContentLimits.postProblem(editBody) == null &&
                 editBody.trim() != post.body) { Text("Save changes") } },
             dismissButton = { TextButton(onClick = { editTarget = null }, enabled = busyId == null) { Text("Cancel") } })
     }

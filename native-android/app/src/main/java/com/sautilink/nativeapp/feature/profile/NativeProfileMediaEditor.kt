@@ -245,7 +245,7 @@ internal fun ProfileCropDialog(
     title: String = if (slot == "avatar") "Crop profile picture" else "Crop cover",
     confirmLabel: String = "Save photo",
 ) {
-    val aspect = if (slot == "avatar") 1f else 1440f / 540f
+    val aspect = if (slot == "avatar") 1f else PROFILE_COVER_ASPECT
     var zoom by remember(bitmap, slot) { mutableFloatStateOf(1f) }
     var panX by remember(bitmap, slot) { mutableFloatStateOf(0f) }
     var panY by remember(bitmap, slot) { mutableFloatStateOf(0f) }

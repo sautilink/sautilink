@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.stickers
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.ui.components.NativeSearchField
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -61,7 +62,7 @@ fun insertNativeSticker(value: TextFieldValue, token: String, limit: Int): TextF
     val caption = stickerCaption(value)
     val attachments = draftStickerPattern.findAll(value.text).map { it.value }.toList() + token
     val updated = caption.text + "\n" + attachments.joinToString(" ")
-    if (updated.length > limit) return value
+    if (ContentLimits.count(updated) > limit) return value
     return TextFieldValue(updated, caption.selection)
 }
 

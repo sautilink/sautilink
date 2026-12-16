@@ -87,14 +87,22 @@ internal fun AuthorizedImage(
     val sessionState = auth.sessionState
     val context = LocalContext.current
     val sessionGeneration = auth.mediaSessionGeneration
-    val continuity = remember(auth) { AuthorizedImageContinuity.forAuth(context, auth) }
+    val profileSlot = remember(route) { profileImageSlot(route) }
+    val continuity = remember(auth, profileSlot != null) {
+        if (profileSlot != null) AuthorizedImageContinuity.forProfileAuth(context, auth)
+        else AuthorizedImageContinuity.forAuth(context, auth)
+    }
     val continuityScope = if (accountId != null && sessionState == StagingSessionState.SIGNED_IN)
         "${auth.mediaOrigin}|$accountId|$sessionGeneration" else null
     val continuityStamp = continuity.activate(continuityScope)
-    val displayWidth = context.resources.displayMetrics.widthPixels.coerceIn(720, 1440)
+    val displayWidth = imageContinuityDecodeWidth(route, context.resources.displayMetrics.widthPixels.coerceIn(720, 1440))
     val continuityKey = "$route|decode=$displayWidth"
+    val profileAliasKey = if (profileSlot != null) "${route.substringBefore('?')}|decode=$displayWidth" else null
     val mayReuse = continuityScope != null && imageContinuityRoute(route)
-    val cachedImage = if (mayReuse) continuity.get(continuityScope!!, continuityStamp, continuityKey, SystemClock.elapsedRealtime()) else null
+    val retained = LocalProfileImageRetention.current?.takeIf { profileSlot != null && route.startsWith(it.prefix) }?.cache
+    val retainedStamp = retained?.activate(continuityScope)
+    val cachedImage = if (mayReuse) retained?.get(continuityScope!!, retainedStamp!!, continuityKey, SystemClock.elapsedRealtime())
+        ?: continuity.get(continuityScope!!, continuityStamp, continuityKey, SystemClock.elapsedRealtime()) else null
     var bitmap by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf<Bitmap?>(cachedImage) }
     var preview by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf<Bitmap?>(null) }
     var loading by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf(cachedImage == null) }
@@ -103,7 +111,10 @@ internal fun AuthorizedImage(
     var retryVersion by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableIntStateOf(0) }
     var sawOffline by remember(auth, accountId, sessionState, route, sessionGeneration) { mutableStateOf(false) }
     val readyCallback by rememberUpdatedState(onReady)
-    LaunchedEffect(bitmap) { if (bitmap != null) readyCallback() }
+    LaunchedEffect(bitmap) { bitmap?.let {
+        if (mayReuse && retained != null) retained.put(continuityScope!!, retainedStamp!!, continuityKey, it, SystemClock.elapsedRealtime())
+        readyCallback()
+    } }
     // Loaded photos never subscribe to network recovery or refetch on resume.
     val recoveryOnline = if (bitmap == null) rememberNetworkAvailable() else true
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -181,7 +192,14 @@ internal fun AuthorizedImage(
                     catch (_: Exception) { /* A failed optional preview never fails the full image. */ }
                 } else null
                 try {
-                    val complete = fetchBoundedBitmap(auth.mediaOrigin + route, token, 3072, ::stillOwnsImage, maximumWidth = displayWidth)
+                    val complete = if (mayReuse) sessionImageReads.read("$continuityScope|$continuityKey",
+                        cached = { continuity.get(continuityScope!!, continuityStamp, continuityKey, SystemClock.elapsedRealtime()) },
+                        fetch = { fetchBoundedBitmap(auth.mediaOrigin + route, token, 3072, ::stillOwnsImage, maximumWidth = displayWidth).also {
+                            if (stillOwnsImage()) {
+                                continuity.put(continuityScope!!, continuityStamp, continuityKey, it, SystemClock.elapsedRealtime())
+                                if (profileAliasKey != null) continuity.put(continuityScope!!, continuityStamp, profileAliasKey, it, SystemClock.elapsedRealtime())
+                            }
+                        } }) else fetchBoundedBitmap(auth.mediaOrigin + route, token, 3072, ::stillOwnsImage, maximumWidth = displayWidth)
                     ensureActive()
                     if (stillOwnsImage()) {
                         bitmap = complete
@@ -189,7 +207,7 @@ internal fun AuthorizedImage(
                         if (mayReuse) continuity.put(continuityScope!!, continuityStamp, continuityKey, complete, SystemClock.elapsedRealtime())
                         // Also permits a real blurred preview for endpoints with no thumbnail route
                         // on the next view, while their full image still revalidates the server.
-                        val blurred = if (allowBlur) withContext(Dispatchers.Default) { blurredImagePreview(complete) } else null
+                        val blurred = if (allowBlur && !mayReuse) withContext(Dispatchers.Default) { blurredImagePreview(complete) } else null
                         ensureActive()
                         if (stillOwnsImage() && blurred != null) cache.put(scope, stamp, cacheKey, blurred, SystemClock.elapsedRealtime())
                     }
@@ -262,6 +280,7 @@ private suspend fun fetchBoundedBitmap(url: String, token: String, maxEdge: Int,
     val target = URL(url)
     require(target.protocol == "https" && target.host in setOf("sautilink.com", "test.sautilink.com") &&
         target.port in setOf(-1, 443) && target.userInfo == null && target.ref == null)
+    AuthorizedImageReadProbe.mark(target.path)
     val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
         .header("Accept", "image/*").header("Cache-Control", "no-store").build()
     val raw = authorizedImageBytesWithRetry({ imageHttp.newCall(request) }, stillEligible)

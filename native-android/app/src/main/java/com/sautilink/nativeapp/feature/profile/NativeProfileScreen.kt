@@ -1,5 +1,7 @@
 package com.sautilink.nativeapp.feature.profile
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
+import com.sautilink.nativeapp.ui.components.SautiGlassAlertDialog
 import com.sautilink.nativeapp.ui.text.DisplayNamePolicy
 import com.sautilink.nativeapp.ui.components.displayNameLimitHint
 
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.sautilink.nativeapp.ui.theme.SautiHeaderFont
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -121,7 +127,20 @@ fun NativeProfileScreen(
         onDispose { presentations.save(returnKey, returnInitial.revision, ProfileReturnPresentation(profileScroll.firstVisibleItemScrollOffset, profileScroll.firstVisibleItemIndex)) }
     }
     var refresh by remember(username, accountId) { mutableIntStateOf(0) }
+    var userRefreshing by remember(username, accountId) { mutableStateOf(false) }
     var profile by remember(username, accountId) { mutableStateOf<NativeProfile?>(null) }
+    val coverLayer = key(accountId, username) { rememberGraphicsLayer() }
+    var visiblePostCount by remember(username, accountId) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(profile?.id, refresh) {
+        val memberId = profile?.id ?: return@LaunchedEffect
+        try { visiblePostCount = client.publishedPostCount(memberId) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* Optional count never blocks the profile or its posts. */ }
+    }
+    val profileImageRetention = remember(accountId, auth.mediaSessionGeneration, username,
+        profile?.avatarRevision, profile?.headerRevision) {
+        com.sautilink.nativeapp.feature.home.ProfileImageRetention("/api/profile-media/${profile?.username}/")
+    }
     val activeProfileStory = rememberProfileStoryRingActive(auth, profile, refresh)
     var loading by remember(username, accountId) { mutableStateOf(false) }
     var loaded by remember(username, accountId) { mutableStateOf(false) }
@@ -185,7 +204,7 @@ fun NativeProfileScreen(
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (e: Exception) {
             error = e.message ?: "Could not load profile."
-        } finally { loading = false }
+        } finally { loading = false; userRefreshing = false }
     }
     LaunchedEffect(profile?.id, activityReady) {
         if (profile == null || !activityReady || returnScrollRestored) return@LaunchedEffect
@@ -231,7 +250,7 @@ fun NativeProfileScreen(
                 })
                 DropdownMenuItem(text = { Text("Edit profile") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { moreOpen = false; edit = true })
                 DropdownMenuItem(text = { Text("Dashboard") }, leadingIcon = { Icon(Icons.Rounded.Dashboard, null) }, onClick = { moreOpen = false; onOpenDashboard() })
-                DropdownMenuItem(text = { Text("Refresh profile") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { moreOpen = false; refresh++ })
+                DropdownMenuItem(text = { Text("Refresh profile") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { moreOpen = false; userRefreshing = true; refresh++ })
             }
                         DropdownMenu(expanded = moreOpen && !ownerRoute, onDismissRequest = { moreOpen = false }) {
                             DropdownMenuItem(text = { Text("Share profile") },
@@ -267,10 +286,13 @@ fun NativeProfileScreen(
     LaunchedEffect(edit, connectionList) { if (edit || connectionList != null) profileScroll.scrollToItem(0) }
     val bottomSpace = LocalFloatingNavigationPadding.current + 24.dp
     val mediaScrollReady = com.sautilink.nativeapp.feature.home.rememberFeedAutoplayReady(profileScroll)
-    FeedRefreshContainer(isRefreshing = loading && profile != null, refreshEnabled = account != null && !loading && !edit && connectionList == null,
-        newPostsAvailable = false, onRefresh = { refresh++ }, onNewPosts = {}, modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(com.sautilink.nativeapp.feature.home.LocalProfileImageRetention provides profileImageRetention) {
+    Box(Modifier.fillMaxSize()) {
+    FeedRefreshContainer(isRefreshing = userRefreshing && loading, refreshEnabled = account != null && !loading && !edit && connectionList == null,
+        topOverlayPadding = if (profile != null && !edit && connectionList == null) 64.dp else 0.dp,
+        newPostsAvailable = false, onRefresh = { userRefreshing = true; refresh++ }, onNewPosts = {}, modifier = Modifier.fillMaxSize()) {
     CompositionLocalProvider(com.sautilink.nativeapp.feature.home.LocalFeedAutoplayReady provides mediaScrollReady) {
-    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), state = profileScroll,
+    LazyColumn(Modifier.fillMaxSize().testTag("profile-scroll").background(MaterialTheme.colorScheme.background), state = profileScroll,
         contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item("profile-header") {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
@@ -349,7 +371,7 @@ fun NativeProfileScreen(
                         followBusy = true
                         actionError = null
                         scope.launch {
-                            try { profile = client.save(values); edit = false }
+                            try { profile = client.save(values, member.bio); edit = false }
                             catch (e: Exception) { actionError = e.message ?: "Could not save profile." }
                             finally { followBusy = false }
                         }
@@ -368,8 +390,10 @@ fun NativeProfileScreen(
                                 ProfileStoryAvatarFrame(active = activeProfileStory, onOpen = { onOpenStories(member.username) }) {
                                     ProfileAvatar(auth, member, 86, revision = refresh)
                                 }
-                            }, back = { SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { onBack?.invoke() }, overlay = true) },
-                                more = profileMenu)
+                            }, back = {}, more = {}, coverModifier = Modifier.drawWithContent {
+                                coverLayer.record { this@drawWithContent.drawContent() }
+                                drawLayer(coverLayer)
+                            })
                             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically,
@@ -580,9 +604,16 @@ fun NativeProfileScreen(
     }
     }
 
+    if (profile != null && !edit && connectionList == null) ProfileCollapsingHeader(
+        profileScroll, profile!!, visiblePostCount, coverLayer,
+        back = { SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { onBack?.invoke() }, overlay = true) },
+        more = profileMenu)
+    }
+    }
+
     if (aboutOpen && profile != null) {
         val member = profile!!
-        AlertDialog(onDismissRequest = { aboutOpen = false },
+        SautiGlassAlertDialog(onDismissRequest = { aboutOpen = false },
             title = { Text("About this account") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -606,7 +637,7 @@ fun NativeProfileScreen(
     }
     if (categoryInfo && profile != null) {
         val category = categoryCatalog.firstOrNull { it.slug == profile?.categorySlug }
-        AlertDialog(onDismissRequest = { categoryInfo = false },
+        SautiGlassAlertDialog(onDismissRequest = { categoryInfo = false },
             title = { Text(category?.label ?: "Profile category") },
             text = { Text(category?.description ?: "The profile owner chooses their professional category.") },
             confirmButton = { TextButton(onClick = { categoryInfo = false }) { Text("Close") } })
@@ -627,7 +658,7 @@ fun NativeProfileScreen(
                 }.take(35)
             }
         }
-        AlertDialog(
+        SautiGlassAlertDialog(
             onDismissRequest = { if (!categorySaving) categoryEditing = false },
             title = { Text("Profile category") },
             text = {
@@ -684,7 +715,7 @@ fun NativeProfileScreen(
         )
     }
 
-    if (blockConfirm && profile != null) AlertDialog(onDismissRequest = { blockConfirm = false },
+    if (blockConfirm && profile != null) SautiGlassAlertDialog(onDismissRequest = { blockConfirm = false },
         title = { Text(if (safetyState?.blocked == true) "Unblock member?" else "Block member?") },
         text = { Text(if (safetyState?.blocked == true) "Allow this member to interact with you again?"
             else "This member will no longer be able to interact with you. You can undo this in Settings.") },
@@ -727,10 +758,10 @@ private fun ProfileEditor(profile: NativeProfile, saving: Boolean, onCancel: () 
     ProfileSectionTitle("Profile details", Icons.Rounded.Edit)
     Text("@${profile.username}",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(bio, { bio = it.take(501) }, label = { Text("Bio") },
+    OutlinedTextField(bio, { bio = ContentLimits.clip(it, maxOf(ContentLimits.BIO, ContentLimits.count(profile.bio))) }, label = { Text("Bio") },
         leadingIcon = { Icon(Icons.Rounded.Description, null, Modifier.size(21.dp)) },
         shape = RoundedCornerShape(16.dp),
-        supportingText = { Text("${bio.length}/500") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
+        supportingText = { Text("${ContentLimits.count(bio)}/200") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(location, { location = it.take(101) }, label = { Text("Location") },
         leadingIcon = { Icon(Icons.Rounded.LocationOn, null, Modifier.size(21.dp)) },
         shape = RoundedCornerShape(16.dp),
@@ -750,7 +781,7 @@ private fun ProfileEditor(profile: NativeProfile, saving: Boolean, onCancel: () 
         OutlinedButton(onClick = onCancel, enabled = !saving) { Text("Cancel") }
         Button(onClick = {
             validation = when {
-                bio.trim().length > 500 -> "Bio must be 500 characters or fewer."
+                ContentLimits.bioProblem(bio, profile.bio) != null -> ContentLimits.bioProblem(bio, profile.bio)
                 location.trim().length > 100 -> "Location must be 100 characters or fewer."
                 website.trim().length > 2048 -> "Website must be 2,048 characters or fewer."
                 else -> null
@@ -777,7 +808,7 @@ private fun IdentityEditor(client: NativeProfilesClient, profile: NativeProfile,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (controls == null && message == null) LinearProgressIndicator(Modifier.fillMaxWidth())
     controls?.let { state ->
-        OutlinedTextField(name, { name = DisplayNamePolicy.clip(it) }, label = { Text("Display name") },
+        OutlinedTextField(name, { name = ContentLimits.clip(it, maxOf(DisplayNamePolicy.MAX, DisplayNamePolicy.length(profile.displayName))) }, label = { Text("Display name") },
         supportingText = displayNameLimitHint(name),
         leadingIcon = { Icon(Icons.Rounded.PersonOutline, null, Modifier.size(21.dp)) },
         shape = RoundedCornerShape(16.dp),
@@ -803,10 +834,13 @@ private fun IdentityEditor(client: NativeProfilesClient, profile: NativeProfile,
             Text("Save display name")
         }
         HorizontalDivider()
-        OutlinedTextField(username, { username = it.take(31).lowercase() }, label = { Text("Username") },
+        OutlinedTextField(username, { username = ContentLimits.clip(it.lowercase(), maxOf(ContentLimits.USERNAME, profile.username.length)) }, label = { Text("Username") },
         leadingIcon = { Icon(Icons.Rounded.AlternateEmail, null, Modifier.size(21.dp)) },
         shape = RoundedCornerShape(16.dp),
-            prefix = { Text("@") }, modifier = Modifier.fillMaxWidth(), enabled = !busy && !state.usernameLocked)
+            prefix = { Text("@") }, modifier = Modifier.fillMaxWidth(), enabled = !busy && !state.usernameLocked,
+            supportingText = if (username != profile.username && username.length >= 18) ({
+                Text("${username.length}/20", color = if (username.length > 20) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }) else null)
         Text(if (state.usernameLocked) "This username is locked for this account."
             else "${state.usernameRemaining} username changes left in 30 days.",
             style = MaterialTheme.typography.bodySmall)
@@ -822,7 +856,7 @@ private fun IdentityEditor(client: NativeProfilesClient, profile: NativeProfile,
                 finally { busy = false }
             }
         }, enabled = !busy && !state.usernameLocked && state.usernameRemaining > 0 &&
-            username.trim() != profile.username && username.trim().isNotEmpty()) {
+            username.trim() != profile.username && ContentLimits.usernameProblem(username.trim()) == null) {
             Text("Save username")
         }
     }

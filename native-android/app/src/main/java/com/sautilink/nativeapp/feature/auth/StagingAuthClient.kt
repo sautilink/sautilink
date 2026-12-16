@@ -99,6 +99,7 @@ class StagingAuthClient(
     ) {
         requireProductionRegistration()
         DisplayNamePolicy.problem(displayName)?.let { throw AuthRequestException(it) }
+        com.sautilink.nativeapp.ui.text.ContentLimits.usernameProblem(username.trim().lowercase())?.let { throw AuthRequestException(it) }
         val data = JSONObject()
             .put("username", username.trim().lowercase())
             .put("full_name", displayName.trim())
@@ -176,7 +177,9 @@ class StagingAuthClient(
 
     suspend fun finishSignup(username: String, displayName: String, birthDate: String, phone: String = "") {
         requireProductionRegistration()
-        DisplayNamePolicy.problem(displayName)?.let { throw AuthRequestException(it) }
+        val existing = loadOwnProfile()
+        com.sautilink.nativeapp.ui.text.ContentLimits.nameProblem(displayName, existing?.displayName)?.let { throw AuthRequestException(it) }
+        com.sautilink.nativeapp.ui.text.ContentLimits.usernameProblem(username.trim().lowercase(), existing?.username)?.let { throw AuthRequestException(it) }
         val requirements = signupRequirements()
         if (requirements.needsSetup(phone.isNotBlank())) {
             throw AuthRequestException(if (!requirements.termsAccepted) "Accept the account terms before finishing signup."

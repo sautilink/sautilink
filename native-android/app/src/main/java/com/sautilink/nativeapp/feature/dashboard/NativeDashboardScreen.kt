@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.dashboard
 
+import com.sautilink.nativeapp.ui.components.SautiGlassAlertDialog
 import android.icu.text.CompactDecimalFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -120,7 +121,7 @@ internal fun NativeDashboardScreen(
         }
         if (loading && !monetisation) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (monetisation) {
                 item { Text("Creator monetisation and payouts are coming soon.", color = colors.muted) }
                 items(creatorProgrammes, key = { it.title }) { programme -> CreatorProgrammeCard(programme) }
@@ -138,7 +139,7 @@ internal fun NativeDashboardScreen(
                 }
                 if (data != null) {
                     item {
-                        Text("Content", style = MaterialTheme.typography.titleLarge,
+                        Text("Content", style = MaterialTheme.typography.titleMedium,
                             color = colors.ink, fontWeight = FontWeight.Bold)
                     }
                     if (data?.topContent.isNullOrEmpty()) item {
@@ -168,7 +169,7 @@ internal fun CreatorDashboardOverview(data: CreatorAnalytics?, periodReady: Bool
     val daily = data?.takeIf { periodReady }?.let { statsDays(it.days, window, today) }
     val weeklyReception = data?.days?.filter { it.day in today.minusDays(6)..today }?.sumOf { it.engagement }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 20.dp),
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ActivityRing("Posts", "Posts in the last 7 days", Icons.Rounded.Article,
                 data?.weeklyPosts, 7, Color(0xFF438FDE), Color(0xFFE5F1FF), Modifier.weight(1f))
@@ -181,7 +182,7 @@ internal fun CreatorDashboardOverview(data: CreatorAnalytics?, periodReady: Bool
         }
         Row(Modifier.heightIn(min = 44.dp).clickable(enabled = daily != null, role = Role.Button) { onMetric(DashboardMetric.VIEWS) },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("Analytics", fontFamily = SautiHeaderFont, style = MaterialTheme.typography.titleLarge, color = colors.ink, fontWeight = FontWeight.Bold)
+            Text("Analytics", fontFamily = SautiHeaderFont, style = MaterialTheme.typography.titleMedium, color = colors.ink, fontWeight = FontWeight.Bold)
             Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = colors.muted)
         }
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -190,8 +191,8 @@ internal fun CreatorDashboardOverview(data: CreatorAnalytics?, periodReady: Bool
                 Surface(shape = CircleShape, color = if (selected) colors.selection else Color.Transparent,
                     modifier = Modifier.weight(1f, fill = false).heightIn(min = 44.dp)
                         .selectable(selected, role = Role.Tab) { onWindow(days) }) {
-                    Box(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
-                        Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall,
+                    Box(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+                        Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
                             color = if (selected) colors.accent else colors.ink,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                     }
@@ -226,9 +227,9 @@ private fun ActivityRing(label: String, description: String, icon: ImageVector, 
     val progress = count?.let { (it.toFloat() / target).coerceIn(0f, 1f) } ?: 0f
     Column(modifier.semantics(mergeDescendants = true) { contentDescription = "$description, $display" },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.size(69.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = 5.5.dp.toPx()
+                val stroke = 4.5.dp.toPx()
                 val inset = Offset(stroke / 2, stroke / 2)
                 val extent = Size(size.width - stroke, size.height - stroke)
                 drawArc(if (colors.dark) track else fill.copy(alpha = .18f), -90f, 360f, false,
@@ -237,12 +238,12 @@ private fun ActivityRing(label: String, description: String, icon: ImageVector, 
                     topLeft = inset, size = extent, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(icon, null, Modifier.size(17.dp), tint = colors.ink)
-                Text(display, style = MaterialTheme.typography.labelLarge,
+                Icon(icon, null, Modifier.size(15.dp), tint = colors.ink)
+                Text(display, style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold, color = colors.ink, maxLines = 1)
             }
         }
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
             color = colors.muted, textAlign = TextAlign.Center)
     }
 }
@@ -295,7 +296,7 @@ private fun DashboardMetricDialog(metric: DashboardMetric, days: List<CreatorDai
     val colors = dashboardPalette()
     val recent = days.takeLast(window)
     val values = recent.map(metric.value)
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(metric.title) },
+    SautiGlassAlertDialog(onDismissRequest = onDismiss, title = { Text(metric.title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text(metric.description)

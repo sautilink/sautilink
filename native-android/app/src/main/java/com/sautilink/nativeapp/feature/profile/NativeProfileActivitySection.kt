@@ -452,7 +452,7 @@ internal fun ProfileActivityCard(
             com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(
                 Modifier.fillMaxWidth().then(if (!item.isComment && item.media.isEmpty()) Modifier.nativePostView(item.id, item.authorId, false) else Modifier), onTap = { onOpenPost(item.id) }, tapLabel = "Open post",
                 onLike = if (!item.isComment && auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
-                com.sautilink.nativeapp.ui.components.SautiPostText(item.body, style = MaterialTheme.typography.bodyLarge.copy(
+                com.sautilink.nativeapp.ui.components.SautiPostCaption(item.body, maxLines = if (item.isComment) Int.MAX_VALUE else 3, style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = 15.sp, lineHeight = 21.sp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
             }

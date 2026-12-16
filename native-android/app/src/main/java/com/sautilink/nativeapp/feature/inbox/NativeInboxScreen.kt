@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.inbox
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.ui.components.NativeSearchField
 import com.sautilink.nativeapp.feature.stickers.*
 import androidx.activity.compose.BackHandler
@@ -144,7 +145,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
     SideEffect {
         selectedId?.let { id ->
             draftReturns.remove(id)
-            if (draft.isNotBlank()) draftReturns[id] = draft.take(4000)
+            if (draft.isNotBlank()) draftReturns[id] = ContentLimits.clip(draft, ContentLimits.MESSAGE)
             while (draftReturns.size > 8) draftReturns.remove(draftReturns.keys.first())
         }
     }
@@ -768,13 +769,13 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                 text = {
                     Column {
                         OutlinedTextField(stickerCaption(androidx.compose.ui.text.input.TextFieldValue(editedText)).text,
-                            { editedText = editStickerCaption(editedText, androidx.compose.ui.text.input.TextFieldValue(it), if (parseNativeStoryReply(target.body) != null) 3500 else 4000).text },
+                            { editedText = editStickerCaption(editedText, androidx.compose.ui.text.input.TextFieldValue(it), maxOf(ContentLimits.MESSAGE, ContentLimits.count(parseNativeStoryReply(target.body)?.message ?: target.body))).text },
                             label = { Text("Message") }, minLines = 2, maxLines = 5)
                         NativeStickerDraftPreview(editedText, !sending) { editedText = it }
                     }
                 },
                 confirmButton = {
-                    TextButton(enabled = !sending && editedText.isNotBlank(), onClick = {
+                    TextButton(enabled = !sending && editedText.isNotBlank() && ContentLimits.messageProblem(editedText) == null && editedText.trim() != (parseNativeStoryReply(target.body)?.message ?: target.body).trim(), onClick = {
                         sending = true
                         scope.launch {
                             try {

@@ -22,8 +22,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -35,12 +33,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,7 +87,6 @@ internal class NativeWebBrowserActivity : ComponentActivity() {
 
     @Composable
     private fun BrowserLayout() {
-        var editingAddress by remember { mutableStateOf(false) }
         var showingProtection by remember { mutableStateOf(false) }
         val host = remember(pageUrl) { runCatching { URI(pageUrl).host }.getOrNull().orEmpty() }
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
@@ -122,13 +113,9 @@ internal class NativeWebBrowserActivity : ComponentActivity() {
                             Icon(if (encrypted && failure == null) Icons.Rounded.Lock else Icons.Rounded.Shield,
                                 "Connection details", modifier = Modifier.size(19.dp))
                         }
-                        TextButton(onClick = { editingAddress = true }, modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                            contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Text(host, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center)
-                        }
+                        Text(host, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                            textAlign = TextAlign.Center)
                         IconButton(onClick = ::retry, enabled = failure?.retryable != false) {
                             Icon(Icons.Rounded.Refresh, "Reload page", modifier = Modifier.size(21.dp))
                         }
@@ -147,10 +134,6 @@ internal class NativeWebBrowserActivity : ComponentActivity() {
                 }
             }
         }
-        if (editingAddress) AddressDialog(pageUrl, onDismiss = { editingAddress = false }, onOpen = {
-            editingAddress = false
-            navigateTo(it)
-        })
         if (showingProtection) AlertDialog(
             onDismissRequest = { showingProtection = false },
             title = { Text("Connection details") },
@@ -386,38 +369,6 @@ private fun BrowserFailurePage(failure: BrowserFailure, onRetry: () -> Unit) {
             }
         }
     }
-}
-
-@Composable
-private fun AddressDialog(url: String, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
-    var address by remember(url) { mutableStateOf(TextFieldValue(url, selection = TextRange(0, url.length))) }
-    var invalid by remember(url) { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    fun open() {
-        val typed = address.text.trim()
-        val candidate = if (":" !in typed.substringBefore('/') && !typed.startsWith("www.", ignoreCase = true)) {
-            "https://" + typed
-        } else typed
-        val target = secureWebUrl(candidate)
-        if (target == null) invalid = true else onOpen(target)
-    }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Website address") },
-        text = {
-            OutlinedTextField(value = address, onValueChange = {
-                if (it.text.length <= 8192) {
-                    address = it
-                    invalid = false
-                }
-            },
-                label = { Text("Address") }, isError = invalid, singleLine = true,
-                supportingText = if (invalid) ({ Text("Enter a valid web address.") }) else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { open() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus))
-        },
-        confirmButton = { TextButton(onClick = ::open) { Text("Open") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 internal fun secureWebUrl(value: String): String? {

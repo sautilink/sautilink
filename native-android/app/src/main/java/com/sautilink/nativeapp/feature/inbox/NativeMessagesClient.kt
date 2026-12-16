@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.inbox
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.feature.auth.AuthRequestException
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import kotlinx.coroutines.Dispatchers
@@ -178,7 +179,8 @@ class NativeMessagesClient(private val auth: StagingAuthClient) {
         val own = viewer()
         if (!uuid.matches(conversationId)) throw AuthRequestException("Invalid conversation.")
         val body = rawBody.trim()
-        if (body.isEmpty() || body.length > 4000) throw AuthRequestException("Keep messages within 4,000 characters.")
+        if (body.isEmpty()) throw AuthRequestException("Write a message first.")
+        ContentLimits.messageProblem(body)?.let { throw AuthRequestException(it) }
         val row = rest("dm_messages?select=id,sender_id,body,sent_at,deleted_at,message_kind,reply_to_message_id", "POST",
             JSONObject().put("conversation_id", conversationId).put("sender_id", own)
                 .put("body", body).apply {
@@ -193,7 +195,8 @@ class NativeMessagesClient(private val auth: StagingAuthClient) {
     suspend fun editOwnMessage(messageId: String, text: String) {
         val own = viewer()
         require(messageId.matches(Regex("^[0-9]{1,20}$")))
-        val safe = text.trim().take(4000)
+        val safe = text.trim()
+        ContentLimits.messageProblem(safe)?.let { throw AuthRequestException(it) }
         if (safe.isBlank()) throw AuthRequestException("A message cannot be empty.")
         val rows = rest("dm_messages?id=eq.$messageId&sender_id=eq.$own&deleted_at=is.null" +
             "&message_kind=eq.text&select=id", "PATCH", JSONObject().put("body", safe))

@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.profile
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.ui.text.DisplayNamePolicy
 
 import com.sautilink.nativeapp.feature.auth.AuthRequestException
@@ -53,6 +54,24 @@ class NativeProfilesClient(private val auth: StagingAuthClient) {
     private val select = "id,username,display_name,bio,location,website_url,is_discoverable,followers_count,following_count,created_at,avatar_key,header_key,professional_category_slug,is_verified,verification_badge_type,dm_access,username_locked_at"
 
     private suspend fun rows(path: String): JSONArray = JSONArray(call(path, "GET"))
+
+    /** Count only posts visible to this viewer, without downloading bodies or media. */
+    internal suspend fun publishedPostCount(authorId: String): Int? {
+        require(uuid.matches(authorId))
+        val owner = auth.account?.id ?: return null
+        val token = auth.accessTokenForStagingRead()
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder().url("${auth.restOrigin}social_posts?author_id=eq.$authorId" +
+                "&parent_post_id=is.null&reply_to_post_id=is.null&circle_id=is.null" +
+                "&post_status=eq.published&deleted_at=is.null&moderation_state=eq.visible&select=id")
+                .header("apikey", auth.publicKeyForRead()).header("Authorization", "Bearer $token")
+                .header("Prefer", "count=exact").header("Cache-Control", "no-store").head().build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful || auth.account?.id != owner) null
+                else response.header("Content-Range")?.substringAfterLast('/')?.toIntOrNull()?.coerceAtLeast(0)
+            }
+        }
+    }
 
     private suspend fun call(path: String, method: String, body: JSONObject? = null, prefer: String? = null): String {
         val token = auth.accessTokenForStagingRead()
@@ -176,14 +195,14 @@ class NativeProfilesClient(private val auth: StagingAuthClient) {
         PostInteractionsClient(auth).setFollow(profile.username, active)
     }
 
-    suspend fun save(edit: ProfileEdit): NativeProfile {
+    suspend fun save(edit: ProfileEdit, originalBio: String? = null): NativeProfile {
         if (auth.backend != SautiBackend.PRODUCTION) throw AuthRequestException("Editing is available on production only.")
         val id = auth.account?.id ?: throw AuthRequestException("Sign in to edit your profile.")
         if (!uuid.matches(id)) throw AuthRequestException("Invalid account session.")
-        val bio = edit.bio.trim()
+        val bio = if (edit.bio == originalBio) edit.bio else edit.bio.trim()
         val location = edit.location.trim()
         val website = edit.website.trim()
-        if (bio.length > 500) throw AuthRequestException("Bio must be 500 characters or fewer.")
+        ContentLimits.bioProblem(edit.bio, originalBio)?.let { throw AuthRequestException(it) }
         if (location.length > 100) throw AuthRequestException("Location must be 100 characters or fewer.")
         if (website.length > 2048) throw AuthRequestException("Website must be 2,048 characters or fewer.")
         if (website.isNotEmpty()) {
@@ -193,7 +212,7 @@ class NativeProfilesClient(private val auth: StagingAuthClient) {
                 throw AuthRequestException("Enter a complete http:// or https:// website without credentials.")
             }
         }
-        val payload = JSONObject().put("bio", bio)
+        val payload = JSONObject().apply { if (edit.bio != originalBio) put("bio", bio) }
             .put("location", location.ifEmpty { JSONObject.NULL })
             .put("website_url", website.ifEmpty { JSONObject.NULL })
             .put("is_discoverable", edit.discoverable)
@@ -263,7 +282,7 @@ class NativeProfilesClient(private val auth: StagingAuthClient) {
         if (field == "display_name") {
             DisplayNamePolicy.problem(normalized)?.let { throw AuthRequestException(it) }
         } else if (field == "username") {
-            if (!handle.matches(normalized)) throw AuthRequestException("Username must be 3–30 lowercase letters, numbers, dots or underscores.")
+            ContentLimits.usernameProblem(normalized)?.let { throw AuthRequestException(it) }
         } else throw AuthRequestException("Invalid account field.")
         val data = identityRequest("POST", JSONObject().put("field", field).put("value", normalized)
             .put("request_id", UUID.randomUUID().toString()))

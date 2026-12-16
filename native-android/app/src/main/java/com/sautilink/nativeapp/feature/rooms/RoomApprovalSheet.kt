@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.sautilink.nativeapp.feature.home.FeedMedia
 import com.sautilink.nativeapp.feature.home.PostMediaGallery
 import com.sautilink.nativeapp.ui.components.SautiPostSkeleton
-import com.sautilink.nativeapp.ui.components.SautiPostText
+import com.sautilink.nativeapp.ui.components.SautiPostCaption
 
 /** This surface is unreachable unless the real server reports versioned approval support. */
 @Composable
@@ -73,7 +73,7 @@ private fun RoomSubmissionCard(room: NativeRoom, state: RoomsState, submission: 
                 submission.verified, submission.badgeType, submission.hasAvatar, { onOpenProfile(submission.authorHandle) })
             Text(submission.state.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary)
-            SautiPostText(submission.body, style = MaterialTheme.typography.bodyMedium)
+            SautiPostCaption(submission.body, style = MaterialTheme.typography.bodyMedium)
             val feeds = remember(submission.media, submission.state) { (if (submission.state == "pending") submission.media else emptyList()).map {
                 FeedMedia(it.id, it.kind, it.position, it.width, it.height)
             } }

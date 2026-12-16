@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.home
 
+import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.feature.stickers.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -352,7 +353,7 @@ internal fun PostCommentsSheet(
                             },
                             modifier = Modifier.weight(1f).focusRequester(focus),
                             placeholder = if (parent == null) "Write a comment..." else "Write a reply...",
-                            counter = if (draft.text.length >= 400) "${draft.text.length}/500" else null,
+                            counter = if (ContentLimits.count(draft.text) >= 400) "${ContentLimits.count(draft.text)}/500" else null,
                             enabled = !busySend && deletingId == null
                         )
                         IconButton(onClick = {

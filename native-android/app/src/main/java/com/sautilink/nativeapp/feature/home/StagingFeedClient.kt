@@ -49,8 +49,27 @@ internal class StagingFeedCache {
     private val firstPages = mutableMapOf<String, CachedPage>()
     private val generations = mutableMapOf<String, Long>()
     private val verificationRemovals = mutableMapOf<String, Long>()
+    internal data class RankingSnapshot(val seed: String, val ids: List<String>? = null)
+    private val rankingSnapshots = mutableMapOf<String, RankingSnapshot>()
     private fun ownerKey(backend: String, owner: String) = "$backend:$owner:"
     private fun key(backend: String, owner: String, mode: String) = ownerKey(backend, owner) + mode
+
+    /** Stable pointer order for this account's reading session. Only explicit refresh rotates it. */
+    fun ranking(backend: String, owner: String, mode: String): RankingSnapshot = synchronized(lock) {
+        rankingSnapshots.keys.removeAll { it.startsWith("$backend:") && !it.startsWith(ownerKey(backend, owner)) }
+        val cacheKey = key(backend, owner, mode)
+        // A timer must never replace a ranking halfway through an offset-paginated read.
+        rankingSnapshots.getOrPut(cacheKey) { RankingSnapshot(java.util.UUID.randomUUID().toString()) }
+    }
+    fun finishRanking(backend: String, owner: String, mode: String, seed: String, ids: List<String>) = synchronized(lock) {
+        val cacheKey = key(backend, owner, mode)
+        rankingSnapshots[cacheKey]?.takeIf { it.seed == seed }?.let {
+            rankingSnapshots[cacheKey] = it.copy(ids = ids.distinct().take(1000))
+        }
+    }
+    fun refreshRanking(backend: String, owner: String?, mode: String) = synchronized(lock) {
+        if (owner != null) rankingSnapshots.remove(key(backend, owner, mode))
+    }
 
     fun readStamp(backend: String, owner: String?, mode: String): ReadStamp = synchronized(lock) {
         if (owner == null) ReadStamp(0L, 0L) else ReadStamp(
@@ -117,6 +136,7 @@ internal class StagingFeedCache {
 
     fun clear(backend: String) = synchronized(lock) {
         firstPages.keys.removeAll { it.startsWith("$backend:") }
+        rankingSnapshots.keys.removeAll { it.startsWith("$backend:") }
     }
 
     /** The same guard covers rows returned to the UI and rows committed to the cache. */
@@ -172,7 +192,10 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
     fun invalidateFollowing() = cache.invalidateFollowing(auth.backend.id, auth.account?.id)
 
     /** Explicit refresh supersedes older first-page work without discarding offline rows. */
-    fun beginRefresh(mode: String) = cache.invalidateFirstPage(auth.backend.id, auth.account?.id, mode)
+    fun beginRefresh(mode: String) {
+        cache.invalidateFirstPage(auth.backend.id, auth.account?.id, mode)
+        cache.refreshRanking(auth.backend.id, auth.account?.id, mode)
+    }
 
     fun invalidatePostActions(expectedOwner: String): Boolean =
         cache.invalidatePostActions(auth.backend.id, expectedOwner) { auth.account?.id }
@@ -290,6 +313,17 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
                 }
             } else if (mode == "saved") {
                 getJsonArray("social_saved_posts?user_id=eq.$userId&select=post_id,saved_at&order=saved_at.desc,post_id.desc&limit=$batchSize&offset=$offset", token)
+            } else if (mode in setOf("for_you", "short_videos") &&
+                auth.backend == com.sautilink.nativeapp.feature.auth.SautiBackend.PRODUCTION) {
+                val snapshot = cache.ranking(auth.backend.id, requestedOwner, mode)
+                // Resolve only IDs here; hydrate just the visible 15 rows below. Keeping the
+                // bounded ranking in memory prevents views/counts/new posts shifting offset pages.
+                val rankedIds = snapshot.ids ?: getJsonArray(
+                    "rpc/social_home_feed_ranked_v3?p_mode=$mode&p_limit=1000&p_offset=0&p_seed=${snapshot.seed}&select=post_id", token).let { rows ->
+                    (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optString("post_id")?.takeIf(uuid::matches) }
+                        .distinct().also { cache.finishRanking(auth.backend.id, requestedOwner, mode, snapshot.seed, it) }
+                }
+                JSONArray().apply { rankedIds.drop(offset).take(batchSize).forEach { put(JSONObject().put("post_id", it)) } }
             } else {
                 getJsonArray("rpc/social_home_feed?p_mode=$mode&p_limit=$batchSize&p_offset=$offset", token)
             }
