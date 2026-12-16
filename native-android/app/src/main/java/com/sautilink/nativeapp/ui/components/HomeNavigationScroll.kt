@@ -55,7 +55,7 @@ internal class HomeNavigationScrollState {
 
 internal val LocalHomeNavigationScroll = staticCompositionLocalOf<HomeNavigationScrollState?> { null }
 
-/** Only the tab row collapses; the logo/actions above it never move. The list
+/** The entire Home header collapses with its feed tabs. The list
  * retains its anchor and media width, and layout changes are not scroll input. */
 @Composable
 internal fun HomeScrollFeedTabs(hidden: Boolean, content: @Composable () -> Unit) {

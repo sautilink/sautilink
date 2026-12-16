@@ -95,7 +95,7 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
     fillPhotoFrame: Boolean = false, originalAudioVolume: Float = 1f,
     homeVideoFraming: Boolean = false,
     onOpenVideo: ((FeedMedia, Long, android.graphics.Bitmap?) -> Unit)? = null,
-    photoPreviewEnabled: Boolean = true, modifier: Modifier = Modifier) {
+    photoPreviewEnabled: Boolean = true, hasAttachedMusic: Boolean = false, modifier: Modifier = Modifier) {
     if (media.isEmpty()) return
     var expandedPhoto by remember(auth) { mutableStateOf<FeedMedia?>(null) }
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { media.size })
@@ -136,6 +136,11 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
                 }
+            }
+            if (hasAttachedMusic || media[pager.currentPage].kind == "video") {
+                com.sautilink.nativeapp.feature.music.NativeMediaSoundControl(
+                    playbackGroup.orEmpty(), media[pager.currentPage].id, media[pager.currentPage].kind == "video",
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 10.dp, end = 10.dp))
             }
         }
         if (media.size > 1) {
@@ -515,7 +520,7 @@ private fun InlineFeedVideo(
             }
         }
     }
-    LaunchedEffect(player, muted, suppressOriginalAudio, originalAudioVolume) { player?.volume = if (muted || suppressOriginalAudio) 0f else originalAudioVolume.coerceIn(0f, 1f) }
+    com.sautilink.nativeapp.feature.music.BindNativePostVolume(player,originalAudioVolume,suppressOriginalAudio)
     LaunchedEffect(player, speed) { player?.setPlaybackSpeed(speed) }
     LaunchedEffect(player, isCurrent, selected, visibleFraction, wantsToPlay, manualPaused, requestError, lifecycleState, streamSource, overlayBlocked) {
         if (player != null && handedPlayback[0]?.owns(player)!=true) {

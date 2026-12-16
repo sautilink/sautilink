@@ -5,11 +5,11 @@ import androidx.compose.runtime.*
 import com.sautilink.nativeapp.feature.home.StagingFeedPost
 
 internal data class ShortsFeedContext(val posts: List<StagingFeedPost>, val likes: Map<String,Boolean>,
-    val saves: Map<String,Boolean>, val reposts: Map<String,Boolean>, val follows: Map<String,Boolean>)
+    val saves: Map<String,Boolean>, val reposts: Map<String,Boolean>, val follows: Map<String,Boolean>, val recommendations: Boolean = false)
 internal val LocalShortsFeedContext=staticCompositionLocalOf<ShortsFeedContext?> { null }
 internal val LocalNativeShortsSession=staticCompositionLocalOf<NativeShortsSession?> { null }
 internal data class NativeShortsEntry(val id:String, val owner:String, val posts:List<StagingFeedPost>,
-    val mediaId:String, val position:Long, val poster:Bitmap?, val follows:Map<String,Boolean>, val playback:HomeShortsPlayback? = null)
+    val mediaId:String, val position:Long, val poster:Bitmap?, val follows:Map<String,Boolean>, val playback:HomeShortsPlayback? = null, val recommendations: Boolean = false)
 
 /** In-memory presentation only. Media authorization still goes through the normal client. */
 internal class NativeShortsSession(val owner:String?, val actions:ShortsReactionController, private val navigate:()->Unit) {
@@ -126,7 +126,7 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
         pendingPlayback=null
         if (entry?.playback !== playback) entry?.playback?.close()
         entry=NativeShortsEntry(java.util.UUID.randomUUID().toString(),account,posts,mediaId,
-            position.coerceAtLeast(0),poster,feed.follows,playback)
+            position.coerceAtLeast(0),poster,feed.follows,playback,feed.recommendations)
         if (poster != null) rememberFrame(mediaId, poster)
         positions[mediaId]=position.coerceAtLeast(0)
         navigate()

@@ -10,6 +10,17 @@ import com.sautilink.nativeapp.R
 @Composable
 internal fun SautiNavigationIcon(index: Int, label: String, selected: Boolean, tint: Color,
     modifier: Modifier = Modifier) {
+    if (selected) {
+        val filled = when (index) {
+            0 -> R.drawable.ic_navigation_home_filled
+            2 -> R.drawable.ic_navigation_messages_filled
+            3 -> R.drawable.ic_navigation_notification_filled
+            4 -> R.drawable.ic_navigation_shorts_filled
+            else -> R.drawable.ic_navigation_profile_filled
+        }
+        SautiIcon(painterResource(filled), label, modifier, tint, true)
+        return
+    }
     val artwork = when (index) {
         2 -> R.drawable.ic_pulso_brand_imessage
         4 -> R.drawable.ic_pulso_square_play

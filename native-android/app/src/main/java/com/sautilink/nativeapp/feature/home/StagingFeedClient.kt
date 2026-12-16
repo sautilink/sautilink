@@ -271,7 +271,7 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
         currentCoroutineContext().ensureActive()
         if (auth.account?.id != requestedOwner) throw CancellationException("Feed account changed")
         return withContext(Dispatchers.IO) {
-            // The standard SECURITY INVOKER feed RPC is chronological and visibility-aware.
+            // The standard SECURITY INVOKER feed RPC owns ranking and visibility.
             // Saved is a separate, RLS-protected, private bookmark listing for this user only.
             // Both paths only resolve post details through social_posts RLS, so vanished / blocked posts are omitted.
             val userId = requestedOwner.takeIf { uuid.matches(it) }

@@ -72,7 +72,16 @@ class PostDetailMediaLiveProbe {
             val tap=SystemClock.elapsedRealtime()
             val tapNanos=System.nanoTime()
             compose.onNodeWithTag("published-post-media:$id").performTouchInput { click() }
-            compose.waitUntil(15_000) { events.any { it.mediaId==mediaId && it.stage==NativeVideoStartupStage.HANDOFF_CLAIM } }
+            try {
+                compose.waitUntil(15_000) { events.any { it.mediaId==mediaId && it.stage==NativeVideoStartupStage.HANDOFF_CLAIM } }
+            } catch (failure: Throwable) {
+                instrumentation.sendStatus(0,android.os.Bundle().apply {
+                    putString("handoffFailureStages", events.filter { it.elapsedNanos>=tapNanos }.joinToString { "${it.stage}:${it.request}:${it.status}" })
+                    putString("mediaTapBounds", media.toString())
+                    putString("shortsPresent", compose.onAllNodesWithTag("shorts-pager").fetchSemanticsNodes().isNotEmpty().toString())
+                })
+                throw failure
+            }
             compose.onNodeWithTag("shorts-pager").assertExists()
             compose.waitUntil(25_000){current()?.mediaId==mediaId}
             assertSame("Detail must transfer the prepared decoder",original,current()?.player)

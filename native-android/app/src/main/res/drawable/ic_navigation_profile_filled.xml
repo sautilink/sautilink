@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Filled state derived from the existing licensed profile artwork; same optical size. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+ <group android:pivotX="12" android:pivotY="12" android:scaleX="1.045918" android:scaleY="1.045918">
+ <path android:pathData="M20 21.0001C19.713 17.269 16.7289 14.3151 12.995 14.0662L12 13.9999C11.6446 14.0096 11.3134 14.0225 11.0008 14.0378C7.3 14.2192 4.28417 17.3057 4 21.0001Z M16 6.99988 A4 4 0 1 0 8 6.99988 A4 4 0 1 0 16 6.99988Z" android:fillColor="#FF000000" android:fillType="evenOdd" android:strokeColor="#FF000000" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+ </group>
+</vector>

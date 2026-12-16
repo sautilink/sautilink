@@ -95,7 +95,7 @@ fun NativeMusicSession(auth: StagingAuthClient, onCreate: () -> Unit, feedEnable
     val audio = active?.audio?.let { it.copy(durationMs = postSoundtrackClipDuration(it.durationMs, videoDuration)) }
     val allowed = feedEnabled && foreground && !blocked && !coordinator.isPaused(active?.postId) && !controller.commentsOpen && controller.details == null &&
         (NativePlaybackPreferences.autoplayEnabled || controller.manualPost == active?.postId)
-    SideEffect { player.volume = if (NativePlaybackPreferences.sessionMuted) 0f else audio?.musicVolume ?: 0f }
+    BindNativePostVolume(player,audio?.musicVolume ?: 0f)
     NativeSyncedPostSoundtrack(player,
         playbackKey = listOf(active?.postId, audio?.trackId, audio?.startMs, audio?.durationMs, feedEnabled),
         allowed = allowed && audio != null, video = videoClock, clipDurationMs = audio?.durationMs ?: 0L,
@@ -206,15 +206,20 @@ internal fun NativeMusicCover(id: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun NativeMusicIdentity(username: String, timestamp: String, selection: NativeAudioSelection?, postId: String = "",
-    showTimestamp: Boolean = true, ink: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    showTimestamp: Boolean = true, showSoundControl: Boolean = false, suggested: Boolean = false, ink: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val session = LocalNativeMusicComposer.current
     val coordinator = com.sautilink.nativeapp.feature.home.LocalNativeFeedPlayback.current
-    var showMusic by remember(selection?.trackId) { mutableStateOf(false) }
-    LaunchedEffect(selection?.trackId) {
-        if (selection != null) while (true) { delay(2600); showMusic = !showMusic }
-    }
     val identity = "${if (username.isNotBlank()) "@$username" else ""}${if (showTimestamp) " • $timestamp" else ""}"
-    val label = if (showMusic && selection != null) "♫ ${selection.title} · ${selection.artist}" else identity
+    val labels = buildList {
+        add(identity)
+        if (suggested) add("Suggested for you")
+        if (selection != null) add("♫ ${selection.title} · ${selection.artist}")
+    }
+    var phase by remember(selection?.trackId,suggested) { mutableIntStateOf(0) }
+    LaunchedEffect(selection?.trackId,suggested) {
+        if (labels.size > 1) while (true) { delay(2600); phase = (phase + 1) % labels.size }
+    }
+    val label = labels[phase.coerceAtMost(labels.lastIndex)]
     Row(Modifier.fillMaxWidth().height(22.dp).then(if (selection != null) Modifier.clickable { session?.details = selection } else Modifier),
         verticalAlignment = Alignment.CenterVertically) {
         AnimatedContent(label, Modifier.weight(1f), contentAlignment = Alignment.CenterStart,
@@ -223,7 +228,7 @@ fun NativeMusicIdentity(username: String, timestamp: String, selection: NativeAu
                 color = ink,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp))
         }
-        if (selection != null) IconButton(onClick = {
+        if (selection != null && showSoundControl) IconButton(onClick = {
             if (NativePlaybackPreferences.sessionMuted) {
                 session?.manualPost = postId
                 coordinator?.selectGroupManually(postId)

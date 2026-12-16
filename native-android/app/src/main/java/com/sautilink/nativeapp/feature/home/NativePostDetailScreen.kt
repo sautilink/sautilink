@@ -185,7 +185,7 @@ fun NativePostDetailScreen(
                                         item.authorName)
                                 }
                                 com.sautilink.nativeapp.feature.music.NativeMusicIdentity(
-                                    item.authorHandle, relativePostTime(item.createdAt), item.audio, item.id)
+                                    item.authorHandle, relativePostTime(item.createdAt), item.audio, item.id, showSoundControl = false)
                             }
                             if (item.authorId != auth.account?.id) {
                                 IconButton(onClick = { reportOpen = true }) {
@@ -194,7 +194,8 @@ fun NativePostDetailScreen(
                             }
                         }
                     }
-                    if (item.body.isNotBlank()) item {
+                    if (item.body.isNotBlank() || item.audio != null && item.media.isEmpty()) item {
+                        com.sautilink.nativeapp.feature.music.NativeTextPostSoundSurface(item.id, item.audio != null && item.media.isEmpty()) {
                         com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp,
                             bottom = if (item.media.isEmpty()) 4.dp else 10.dp),
                             onLike = if (auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
@@ -202,6 +203,7 @@ fun NativePostDetailScreen(
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp))
                         }
                     }
+                        }
                     if (item.media.isNotEmpty()) item {
                         val playbackBlocked = com.sautilink.nativeapp.ui.components.LocalNativePlaybackBlocked
                         CompositionLocalProvider(playbackBlocked provides (playbackBlocked.current || commentsMode)) {

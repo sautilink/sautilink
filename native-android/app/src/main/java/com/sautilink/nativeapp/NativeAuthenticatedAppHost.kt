@@ -101,9 +101,7 @@ internal fun NativeAuthenticatedAppHost(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (selectedTab != null) {
-                    if (scrollingHome) HomeScrollNavigation(homeNavigation.hidden, enabled = true) {
-                        SautiBottomBar(selectedTab, unreadNotifications, onTabSelected)
-                    } else SautiBottomBar(selectedTab, unreadNotifications, onTabSelected)
+                    SautiBottomBar(selectedTab, unreadNotifications, onTabSelected)
                 }
             },
             floatingActionButton = {

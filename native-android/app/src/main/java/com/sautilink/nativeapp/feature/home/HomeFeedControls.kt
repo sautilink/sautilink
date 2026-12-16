@@ -101,20 +101,21 @@ internal fun HomeFeedTabs(mode: String, onSelect: (String) -> Unit, modifier: Mo
 @Composable
 internal fun FeedRefreshContainer(isRefreshing: Boolean, refreshEnabled: Boolean, newPostsAvailable: Boolean,
     onRefresh: () -> Unit, onNewPosts: () -> Unit, modifier: Modifier = Modifier,
+    topOverlayPadding: androidx.compose.ui.unit.Dp = 0.dp,
     content: @Composable () -> Unit) {
     val pullState = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { if (refreshEnabled && !isRefreshing) onRefresh() },
         modifier = modifier, state = pullState,
         indicator = {
             PullToRefreshDefaults.Indicator(state = pullState, isRefreshing = isRefreshing,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = topOverlayPadding + 8.dp),
                 containerColor = MaterialTheme.colorScheme.surface,
                 color = MaterialTheme.colorScheme.primary)
         }) {
         content()
         if (newPostsAvailable && !isRefreshing) {
             Button(onClick = onNewPosts, enabled = refreshEnabled, shape = SautiShape.Pill,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp).heightIn(min = 44.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = topOverlayPadding + 10.dp).heightIn(min = 44.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = SautiColors.Blue, contentColor = androidx.compose.ui.graphics.Color.White),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 5.dp),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) {

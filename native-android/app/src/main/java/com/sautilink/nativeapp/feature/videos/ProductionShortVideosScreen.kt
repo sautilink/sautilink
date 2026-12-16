@@ -209,6 +209,9 @@ private fun ProductionShortVideosBody(
     val feedback = remember { SnackbarHostState() }
     val viewerSession = LocalNativeShortsSession.current
     val entry = viewerSession?.entry?.takeIf {it.owner == accountId}
+    val explicitEntryPosts = remember(entry?.id) {
+        entry?.takeIf { !it.recommendations }?.posts?.map { it.id }?.toSet().orEmpty()
+    }
     val donated = remember(auth,accountId,entry?.id) {entry?.playback?.claim(auth,accountId)}
     var donationActive by remember(donated) {mutableStateOf(donated!=null)}
     var engineAllowed by remember(donated) {mutableStateOf(donated==null)}
@@ -612,7 +615,7 @@ private fun ProductionShortVideosBody(
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(player, muted, clip?.post?.audio) { player?.volume = if (muted) 0f else clip?.post?.audio?.originalVolume ?: 1f }
+    com.sautilink.nativeapp.feature.music.BindNativePostVolume(player,clip?.post?.audio?.originalVolume ?: 1f)
     LaunchedEffect(player, playbackSpeed) { player?.setPlaybackSpeed(playbackSpeed) }
     LaunchedEffect(player, captionsEnabled) {
         player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
@@ -860,8 +863,15 @@ private fun ProductionShortVideosBody(
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .82f)))))
                     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 15.dp)
                         .graphicsLayer {alpha=chromeAlpha}.padding(bottom = 76.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterEnd) {
+                            com.sautilink.nativeapp.feature.music.NativeMediaSoundControl(item.post.id,item.mediaId,true,
+                                Modifier.offset(x = 5.dp),
+                                activeOverride = page == playbackPage && !qualityOpen && commentsFor == null,
+                                playingOverride = playing && currentMediaId == item.mediaId && renderedMediaId == item.mediaId)
+                        }
                         ShortsAuthorIdentityRow(auth, item.post, authorMetadata.ranks[item.post.id],
                             authorMetadata.followFor(item.post.authorId),
+                            recommendedFeed = item.post.id !in explicitEntryPosts,
                             enabled = canInteract && page == playbackPage && lifecycleState.isAtLeast(Lifecycle.State.STARTED),
                             onOpenProfile = onOpenProfile,
                             onFollow = { if (canInteract && page == playbackPage) scope.launch {

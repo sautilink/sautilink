@@ -101,9 +101,9 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
 @Composable
-internal fun RoomsHomeShortcut(onOpen: () -> Unit) {
+internal fun RoomsHomeShortcut(iconSize: androidx.compose.ui.unit.Dp = 25.dp, onOpen: () -> Unit) {
     IconButton(onClick = onOpen, modifier = Modifier.size(48.dp)) {
-        Icon(Icons.Rounded.Groups, "Rooms", Modifier.size(25.dp), tint = sautiChromeInk())
+        Icon(Icons.Rounded.Groups, "Rooms", Modifier.size(iconSize), tint = sautiChromeInk())
     }
 }
 
@@ -748,10 +748,8 @@ fun StagingFeedScreen(
         enabled = accountId != null && sessionState == StagingSessionState.SIGNED_IN && !loading &&
             lifecycleState.isAtLeast(Lifecycle.State.STARTED) && commentsFor == null,
         online = online)
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
+    NativeFeedChrome(overlayHeader = asHome, hidden = homeNavigation?.hidden == true,
+        scrollState = feedListState, header = {
           Column {
             TopAppBar(
                 title = {
@@ -788,32 +786,30 @@ fun StagingFeedScreen(
                     } else {
                         IconButton(onClick = onOpenDiscover, modifier = Modifier.size(48.dp)) {
                             Icon(androidx.compose.material.icons.Icons.Rounded.Search, "Search / Discover",
-                                Modifier.size(25.dp), tint = sautiChromeInk())
+                                Modifier.size(22.dp), tint = sautiChromeInk())
                         }
-                        Box(Modifier.width(1.dp).height(19.dp)
+                        Box(Modifier.width(1.dp).height(15.dp)
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .16f)))
-                        RoomsHomeShortcut(onOpenRooms)
+                        RoomsHomeShortcut(iconSize = 22.dp, onOpen = onOpenRooms)
                     }
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
-            HomeScrollFeedTabs(hidden = homeNavigation?.hidden == true) {
                 HomeFeedTabs(mode, onSelect = { mode = it },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-            }
           }
         }
-    ) { insets ->
+    ) { insets, listHeaderInset ->
         FeedRefreshContainer(isRefreshing = userRefreshing && loading, refreshEnabled = canRefresh,
             newPostsAvailable = asHome && farFromTop && newPostsAvailable,
             onRefresh = { requestRefresh(scrollToTop = false) },
-            onNewPosts = { requestRefresh(scrollToTop = true) }, modifier = Modifier.fillMaxSize().padding(insets)) {
+            onNewPosts = { requestRefresh(scrollToTop = true) }, topOverlayPadding = listHeaderInset, modifier = Modifier.fillMaxSize().padding(insets)) {
         CompositionLocalProvider(LocalFeedVideoLookahead provides videoLookahead, LocalFeedAutoplayReady provides autoplayReady,
-            LocalShortsFeedContext provides ShortsFeedContext(displayedPosts, likeStates, savedStates, repostStates, followingStates)) {
+            LocalShortsFeedContext provides ShortsFeedContext(displayedPosts, likeStates, savedStates, repostStates, followingStates, recommendations = mode == "for_you" || mode == "short_videos")) {
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(navigationScroll),
             state = feedListState,
-            contentPadding = PaddingValues(top = 0.dp,
+            contentPadding = PaddingValues(top = listHeaderInset,
                 bottom = if (asHome) 90.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
@@ -882,6 +878,7 @@ fun StagingFeedScreen(
                         online = online,
                         bufferingOverlayEnabled = asHome,
                         following = followingStates[post.authorId],
+                        recommendedFeed = mode == "for_you" || mode == "short_videos",
                         showFollowingFeedback = post.authorId in followFeedbackVersion,
                         pendingFollow = pendingFollowStates[post.authorId],
                         busyFollow = "follow:${post.authorId}" in busyKeys,
@@ -1072,7 +1069,8 @@ private fun FeedPostBodyAndMedia(post: StagingFeedPost, auth: StagingAuthClient,
     onDoubleTapLike: (() -> Unit)?, bufferingOverlayEnabled: Boolean) {
     val shortsSession = LocalNativeShortsSession.current
     val feedContext = LocalShortsFeedContext.current
-    if (post.body.isNotBlank()) {
+    if (post.body.isNotBlank() || post.audio != null && post.media.isEmpty()) {
+        com.sautilink.nativeapp.feature.music.NativeTextPostSoundSurface(post.id, post.audio != null && post.media.isEmpty()) {
         com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(
             Modifier.fillMaxWidth(), onLike = onDoubleTapLike) {
             com.sautilink.nativeapp.ui.components.SautiPostText(post.body,
@@ -1081,6 +1079,7 @@ private fun FeedPostBodyAndMedia(post: StagingFeedPost, auth: StagingAuthClient,
                     bottom = if (post.media.isEmpty()) 4.dp else 10.dp))
         }
     }
+        }
     // Gallery is flush with card edges; caption is never overlaid onto the media.
     if (post.media.isNotEmpty()) {
         PublishedPostMedia(auth, post, feedContext = feedContext, onDoubleTapLike = onDoubleTapLike)
@@ -1132,7 +1131,8 @@ private fun RealPostCard(
     onOpenProfile: () -> Unit,
     onOpenPost: () -> Unit,
     onFollow: () -> Unit,
-    onRetryFollow: () -> Unit
+    onRetryFollow: () -> Unit,
+    recommendedFeed: Boolean = false
 ) {
     val initials = post.authorName.split(" ").filter { it.isNotBlank() }.take(2)
         .map { it.first().uppercaseChar() }.joinToString("").ifBlank { "SL" }
@@ -1184,7 +1184,9 @@ private fun RealPostCard(
                             post.authorName)
                     }
                     com.sautilink.nativeapp.feature.music.NativeMusicIdentity(
-                        post.authorHandle, relativePostTime(post.createdAt), post.audio, post.id, showTimestamp = true)
+                        post.authorHandle, relativePostTime(post.createdAt), post.audio, post.id, showTimestamp = true, showSoundControl = false,
+                        suggested = recommendedFeed && post.authorId != auth.account?.id && following == false &&
+                            pendingFollow != true && !busyFollow && followReadError == null)
                 }
                 if (showFollow) {
                     FeedFollowButton(following, pendingFollow, online && !busyFollow, onFollow)

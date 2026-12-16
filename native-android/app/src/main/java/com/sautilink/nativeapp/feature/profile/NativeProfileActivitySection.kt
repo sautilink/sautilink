@@ -429,7 +429,7 @@ internal fun ProfileActivityCard(
                             item.authorName)
                     }
                     com.sautilink.nativeapp.feature.music.NativeMusicIdentity(item.authorHandle,
-                        relativePostTime(item.postedAt), item.audio, item.id)
+                        relativePostTime(item.postedAt), item.audio, item.id, showSoundControl = false)
                 }
                 if (!item.isComment && owner && item.authorId == auth.account?.id) {
                     if (item.body.isNotBlank()) TextButton(onClick = onManagePosts) {
@@ -446,12 +446,14 @@ internal fun ProfileActivityCard(
             if (item.pinned) Text("Pinned", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 14.dp))
-            if (item.body.isNotBlank()) com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(
+            if (item.body.isNotBlank() || item.audio != null && item.media.isEmpty()) com.sautilink.nativeapp.feature.music.NativeTextPostSoundSurface(item.id, item.audio != null && item.media.isEmpty()) {
+            com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(
                 Modifier.fillMaxWidth(), onTap = { onOpenPost(item.id) }, tapLabel = "Open post",
                 onLike = if (!item.isComment && auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
                 com.sautilink.nativeapp.ui.components.SautiPostText(item.body, style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = 15.sp, lineHeight = 21.sp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
+            }
             }
             if (item.media.isNotEmpty()) {
                 com.sautilink.nativeapp.feature.home.PublishedPostMedia(auth, profileActivityFeedPost(item),

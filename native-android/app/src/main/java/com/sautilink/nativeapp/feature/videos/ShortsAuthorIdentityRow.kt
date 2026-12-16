@@ -32,7 +32,9 @@ import com.sautilink.nativeapp.ui.theme.SautiColors
 internal fun ShortsAuthorIdentityRow(auth: StagingAuthClient, post: StagingFeedPost,
     rank: ShortsTrendingRank?, follow: ShortsFollowUiState, enabled: Boolean,
     onOpenProfile: (String) -> Unit, onFollow: () -> Unit, onRetryRead: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, recommendedFeed: Boolean = false) {
+    val suggested = recommendedFeed && post.authorId != auth.account?.id && follow.following == false &&
+        !follow.pending && !follow.readFailed
     val handleValid = Regex("[a-z0-9][a-z0-9._]{2,29}").matches(post.authorHandle)
     val initial = post.authorName.split(' ').filter { it.isNotBlank() }.take(2)
         .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "SL" }
@@ -55,9 +57,9 @@ internal fun ShortsAuthorIdentityRow(auth: StagingAuthClient, post: StagingFeedP
                     modifier = Modifier.weight(1f, fill = false))
                 SautiVerificationBadge(post.verified, post.badgeType, post.authorName, onDarkSurface = true)
             }
-            if (post.audio != null) com.sautilink.nativeapp.feature.music.NativeMusicIdentity(post.authorHandle,
+            if (post.audio != null || suggested) com.sautilink.nativeapp.feature.music.NativeMusicIdentity(post.authorHandle,
                 verifiedRank?.let { "#$it on trending" }.orEmpty(), post.audio, post.id,
-                showTimestamp = verifiedRank != null, ink = Color.White.copy(alpha = .85f))
+                showTimestamp = verifiedRank != null, showSoundControl = false, suggested = suggested, ink = Color.White.copy(alpha = .85f))
             else Text(buildAnnotatedString {
                 append("@${post.authorHandle}")
                 if (verifiedRank != null) {

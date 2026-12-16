@@ -35,12 +35,12 @@ internal fun CreatePostFloatingButton(onCreate: () -> Unit, expanded: Boolean = 
     val rotation by animateFloatAsState(if (expanded) 45f else 0f, tween(220), label = "Create rotation")
     FloatingActionButton(onClick = onCreate, shape = CircleShape,
         containerColor = Color.Transparent, contentColor = Color.White,
-        modifier = Modifier.size(58.dp).onGloballyPositioned { onAnchor(it.boundsInWindow()) },
+        modifier = Modifier.size(48.dp).onGloballyPositioned { onAnchor(it.boundsInWindow()) },
         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp, pressedElevation = 10.dp)) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(
             listOf(SautiColors.LogoOrange, SautiColors.LogoPink)), CircleShape), contentAlignment = Alignment.Center) {
             SautiIcon(Icons.Rounded.Add, if (expanded) "Close creation options" else "Create a post",
-                Modifier.size(28.dp).graphicsLayer { rotationZ = rotation })
+                Modifier.size(24.dp).graphicsLayer { rotationZ = rotation })
         }
     }
 }
@@ -51,7 +51,7 @@ internal fun HomePostFloatingActions(showTop: Boolean, onTop: () -> Unit, onCrea
     expanded: Boolean = false, onAnchor: (Rect) -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             HomeTopButton(showTop, onTop)
         }
         CreatePostFloatingButton(onCreate, expanded, onAnchor)

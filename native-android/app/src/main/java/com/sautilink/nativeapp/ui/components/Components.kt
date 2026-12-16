@@ -64,69 +64,31 @@ internal val LocalFloatingNavigationPadding = staticCompositionLocalOf { 0.dp }
 fun SautiBottomBar(selected: Int, unreadNotifications: Int = 0, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < .2f
-    val shape = RoundedCornerShape(27.dp)
     val ink = sautiChromeInk()
-    val navigationSurface = if (dark) Color.Black else Color.White
-    val rim = if (dark) Color.White.copy(alpha = .16f) else Color.Black.copy(alpha = .07f)
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 9.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val visibleTabs = nativeTabs.withIndex().filter { it.index != 1 }
-        val selectedPosition = visibleTabs.indexOfFirst { it.index == selected }
-        // Preserve generous touch targets on compact phones.
-        val side = ((maxWidth - 288.dp) / 2f).coerceIn(0.dp, 14.dp)
-        val barWidth = (maxWidth - side * 2).coerceAtMost(490.dp)
-        val itemWidth = barWidth / visibleTabs.size
-        val position by animateFloatAsState(selectedPosition.coerceAtLeast(0).toFloat(),
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-            label = "Selected navigation position")
-        Box(Modifier.width(barWidth).height(54.dp)
-            .shadow(9.dp, shape, ambientColor = colors.onSurface.copy(alpha = .28f),
-                spotColor = colors.onSurface.copy(alpha = .34f))
-            .clip(shape).background(navigationSurface).border(1.dp, rim, shape)
-            .then(Modifier.testTag("sauti-navigation-surface"))) {
-            val indicatorWidth = 18.dp
-            if (selectedPosition >= 0) Box(Modifier.align(Alignment.BottomStart)
-                .offset(x = itemWidth * position + (itemWidth - indicatorWidth) / 2, y = (-7).dp)
-                .size(width = indicatorWidth, height = 3.dp)
-                .background(colors.primary, CircleShape))
-            Row(
-                Modifier.fillMaxSize().selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                visibleTabs.forEach { (index, tab) ->
-                    val active = index == selected
-                    val interaction = remember { MutableInteractionSource() }
-                    val pressed by interaction.collectIsPressedAsState()
-                    val tint by animateColorAsState(
-                        targetValue = ink.copy(alpha = if (pressed) .72f else 1f),
-                        animationSpec = tween(if (pressed) 80 else 140),
-                        label = "Navigation color"
-                    )
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight()
-                            .selectable(selected = active, role = Role.Tab, interactionSource = interaction,
-                                indication = null, onClick = { onSelect(index) }),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(contentAlignment = Alignment.Center,
-                            modifier = Modifier.offset(y = (-2).dp).size(30.dp)) {
-                            SautiNavigationIcon(index = index,
-                                label = if (index == 3 && unreadNotifications > 0)
-                                    "Notifications, $unreadNotifications unread" else tab.title,
-                                selected = active, tint = tint, modifier = Modifier.size(26.dp))
-                            if (index == 3 && unreadNotifications > 0) {
-                                Badge(
-                                    modifier = Modifier.align(Alignment.TopEnd)
-                                        .offset(x = 6.dp, y = (-2).dp),
-                                    containerColor = colors.primaryContainer,
-                                    contentColor = colors.onPrimaryContainer
-                                ) {
-                                    Text(if (unreadNotifications >= 50) "50+" else unreadNotifications.toString(),
-                                        style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
+    val tile = if (dark) Color(0xFF222427) else Color.White
+    val visibleTabs = nativeTabs.withIndex().filter { it.index != 1 }
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 9.dp), contentAlignment = Alignment.Center) {
+        Row(Modifier.height(54.dp).selectableGroup().testTag("sauti-navigation-surface"),
+            verticalAlignment = Alignment.CenterVertically) {
+            visibleTabs.forEachIndexed { position, (index, tab) ->
+                if (position > 0) Spacer(Modifier.width(8.dp))
+                val active = index == selected
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val tint by animateColorAsState(ink.copy(alpha = if (pressed) .72f else 1f), tween(100), label = "Navigation press")
+                Box(Modifier.size(48.dp)
+                    .shadow(2.dp, RoundedCornerShape(13.dp))
+                    .clip(RoundedCornerShape(13.dp)).background(tile)
+                    .selectable(selected = active, role = Role.Tab, interactionSource = interaction,
+                        indication = null, onClick = { onSelect(index) }), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                        SautiNavigationIcon(index,
+                            if (index == 3 && unreadNotifications > 0) "Notifications, $unreadNotifications unread" else tab.title,
+                            active, tint, Modifier.size(26.dp))
+                        if (index == 3 && unreadNotifications > 0) Badge(
+                            modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-2).dp),
+                            containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                            Text(if (unreadNotifications >= 50) "50+" else unreadNotifications.toString(), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
