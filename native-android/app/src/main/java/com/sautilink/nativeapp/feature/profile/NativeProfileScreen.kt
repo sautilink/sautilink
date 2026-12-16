@@ -263,7 +263,7 @@ fun NativeProfileScreen(
     val activityItems = if (account != null && profile != null && !edit && connectionList == null)
         rememberProfileActivityItems(auth, profile!!, ownerRoute, refresh,
             onOpenPost, onOpenPosts, onOpenProfile, onContentReady = { activityReady = true },
-            relationshipRevision = relationshipRevision, following = following) else null
+            relationshipRevision = relationshipRevision, following = following, scrollState = profileScroll) else null
     LaunchedEffect(edit, connectionList) { if (edit || connectionList != null) profileScroll.scrollToItem(0) }
     val bottomSpace = LocalFloatingNavigationPadding.current + 24.dp
     val mediaScrollReady = com.sautilink.nativeapp.feature.home.rememberFeedAutoplayReady(profileScroll)

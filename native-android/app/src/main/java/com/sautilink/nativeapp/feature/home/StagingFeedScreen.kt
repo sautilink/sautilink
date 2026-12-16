@@ -741,11 +741,11 @@ fun StagingFeedScreen(
             delay(nextPoll)
         }
     }
-    val videoLookahead = if (asHome) rememberFeedVideoLookahead(auth, posts, feedListState,
+    val videoLookahead = rememberFeedVideoLookahead(auth, displayedPosts, feedListState,
         scopeKey = mode to refreshVersion,
         enabled = accountId != null && sessionState == StagingSessionState.SIGNED_IN && !loading &&
             lifecycleState.isAtLeast(Lifecycle.State.STARTED) && commentsFor == null,
-        online = online) else null
+        online = online)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -802,7 +802,7 @@ fun StagingFeedScreen(
             onRefresh = { requestRefresh(scrollToTop = false) },
             onNewPosts = { requestRefresh(scrollToTop = true) }, modifier = Modifier.fillMaxSize().padding(insets)) {
         CompositionLocalProvider(LocalFeedVideoLookahead provides videoLookahead, LocalFeedAutoplayReady provides autoplayReady,
-            LocalShortsFeedContext provides if (asHome) ShortsFeedContext(posts, likeStates, savedStates, repostStates, followingStates) else null) {
+            LocalShortsFeedContext provides ShortsFeedContext(displayedPosts, likeStates, savedStates, repostStates, followingStates)) {
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(navigationScroll),
             state = feedListState,
@@ -1076,13 +1076,7 @@ private fun FeedPostBodyAndMedia(post: StagingFeedPost, auth: StagingAuthClient,
     }
     // Gallery is flush with card edges; caption is never overlaid onto the media.
     if (post.media.isNotEmpty()) {
-        PostMediaGallery(auth, post.media, onDoubleTapLike = onDoubleTapLike,
-            photoPreviewEnabled = feedContext == null,
-            homeVideoFraming = feedContext != null,
-            bufferingOverlayEnabled = bufferingOverlayEnabled, suppressOriginalAudio = false, playbackGroup = post.id, fillPhotoFrame = true, originalAudioVolume = post.audio?.originalVolume ?: 1f,
-            onOpenVideo = if (shortsSession != null && feedContext != null) { media, position, poster ->
-                if (shortsSession.owner == auth.account?.id) shortsSession.open(post, media.id, position, poster, feedContext)
-            } else null)
+        PublishedPostMedia(auth, post, feedContext = feedContext, onDoubleTapLike = onDoubleTapLike)
     } else if (post.mediaCount > 0) {
         Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
             Row(Modifier.fillMaxWidth().padding(14.dp),

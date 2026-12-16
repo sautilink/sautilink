@@ -70,7 +70,8 @@ private fun FeedVideoLookaheadWorker(auth: StagingAuthClient, posts: List<Stagin
         post.media.sortedBy { it.position }.firstOrNull { it.kind == "video" }?.let { index to it.id }
     }.distinctBy { it.second } }
     val firstVisiblePost by remember(posts, listState) { derivedStateOf {
-        val keys = listState.layoutInfo.visibleItemsInfo.map { it.key }.toSet()
+        // Profile tabs prefix their lazy keys, while feeds use the ID itself.
+        val keys = listState.layoutInfo.visibleItemsInfo.mapNotNull { (it.key as? String)?.substringAfterLast(':') }.toSet()
         posts.indexOfFirst { it.id in keys }.coerceAtLeast(0)
     } }
     var tick by remember { mutableLongStateOf(0L) }

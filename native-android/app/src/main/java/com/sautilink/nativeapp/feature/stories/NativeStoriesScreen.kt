@@ -92,7 +92,7 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
     }
     var ownProfile by remember(accountId) { mutableStateOf<NativeProfile?>(null) }
     LaunchedEffect(accountId) {
-        if (accountId == null) return@LaunchedEffect
+        if (accountId == null || directEntry && !initialCreate) return@LaunchedEffect
         try {
             val result = NativeProfilesClient(auth).own()
             if (auth.account?.id == accountId) ownProfile = result
@@ -102,31 +102,32 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
     var initialConsumed by remember(accountId, initialStoryId, initialUsername) { mutableStateOf(cachedEntry != null) }
     var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_000); clock = System.currentTimeMillis() } }
-    LaunchedEffect(accountId, refresh) {
+    LaunchedEffect(accountId, refresh, initialStoryId, initialUsername) {
         if (accountId == null) { loading = false; return@LaunchedEffect }
         loading = true; error = null
         try {
-            var loaded = client.feed()
-            if (!initialConsumed && initialStoryId != null) {
-                val extra = client.story(initialStoryId)
-                val existing = loaded.groups.firstOrNull { it.author.id == extra.author.id }
-                val merged = extra.copy(stories = (existing?.stories.orEmpty() + extra.stories).distinctBy { it.id }.sortedBy { it.createdAt })
-                loaded = loaded.copy(groups = loaded.groups.filterNot { it.author.id == extra.author.id } + merged)
-                selected = initialStoryId
-            } else if (!initialConsumed && initialUsername != null) {
-                val extra = client.profile(initialUsername)
-                if (extra != null) {
-                    loaded = loaded.copy(groups = loaded.groups.filterNot { it.author.id == extra.author.id } + extra)
-                    selected = extra.stories.firstOrNull()?.id
+            val loaded = loadNativeStoryEntry(feed, initialStoryId, initialUsername,
+                client::feed, client::story, client::profile)
+            if (auth.account?.id == accountId) {
+                feed = loaded
+                if (!initialConsumed || selected == null && (initialStoryId != null || initialUsername != null)) {
+                    selected = initialStoryId?.takeIf { id -> loaded.activeGroups().any { group -> group.stories.any { it.id == id } } }
+                        ?: initialUsername?.let { handle -> loaded.activeGroups().firstOrNull { it.author.username == handle }?.startStoryId() }
+                    if (directEntry && !initialCreate && selected == null) error = "This story is no longer available."
                 }
+                initialConsumed = true
             }
-            if (auth.account?.id == accountId) { feed = loaded; initialConsumed = true }
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { error = failure.message ?: "Stories could not load. Try again." }
-        finally { loading = false }
+        catch (failure: Exception) {
+            error = failure.message ?: "Stories could not load. Try again."
+            if (directEntry && (failure as? com.sautilink.nativeapp.feature.auth.AuthRequestException)?.httpStatus in setOf(401,403,404,410)) selected = null
+        } finally { loading = false }
     }
     val groups = feed.activeGroups(clock).sortedBy { if (it.author.id == accountId) 0 else 1 }
     val storyItems = groups.flatMap { group -> group.stories.map { group.author to it } }
+    StoryEntrySurface(directEntry, waiting = selected == null && !create,
+        loading = loading, signedIn = accountId != null, error = error,
+        onBack = onBack, onRetry = { refresh++ }, onSignIn = onSignIn) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
@@ -158,6 +159,7 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
             Spacer(Modifier.weight(1f))
         }
     }
+    }
     if (create) NativeStoryComposer(auth, feed.quota, onClose = { create = false; if (directEntry) onBack() }, onPublished = {
         create = false; refresh++; onChanged(); if (directEntry) onBack()
     })
@@ -165,7 +167,10 @@ internal fun NativeStoriesScreen(auth: StagingAuthClient, onBack: () -> Unit, on
         if (storyItems.any { it.second.id == id }) NativeStoryViewer(auth, storyItems, id, feed.serverOffsetMs,
             onClose = { selected = null; refresh++; onChanged(); if (directEntry) onBack() }, onOpenProfile = { handle -> selected = null; onOpenProfile(handle) },
             onChanged = { refresh++; onChanged() }, retainedPlaybackWindow = playbackWindow)
-        else if (!loading) LaunchedEffect(id) { selected = null; if (directEntry) onBack() }
+        else if (!loading) LaunchedEffect(id) {
+            selected = null
+            if (directEntry && error == null) error = "This story is no longer available."
+        }
     }
 }
 

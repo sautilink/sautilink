@@ -351,7 +351,8 @@ internal fun RoomPostCard(auth: StagingAuthClient, post: NativeRoomPost, state: 
                         }
                     }
                     if (post.media.isNotEmpty()) Box(Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(13.dp))) {
-                        PostMediaGallery(auth, post.media, onDoubleTapLike = likeGesture)
+                        PostMediaGallery(auth, post.media, onDoubleTapLike = likeGesture,
+                            homeVideoFraming = true, fillPhotoFrame = true, bufferingOverlayEnabled = true, photoPreviewEnabled = false)
                     }
                     state.error?.let { RoomNotice(it, true, onRetry) }
                     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 3.dp),

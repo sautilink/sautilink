@@ -22,6 +22,20 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 1024
     }
     private var closed = false
+    private data class RecentPost(val post: StagingFeedPost, val savedAt: Long)
+    private val recentPosts = LinkedHashMap<String, RecentPost>(32, .75f, true)
+    fun rememberPost(post: StagingFeedPost, now: Long = android.os.SystemClock.elapsedRealtime()) {
+        if (closed) return
+        recentPosts[post.id] = RecentPost(post, now)
+        while (recentPosts.size > 64) recentPosts.remove(recentPosts.keys.first())
+    }
+    fun recentPost(id: String, now: Long = android.os.SystemClock.elapsedRealtime()): StagingFeedPost? {
+        if (closed) return null
+        val cached = recentPosts[id] ?: return null
+        if (now < cached.savedAt || now - cached.savedAt > 300_000L) { recentPosts.remove(id); return null }
+        return cached.post
+    }
+    fun forgetPost(id: String) { recentPosts.remove(id) }
     private val feedPlayers = linkedMapOf<String, HomeShortsPlayback>()
     private val frames = com.sautilink.nativeapp.feature.home.SessionImagePreviewCache<Bitmap>(8 * 1024 * 1024,
         { it.byteCount }, 300_000L, maxEntries = 12)
@@ -90,7 +104,7 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
     }
     fun offerPlayback(playback:HomeShortsPlayback) {pendingPlayback?.close();pendingPlayback=playback}
     fun close() {
-        closed = true; frames.activate(null); positions.clear(); releaseFeedPlayers()
+        closed = true; recentPosts.clear(); frames.activate(null); positions.clear(); releaseFeedPlayers()
         displayGeometry.clear()
         pendingPlayback?.close();pendingPlayback=null;entry?.playback?.close()
         homePlayback?.close(); homePlayback=null

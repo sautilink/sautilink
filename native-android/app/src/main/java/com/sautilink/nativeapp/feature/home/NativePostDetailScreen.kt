@@ -48,6 +48,9 @@ fun NativePostDetailScreen(
     onSignIn: () -> Unit, onOpenProfile: (String) -> Unit,
     initialComments: Boolean = false
 ) {
+    val session = com.sautilink.nativeapp.feature.videos.LocalNativeShortsSession.current
+        ?.takeIf { it.owner == auth.account?.id }
+    val cachedPost = remember(auth, auth.account?.id, requestedPostId) { session?.recentPost(requestedPostId) }
     val client = remember(auth) { StagingFeedClient(auth) }
     val actions = remember(auth) { PostInteractionsClient(auth) }
     val safety = remember(auth) { NativeSafetyClient(auth) }
@@ -55,9 +58,9 @@ fun NativePostDetailScreen(
     val scope = rememberCoroutineScope()
     var postId by remember(requestedPostId) { mutableStateOf(requestedPostId) }
     var highlightedComment by remember(requestedPostId) { mutableStateOf<String?>(null) }
-    var post by remember(requestedPostId) { mutableStateOf<StagingFeedPost?>(null) }
+    var post by remember(requestedPostId) { mutableStateOf<StagingFeedPost?>(cachedPost) }
     var commentsMode by remember(requestedPostId, initialComments) { mutableStateOf(initialComments) }
-    var loading by remember(requestedPostId) { mutableStateOf(true) }
+    var loading by remember(requestedPostId) { mutableStateOf(cachedPost == null) }
     var busy by remember(requestedPostId) { mutableStateOf(false) }
     var error by remember(requestedPostId) { mutableStateOf<String?>(null) }
     var refresh by remember(requestedPostId) { mutableIntStateOf(0) }
@@ -81,14 +84,14 @@ fun NativePostDetailScreen(
         try {
             val readRevisions = reactions.revisions()
             val root = actions.resolvePostRoot(requestedPostId)
-            if (root == null) { post = null; return@LaunchedEffect }
+            if (root == null) { post = null; session?.forgetPost(requestedPostId); return@LaunchedEffect }
             postId = root
             if (root != requestedPostId && refresh == 0) {
                 highlightedComment = requestedPostId
                 commentsMode = true
             }
             post = client.loadOne(root)
-            val loaded = post ?: return@LaunchedEffect
+            val loaded = post ?: run { session?.forgetPost(root); return@LaunchedEffect }
             coroutineScope {
                 val likeRead = async { actions.getLikeStates(listOf(root))[root] == true }
                 val saveRead = async { actions.getSavedStates(listOf(root))[root] == true }
@@ -101,6 +104,9 @@ fun NativePostDetailScreen(
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
+            if ((failure as? com.sautilink.nativeapp.feature.auth.AuthRequestException)?.httpStatus in setOf(401,403,404,410)) {
+                post = null; session?.forgetPost(postId)
+            }
             if (post == null) error = failure.message ?: "Could not open post."
         } finally { loading = false }
     }
@@ -147,13 +153,16 @@ fun NativePostDetailScreen(
                 Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> {
                 val item = post!!
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val mediaReady = rememberFeedAutoplayReady(listState)
+                CompositionLocalProvider(LocalFeedAutoplayReady provides mediaReady) {
                 LazyColumn(
-                    Modifier.fillMaxSize().postAudioVisibility(item.id, item.audio),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Modifier.fillMaxSize().postAudioVisibility(item.id, item.audio), state = listState,
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     item {
-                        Row(Modifier.fillMaxWidth(),
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val initials = item.authorName.split(" ").filter { it.isNotBlank() }
@@ -186,7 +195,8 @@ fun NativePostDetailScreen(
                         }
                     }
                     if (item.body.isNotBlank()) item {
-                        com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(Modifier.fillMaxWidth(),
+                        com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp,
+                            bottom = if (item.media.isEmpty()) 4.dp else 10.dp),
                             onLike = if (auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
                             com.sautilink.nativeapp.ui.components.SautiPostText(item.body,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp))
@@ -195,14 +205,15 @@ fun NativePostDetailScreen(
                     if (item.media.isNotEmpty()) item {
                         val playbackBlocked = com.sautilink.nativeapp.ui.components.LocalNativePlaybackBlocked
                         CompositionLocalProvider(playbackBlocked provides (playbackBlocked.current || commentsMode)) {
-                            PostMediaGallery(auth, item.media, suppressOriginalAudio = false,
-                                originalAudioVolume = item.audio?.originalVolume ?: 1f, playbackGroup = item.id,
+                            PublishedPostMedia(auth, item,
+                                liked = reactions.state(item.id, "like")?.desired,
+                                saved = reactions.state(item.id, "save")?.desired,
+                                reposted = reactions.state(item.id, "repost")?.desired,
                                 onDoubleTapLike = if (auth.account != null) ({ changeLike(likeOnly = true) }) else null)
                         }
                     }
                     item {
-                        HorizontalDivider()
-                        SautiPostActionRow(modifier = Modifier.heightIn(min = 56.dp), actions = {
+                        SautiPostActionRow(modifier = Modifier.padding(horizontal = 10.dp), actions = {
                             CompactPostAction(icon = Icons.Rounded.FavoriteBorder,
                                 label = if (liked) "Unlike post" else "Like post", count = feedCount(reactions.state(item.id, "like")?.visibleCount ?: item.likes), modifier = Modifier,
                                 selected = liked,
@@ -235,6 +246,7 @@ fun NativePostDetailScreen(
                         if (reactionFailed || error != null) Text(error ?: "Could not confirm this action. Tap again to check its status.",
                             color = MaterialTheme.colorScheme.error)
                     }
+                }
                 }
             }
         }

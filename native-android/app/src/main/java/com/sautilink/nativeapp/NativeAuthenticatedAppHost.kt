@@ -58,6 +58,7 @@ internal fun NativeAuthenticatedAppHost(
     onOpenInlineVideo: () -> Unit,
     onCreatePost: () -> Unit,
     onCreateStory: () -> Unit = {},
+    immersiveStory: Boolean = false,
     destinationContent: @Composable () -> Unit,
     overlayContent: @Composable () -> Unit,
 ) {
@@ -96,7 +97,7 @@ internal fun NativeAuthenticatedAppHost(
     NativeVideoReplaySession(auth) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = if (destination == "videos") Color.Black else MaterialTheme.colorScheme.background,
+            containerColor = if (destination == "videos" || immersiveStory) Color.Black else MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (selectedTab != null) {
@@ -119,12 +120,12 @@ internal fun NativeAuthenticatedAppHost(
         ) { insets ->
             val direction = LocalLayoutDirection.current
             val floatsOverContent = selectedTab == 0 || selectedTab == 4
-            val contentPadding = if (floatsOverContent) PaddingValues(
+            val contentPadding = if (immersiveStory) PaddingValues() else if (floatsOverContent) PaddingValues(
                 start = insets.calculateStartPadding(direction),
                 top = insets.calculateTopPadding(),
                 end = insets.calculateEndPadding(direction),
             ) else insets
-            Box(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(insets)) {
+            Box(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(if (immersiveStory) PaddingValues() else insets)) {
                 CompositionLocalProvider(LocalHomeNavigationScroll provides homeNavigation.takeIf { scrollingHome },
                     LocalFloatingNavigationPadding provides
                     if (floatsOverContent) insets.calculateBottomPadding() else 0.dp) {

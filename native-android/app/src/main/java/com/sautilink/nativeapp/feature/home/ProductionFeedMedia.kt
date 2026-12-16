@@ -95,7 +95,7 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
     fillPhotoFrame: Boolean = false, originalAudioVolume: Float = 1f,
     homeVideoFraming: Boolean = false,
     onOpenVideo: ((FeedMedia, Long, android.graphics.Bitmap?) -> Unit)? = null,
-    photoPreviewEnabled: Boolean = true) {
+    photoPreviewEnabled: Boolean = true, modifier: Modifier = Modifier) {
     if (media.isEmpty()) return
     var expandedPhoto by remember(auth) { mutableStateOf<FeedMedia?>(null) }
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { media.size })
@@ -105,7 +105,7 @@ internal fun PostMediaGallery(auth: StagingAuthClient, media: List<FeedMedia>,
     // One frame across pages, including decoded rotation/SAR where available.
     val carouselAspect = media.minOf { stableFeedAspect(it, homeVideoFraming,
         if (it.kind == "video") geometry.aspect(it.id) else null) }
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth()) {
             if (media.size == 1) {
                 FeedMediaPage(auth, media.single(), 0, 1, true,

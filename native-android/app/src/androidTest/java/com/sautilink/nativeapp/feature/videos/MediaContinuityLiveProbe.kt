@@ -99,24 +99,34 @@ class MediaContinuityLiveProbe {
             // Start and end samples are fetched once; crossing the natural repeat
             // boundary must keep the same decoder and authorized descriptor.
             var duration = 0L
+            val repeated = java.util.concurrent.atomic.AtomicBoolean(false)
+            val repeatListener = object : Player.Listener {
+                override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                    if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && newPosition.mediaItem?.mediaId == original.media)
+                        repeated.set(true)
+                }
+            }
+            val loopEvents = synchronized(events) { events.size }
+            val looping = SystemClock.elapsedRealtime()
             instrumentation.runOnMainSync {
                 duration = back.player.duration
-                if (duration > 2000L) back.player.seekTo(duration - 700L)
+                if (duration > 2000L) { back.player.addListener(repeatListener); back.player.seekTo(duration - 700L) }
             }
-            if (duration > 2000L) {
-                compose.waitUntil(30_000) { current()?.let { it.media == original.media && it.position >= duration - 900L } == true }
-                val loopEvents = synchronized(events) { events.size }
-                val looping = SystemClock.elapsedRealtime()
-                compose.waitUntil(25_000) { current()?.let { it.media == original.media && it.position < 2000L } == true }
-                val loopBack = requireNotNull(current())
-                val loopStages = synchronized(events) { events.drop(loopEvents).filter { it.mediaId == original.media } }
-                proof.put("loopBoundaryMillis", SystemClock.elapsedRealtime() - looping)
-                    .put("loopSamePlayer", loopBack.player === back.player)
-                    .put("loopDescriptorRequests", loopStages.count { it.stage == NativeVideoStartupStage.DESCRIPTOR_BEGIN })
-                org.junit.Assert.assertSame("Repeating keeps the current decoder", back.player, loopBack.player)
-                org.junit.Assert.assertEquals("Repeating must not fetch its descriptor again", 0,
-                    loopStages.count { it.stage == NativeVideoStartupStage.DESCRIPTOR_BEGIN })
-            }
+            try {
+                if (duration > 2000L) {
+                    // Observing the transition avoids missing a short final-700ms
+                    // window while the test/UI scheduler is busy.
+                    compose.waitUntil(40_000) { repeated.get() && current()?.media == original.media }
+                    val loopBack = requireNotNull(current())
+                    val loopStages = synchronized(events) { events.drop(loopEvents).filter { it.mediaId == original.media } }
+                    proof.put("seekAndRepeatMillis", SystemClock.elapsedRealtime() - looping)
+                        .put("loopSamePlayer", loopBack.player === back.player)
+                        .put("loopDescriptorRequests", loopStages.count { it.stage == NativeVideoStartupStage.DESCRIPTOR_BEGIN })
+                    org.junit.Assert.assertSame("Repeating keeps the current decoder", back.player, loopBack.player)
+                    org.junit.Assert.assertEquals("Repeating must not fetch its descriptor again", 0,
+                        loopStages.count { it.stage == NativeVideoStartupStage.DESCRIPTOR_BEGIN })
+                }
+            } finally { instrumentation.runOnMainSync { back.player.removeListener(repeatListener) } }
             val name = if (shorts) "shorts-continuity-live.json" else "home-continuity-live.json"
             instrumentation.targetContext.openFileOutput(name, 0).use { it.write(proof.toString(2).toByteArray()) }
             instrumentation.sendStatus(0, android.os.Bundle().apply { putString("mediaContinuity", proof.toString()) })

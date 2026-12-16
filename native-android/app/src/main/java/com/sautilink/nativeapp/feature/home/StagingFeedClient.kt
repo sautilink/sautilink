@@ -7,6 +7,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
@@ -208,14 +210,19 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
             val post = getJsonArray("social_posts?id=eq.$postId&circle_id=is.null&select=id,author_id,body,created_at,like_count,comment_count,repost_count,media_count,audio_selection&limit=1", token)
                 .optJSONObject(0) ?: return@withContext null
             val authorId = post.optString("author_id")
-            val author = if (uuid.matches(authorId)) getJsonArray(
-                "social_profiles?id=eq.$authorId&select=id,username,display_name,is_verified,verification_badge_type,avatar_key&limit=1", token
-            ).optJSONObject(0) else null
-            val handle = author?.optString("username").orEmpty()
             val mediaLimit = com.sautilink.nativeapp.feature.posts.NativePostMediaPolicy.MAX_ATTACHMENTS
-            val mediaRows = getJsonArray(
-                "social_post_media?post_id=eq.$postId&upload_status=eq.attached&select=id,media_kind,position,width,height,duration_ms&order=position.asc&limit=$mediaLimit", token
-            )
+            // Both reads depend only on the authorized post row, not on one another.
+            val (author, mediaRows) = coroutineScope {
+                val authorRead = async { if (uuid.matches(authorId)) getJsonArray(
+                    "social_profiles?id=eq.$authorId&select=id,username,display_name,is_verified,verification_badge_type,avatar_key&limit=1", token
+                ).optJSONObject(0) else null }
+                val mediaRead = async { getJsonArray(
+                    "social_post_media?post_id=eq.$postId&upload_status=eq.attached&select=id,media_kind,position,width,height,duration_ms&order=position.asc&limit=$mediaLimit", token) }
+                authorRead.await() to mediaRead.await()
+            }
+            currentCoroutineContext().ensureActive()
+            if (auth.account?.id != owner) throw CancellationException("Feed account changed")
+            val handle = author?.optString("username").orEmpty()
             val media = (0 until mediaRows.length()).mapNotNull { index ->
                 val row = mediaRows.optJSONObject(index) ?: return@mapNotNull null
                 val id = row.optString("id")

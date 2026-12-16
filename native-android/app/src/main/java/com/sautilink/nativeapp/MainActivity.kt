@@ -473,6 +473,11 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
     fun openMedia(index: Int) { mediaStartIndex = index; previousDetail = detail; detail = "media" }
     fun closeMedia() { detail = previousDetail; previousDetail = null }
     fun openEntityUrl(value: String) {
+        com.sautilink.nativeapp.feature.stories.nativeStoryIdFromUrl(value)?.let { id ->
+            if (detail != "stories") storyReturn = detail
+            storyDeepId = id; storyProfile = null; detail = "stories"
+            return
+        }
         if (!NativeWebBrowserActivity.open(context, value)) notice("Unable to open this link.")
     }
     fun openWebsite(section: String) {
@@ -577,7 +582,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
     val showingAuthIntro = !showingStartup && activeAccountId == null && !showLogin &&
         productionAuth.configured && productionAuth.sessionState == StagingSessionState.SIGNED_OUT &&
         detail !in setOf("production-signup", "production-recovery")
-    SideEffect { onSystemBarAppearance(!showingStartup && !showingAuthIntro && !isDark && detail != "videos", showingAuthIntro) }
+    SideEffect { onSystemBarAppearance(!showingStartup && !showingAuthIntro && !isDark && detail != "videos" && !(detail == "stories" && (storyDeepId != null || storyProfile != null)), showingAuthIntro) }
     SautiTheme(darkTheme = isDark) {
       CompositionLocalProvider(LocalSautiTextNavigation provides textNavigation,
           LocalUriHandler provides uriHandler,
@@ -664,6 +669,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                     accountId = activeAccountId,
                     destination = sessionDestinationKey(detail, root, returnEntity),
                     contentRevision = postsRefresh,
+                    immersiveStory = detail == "stories" && (storyDeepId != null || storyProfile != null),
                     snackbar = snackbar,
                     selectedTab = selectedTab,
                     unreadNotifications = unreadNotifications,

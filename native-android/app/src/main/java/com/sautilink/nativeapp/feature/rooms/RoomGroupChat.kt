@@ -24,6 +24,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -103,7 +107,14 @@ internal fun RoomWallpaper() {
     val colors = MaterialTheme.colorScheme
     val brush = Brush.verticalGradient(listOf(colors.primaryContainer.copy(alpha = .53f),
         colors.surfaceContainer, colors.tertiaryContainer.copy(alpha = .35f)))
-    Canvas(Modifier.fillMaxSize().background(brush)) {
+    Box(Modifier.fillMaxSize().drawWithCache {
+        // Rasterize once per size/theme instead of blending a full-screen
+        // gradient and hundreds of translucent dots on every scroll frame.
+        // An offscreen layer still replayed those draws each frame.
+        val wallpaper = ImageBitmap(size.width.roundToInt().coerceAtLeast(1),
+            size.height.roundToInt().coerceAtLeast(1))
+        CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(wallpaper), size) {
+        drawRect(brush)
         val step = 36.dp.toPx()
         val radius = 1.2.dp.toPx()
         val ink = colors.onSurface.copy(alpha = .075f)
@@ -118,7 +129,9 @@ internal fun RoomWallpaper() {
             stagger = !stagger
             y += step
         }
-    }
+        }
+        onDrawBehind { drawImage(wallpaper) }
+    })
 }
 
 @Composable

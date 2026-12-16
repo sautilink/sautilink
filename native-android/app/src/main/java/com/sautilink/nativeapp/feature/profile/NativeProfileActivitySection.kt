@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.profile
 
+import androidx.lifecycle.compose.currentStateAsState
 import com.sautilink.nativeapp.ui.theme.sautiChromeInk
 import com.sautilink.nativeapp.ui.components.SautiEntityText
 import android.content.Intent
@@ -76,6 +77,7 @@ internal fun rememberProfileActivityItems(
     onContentReady: () -> Unit = {},
     relationshipRevision: Int = 0,
     following: Boolean? = null,
+    scrollState: androidx.compose.foundation.lazy.LazyListState? = null,
 ): LazyListScope.() -> Unit {
     val client = remember(auth) { NativeProfileActivityClient(auth) }
     val presentations = rememberSessionScreenPresentationAccess()
@@ -284,6 +286,13 @@ internal fun rememberProfileActivityItems(
         postEntries.map(::profileActivityFeedPost), postEntries.associate { it.id to it.liked },
         postEntries.associate { it.id to it.saved }, postEntries.associate { it.id to it.reposted },
         if (following == null) emptyMap() else mapOf(profile.id to following))
+    val mediaOnline = com.sautilink.nativeapp.feature.home.rememberNetworkAvailable()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val foreground by lifecycle.currentStateAsState()
+    val mediaLookahead = if (scrollState != null) com.sautilink.nativeapp.feature.home.rememberFeedVideoLookahead(
+        auth, feedContext.posts, scrollState, scopeKey = Triple(profile.id, selected, refreshKey),
+        enabled = !busy && permissions?.allowed?.get(selected) == true && foreground.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+        online = mediaOnline) else null
     fun togglePin(itemId: String, next: Boolean) {
         scope.launch {
             try { client.setPinned(itemId, next); revision++ }
@@ -304,7 +313,7 @@ internal fun rememberProfileActivityItems(
                 item("profile-pinned-label") { Text("Pinned", Modifier.padding(horizontal = 14.dp),
                     fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge) }
                 items(pinned, key = { "profile-pin:${it.id}" }) { item ->
-                    ProfileActivityCard(auth, item, owner, onOpenPost, onManagePosts, onOpenProfile, ::togglePin, feedContext)
+                    ProfileActivityCard(auth, item, owner, onOpenPost, onManagePosts, onOpenProfile, ::togglePin, feedContext, mediaLookahead)
                 }
             }
             if (selected == "hashtags") items(hashtags, key = { "profile-tag:${it.label}" }) { tag ->
@@ -313,7 +322,7 @@ internal fun rememberProfileActivityItems(
                     Text("${tag.count} uses", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else items(entries, key = { "profile-activity:$selected:${it.id}" }) { item ->
-                ProfileActivityCard(auth, item, owner, onOpenPost, onManagePosts, onOpenProfile, ::togglePin, feedContext)
+                ProfileActivityCard(auth, item, owner, onOpenPost, onManagePosts, onOpenProfile, ::togglePin, feedContext, mediaLookahead)
             }
             if (hasMore) item("profile-activity-more") {
                 Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
@@ -363,7 +372,8 @@ internal fun ProfileActivityCard(
     onManagePosts: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onTogglePin: (String, Boolean) -> Unit,
-    feedContext: com.sautilink.nativeapp.feature.videos.ShortsFeedContext
+    feedContext: com.sautilink.nativeapp.feature.videos.ShortsFeedContext,
+    mediaLookahead: com.sautilink.nativeapp.feature.home.FeedVideoLookaheadState? = null
 ) {
     val actions = remember(auth) { PostInteractionsClient(auth) }
     val context = LocalContext.current
@@ -444,15 +454,9 @@ internal fun ProfileActivityCard(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp))
             }
             if (item.media.isNotEmpty()) {
-                val shorts = com.sautilink.nativeapp.feature.videos.LocalNativeShortsSession.current
-                PostMediaGallery(auth, item.media, playbackGroup = item.id,
-                    homeVideoFraming = true, fillPhotoFrame = true, bufferingOverlayEnabled = true,
-                    originalAudioVolume = item.audio?.originalVolume ?: 1f,
-                    onOpenVideo = if (shorts != null && !item.isComment) { media, position, poster ->
-                        if (shorts.owner == auth.account?.id) shorts.open(profileActivityFeedPost(item), media.id, position, poster,
-                            feedContext.copy(likes = feedContext.likes + (item.id to liked),
-                                saves = feedContext.saves + (item.id to saved), reposts = feedContext.reposts + (item.id to reposted)))
-                    } else null,
+                com.sautilink.nativeapp.feature.home.PublishedPostMedia(auth, profileActivityFeedPost(item),
+                    feedContext = feedContext, liked = liked, saved = saved, reposted = reposted,
+                    canOpenVideo = !item.isComment, lookahead = mediaLookahead,
                     onDoubleTapLike = if (!item.isComment && auth.account != null) ({ changeLike(likeOnly = true) }) else null)
             }
             if (actionFailed || failure != null) Text(failure ?: "Could not confirm this action. Tap again to check its status.", color = MaterialTheme.colorScheme.error,
