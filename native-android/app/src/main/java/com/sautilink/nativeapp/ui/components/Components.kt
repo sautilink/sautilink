@@ -59,7 +59,7 @@ val nativeTabs = listOf(
 
 internal val LocalFloatingNavigationPadding = staticCompositionLocalOf { 0.dp }
 
-/** Web-inspired six-icon bottom navigation. All destinations have >=48dp touch targets. */
+/** Five destinations; discovery lives in the Home header. Stable route IDs stay intact. */
 @Composable
 fun SautiBottomBar(selected: Int, unreadNotifications: Int = 0, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -72,11 +72,13 @@ fun SautiBottomBar(selected: Int, unreadNotifications: Int = 0, onSelect: (Int) 
         Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 9.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Keep six full-width touch targets on compact phones.
+        val visibleTabs = nativeTabs.withIndex().filter { it.index != 1 }
+        val selectedPosition = visibleTabs.indexOfFirst { it.index == selected }
+        // Preserve generous touch targets on compact phones.
         val side = ((maxWidth - 288.dp) / 2f).coerceIn(0.dp, 14.dp)
         val barWidth = (maxWidth - side * 2).coerceAtMost(490.dp)
-        val itemWidth = barWidth / nativeTabs.size
-        val position by animateFloatAsState(selected.toFloat(),
+        val itemWidth = barWidth / visibleTabs.size
+        val position by animateFloatAsState(selectedPosition.coerceAtLeast(0).toFloat(),
             spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
             label = "Selected navigation position")
         Box(Modifier.width(barWidth).height(54.dp)
@@ -85,7 +87,7 @@ fun SautiBottomBar(selected: Int, unreadNotifications: Int = 0, onSelect: (Int) 
             .clip(shape).background(navigationSurface).border(1.dp, rim, shape)
             .then(Modifier.testTag("sauti-navigation-surface"))) {
             val indicatorWidth = 18.dp
-            Box(Modifier.align(Alignment.BottomStart)
+            if (selectedPosition >= 0) Box(Modifier.align(Alignment.BottomStart)
                 .offset(x = itemWidth * position + (itemWidth - indicatorWidth) / 2, y = (-7).dp)
                 .size(width = indicatorWidth, height = 3.dp)
                 .background(colors.primary, CircleShape))
@@ -93,7 +95,7 @@ fun SautiBottomBar(selected: Int, unreadNotifications: Int = 0, onSelect: (Int) 
                 Modifier.fillMaxSize().selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                nativeTabs.forEachIndexed { index, tab ->
+                visibleTabs.forEach { (index, tab) ->
                     val active = index == selected
                     val interaction = remember { MutableInteractionSource() }
                     val pressed by interaction.collectIsPressedAsState()

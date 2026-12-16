@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Check
@@ -122,6 +123,7 @@ fun StagingFeedScreen(
     onOpenMenu: () -> Unit = {},
     onOpenVideos: () -> Unit = {},
     onOpenRooms: () -> Unit = {},
+    onOpenDiscover: () -> Unit = {},
     onOpenProfile: (String) -> Unit = {},
     onOpenPost: (String) -> Unit = {}
 ) {
@@ -760,7 +762,7 @@ fun StagingFeedScreen(
                                 painter = androidx.compose.ui.res.painterResource(
                                     com.sautilink.nativeapp.R.drawable.sautilink_logo),
                                 contentDescription = null,
-                                modifier = Modifier.width(42.dp).height(28.dp),
+                                modifier = Modifier.width(32.dp).height(22.dp),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                             SautiWordmark(Modifier.width(98.dp).height(21.dp))
                         }
@@ -775,7 +777,8 @@ fun StagingFeedScreen(
                     }
                 },
                 navigationIcon = {
-                    if (!asHome) com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBack, "Back", onBack)
+                    if (asHome) AnimatedHamburgerButton(onClick = onOpenMenu)
+                    else com.sautilink.nativeapp.ui.components.SautiHeaderAction(Icons.Rounded.ArrowBack, "Back", onBack)
                 },
                 actions = {
                     if (!asHome) {
@@ -783,9 +786,13 @@ fun StagingFeedScreen(
                             Icon(Icons.Rounded.Refresh, "Refresh posts")
                         }
                     } else {
-                        // Notifications already has a dedicated bottom-navigation destination.
+                        IconButton(onClick = onOpenDiscover, modifier = Modifier.size(48.dp)) {
+                            Icon(androidx.compose.material.icons.Icons.Rounded.Search, "Search / Discover",
+                                Modifier.size(25.dp), tint = sautiChromeInk())
+                        }
+                        Box(Modifier.width(1.dp).height(19.dp)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .16f)))
                         RoomsHomeShortcut(onOpenRooms)
-                        AnimatedHamburgerButton(onClick = onOpenMenu)
                     }
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0)

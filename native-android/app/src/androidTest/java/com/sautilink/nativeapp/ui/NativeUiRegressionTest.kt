@@ -663,7 +663,7 @@ class NativeUiRegressionTest {
         } }
         compose.onNodeWithContentDescription("Home").assertIsSelected()
             .assertHeightIsEqualTo(54.dp).assertWidthIsAtLeast(48.dp)
-        for (label in listOf("Explore", "Messages", "Notifications, 40 unread", "Short Videos", "Profile")) {
+        for (label in listOf("Messages", "Notifications, 40 unread", "Short Videos", "Profile")) {
             compose.onNodeWithContentDescription(label).assertIsNotSelected().performClick().assertIsSelected()
         }
         compose.onNodeWithText("40").assertIsDisplayed()

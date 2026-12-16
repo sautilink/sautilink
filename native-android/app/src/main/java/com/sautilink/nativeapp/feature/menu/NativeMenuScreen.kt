@@ -58,7 +58,18 @@ fun AnimatedHamburgerButton(openAtRest: Boolean = false, onClick: () -> Unit) {
         },
         interactionSource = interaction
     ) {
-        Icon(if (openAtRest) Icons.Rounded.Close else Icons.Rounded.Menu,
+        val menu = remember {
+            androidx.compose.ui.graphics.vector.ImageVector.Builder("HomeMenu", 25.dp, 25.dp, 24f, 24f).apply {
+                addPath(listOf(
+                    androidx.compose.ui.graphics.vector.PathNode.MoveTo(4f, 8f),
+                    androidx.compose.ui.graphics.vector.PathNode.LineTo(20f, 8f),
+                    androidx.compose.ui.graphics.vector.PathNode.MoveTo(4f, 16f),
+                    androidx.compose.ui.graphics.vector.PathNode.LineTo(20f, 16f)),
+                    stroke = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+                    strokeLineWidth = 1.6f, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }.build()
+        }
+        Icon(if (openAtRest) Icons.Rounded.Close else menu,
             contentDescription = if (openAtRest) "Close menu" else "Open menu",
             modifier = Modifier.size(25.dp), tint = sautiChromeInk(), selected = openAtRest)
     }
