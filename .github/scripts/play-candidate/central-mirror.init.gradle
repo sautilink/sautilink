@@ -1,0 +1,19 @@
+// Use Google's documented HTTPS mirror of Maven Central when the primary
+// endpoint rate-limits hosted CI. Google Android and the plugin portal stay
+// available; package versions and the approved native source are unchanged.
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+settingsEvaluated { settings ->
+    settings.pluginManagement.repositories.clear()
+    settings.pluginManagement.repositories.google()
+    settings.pluginManagement.repositories.maven { url = uri(centralMirror) }
+    settings.pluginManagement.repositories.gradlePluginPortal()
+    settings.pluginManagement.repositories.mavenCentral()
+    settings.dependencyResolutionManagement.repositories.clear()
+    settings.dependencyResolutionManagement.repositories.google()
+    settings.dependencyResolutionManagement.repositories.maven { url = uri(centralMirror) }
+    settings.dependencyResolutionManagement.repositories.mavenCentral()
+}
+beforeProject { project ->
+    project.buildscript.repositories.maven { url = uri(centralMirror) }
+    project.buildscript.repositories.google()
+}
