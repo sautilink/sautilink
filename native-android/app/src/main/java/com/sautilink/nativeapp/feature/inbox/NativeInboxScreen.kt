@@ -948,7 +948,7 @@ fun NativeInboxScreen(auth: StagingAuthClient, onSignIn: () -> Unit, onOpenProfi
                     Text("Retry messages")
                 }
             }
-            LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 20.dp + com.sautilink.nativeapp.ui.components.LocalFloatingNavigationPadding.current)) {
                 if (loading && conversations.isEmpty()) items(5) { SautiExploreSkeleton() }
                 if (!loading && inboxIssue == null && shown.isEmpty()) item {
                     Text(if (query.isBlank() && !unreadOnly) "No conversations yet."

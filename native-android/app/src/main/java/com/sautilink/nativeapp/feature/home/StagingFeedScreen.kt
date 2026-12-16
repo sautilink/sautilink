@@ -713,13 +713,16 @@ fun StagingFeedScreen(
     val pollHome = asHome && mode in setOf("following", "for_you", "trending") &&
         accountId != null && sessionState == StagingSessionState.SIGNED_IN && online &&
         lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !loading
-    // Warm metadata only after Home has settled. Never preload media bytes or
-    // autoplay a second player; the tab still obtains a normal playback grant.
+    var shortsTabTarget by remember(auth,accountId) { mutableStateOf(client.cached("short_videos")?.posts?.firstNotNullOfOrNull { post -> post.media.firstOrNull { it.kind == "video" }?.id }) }
+    // Warm the first tab rows after Home settles; media preparation is a bounded child worker.
     LaunchedEffect(client, accountId, pollHome) {
         if (!pollHome || accountId == null || posts.isEmpty()) return@LaunchedEffect
         delay(750)
         if ((client.cacheAgeMs("short_videos") ?: Long.MAX_VALUE) in 0L..44_999L) return@LaunchedEffect
-        try { client.load("short_videos", 0) }
+        try {
+            val head = client.load("short_videos", 0)
+            shortsTabTarget = head.posts.firstNotNullOfOrNull { post -> post.media.firstOrNull { it.kind == "video" }?.id }
+        }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* Optional warming never changes Home's error state. */ }
     }
@@ -748,6 +751,8 @@ fun StagingFeedScreen(
         enabled = accountId != null && sessionState == StagingSessionState.SIGNED_IN && !loading &&
             lifecycleState.isAtLeast(Lifecycle.State.STARTED) && commentsFor == null,
         online = online)
+    com.sautilink.nativeapp.feature.videos.PrepareShortsTabFromHome(auth,shortsTabTarget,feedListState,
+        videoLookahead,enabled=pollHome && commentsFor == null,online=online)
     NativeFeedChrome(overlayHeader = asHome, hidden = homeNavigation?.hidden == true,
         scrollState = feedListState, header = {
           Column {
@@ -1072,7 +1077,7 @@ private fun FeedPostBodyAndMedia(post: StagingFeedPost, auth: StagingAuthClient,
     if (post.body.isNotBlank() || post.audio != null && post.media.isEmpty()) {
         com.sautilink.nativeapp.feature.music.NativeTextPostSoundSurface(post.id, post.audio != null && post.media.isEmpty()) {
         com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(
-            Modifier.fillMaxWidth(), onLike = onDoubleTapLike) {
+            Modifier.fillMaxWidth().then(if (post.media.isEmpty()) Modifier.nativePostView(post.id, post.authorId, false) else Modifier), onLike = onDoubleTapLike) {
             com.sautilink.nativeapp.ui.components.SautiPostText(post.body,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
                 modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp,

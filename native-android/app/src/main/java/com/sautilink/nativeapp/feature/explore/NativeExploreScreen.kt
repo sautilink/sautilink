@@ -77,7 +77,7 @@ fun NativeExploreScreen(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 30.dp),
+        contentPadding = PaddingValues(bottom = 30.dp + com.sautilink.nativeapp.ui.components.LocalFloatingNavigationPadding.current),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         item {

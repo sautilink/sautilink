@@ -159,7 +159,7 @@ fun NativeNotificationsScreen(
                     Button(onClick = onSignIn) { Text("Sign in") }
                 }
             }
-        } else LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+        } else LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp + com.sautilink.nativeapp.ui.components.LocalFloatingNavigationPadding.current)) {
             if (loading && items.isEmpty()) {
                 items(6) { SautiNotificationSkeleton(); HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
             }

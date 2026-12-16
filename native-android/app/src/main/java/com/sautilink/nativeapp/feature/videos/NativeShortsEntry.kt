@@ -66,6 +66,7 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
         if (homePlayback === playback) homePlayback = null
     }
     fun releaseFeedPlayers() { feedPlayers.values.toList().forEach { it.close() }; feedPlayers.clear() }
+    val tabPreparation = NativeShortsTabPreparation()
     val displayGeometry = com.sautilink.nativeapp.feature.home.NativeVideoDisplayGeometry()
     private var pendingPlayback:HomeShortsPlayback?=null
     private var homePlayback: HomeShortsPlayback? = null
@@ -105,7 +106,7 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
     fun offerPlayback(playback:HomeShortsPlayback) {pendingPlayback?.close();pendingPlayback=playback}
     fun close() {
         closed = true; recentPosts.clear(); frames.activate(null); positions.clear(); releaseFeedPlayers()
-        displayGeometry.clear()
+        displayGeometry.clear(); tabPreparation.clear()
         pendingPlayback?.close();pendingPlayback=null;entry?.playback?.close()
         homePlayback?.close(); homePlayback=null
         entry?.playback?.read?.returnBootstrap?.clear()

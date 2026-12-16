@@ -1,6 +1,9 @@
 package com.sautilink.nativeapp.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -26,7 +29,7 @@ class CreationMenuInteractionTest {
         var stories = 0
         var feedClicks = 0
         compose.setContent { SautiTheme(darkTheme = false) {
-            Box(Modifier.fillMaxSize().clickable { feedClicks++ }) {
+            Box(Modifier.fillMaxSize().background(Color.White).clickable { feedClicks++ }) {
                 Box(Modifier.align(Alignment.BottomEnd)) {
                     CreatePostFloatingButton({ expanded = !expanded }, expanded, { anchor = it })
                 }
@@ -36,6 +39,8 @@ class CreationMenuInteractionTest {
         compose.onNodeWithContentDescription("Create a post").performClick()
         compose.onNodeWithText("Create Post").assertIsDisplayed()
         compose.onNodeWithText("Create Story").assertIsDisplayed()
+        val outside = compose.onNodeWithTag("creation-menu-outside").captureToImage().toPixelMap()[10,10]
+        assertTrue("Opening + must leave the underlying content undimmed", outside.red > .98f && outside.green > .98f && outside.blue > .98f)
         compose.onNodeWithTag("creation-menu-outside").performTouchInput { click(Offset(10f, 10f)) }
         compose.mainClock.advanceTimeBy(350)
         compose.onNodeWithText("Create Post").assertDoesNotExist()

@@ -1,5 +1,7 @@
 package com.sautilink.nativeapp.feature.profile
 
+import com.sautilink.nativeapp.feature.home.nativePostView
+
 import androidx.lifecycle.compose.currentStateAsState
 import com.sautilink.nativeapp.ui.theme.sautiChromeInk
 import com.sautilink.nativeapp.ui.components.SautiEntityText
@@ -448,7 +450,7 @@ internal fun ProfileActivityCard(
                 modifier = Modifier.padding(start = 14.dp))
             if (item.body.isNotBlank() || item.audio != null && item.media.isEmpty()) com.sautilink.nativeapp.feature.music.NativeTextPostSoundSurface(item.id, item.audio != null && item.media.isEmpty()) {
             com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(
-                Modifier.fillMaxWidth(), onTap = { onOpenPost(item.id) }, tapLabel = "Open post",
+                Modifier.fillMaxWidth().then(if (!item.isComment && item.media.isEmpty()) Modifier.nativePostView(item.id, item.authorId, false) else Modifier), onTap = { onOpenPost(item.id) }, tapLabel = "Open post",
                 onLike = if (!item.isComment && auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
                 com.sautilink.nativeapp.ui.components.SautiPostText(item.body, style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = 15.sp, lineHeight = 21.sp),

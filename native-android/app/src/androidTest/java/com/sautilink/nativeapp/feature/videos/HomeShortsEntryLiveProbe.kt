@@ -27,6 +27,9 @@ class HomeShortsEntryLiveProbe {
         val context = instrumentation.targetContext
         val auth = (context.applicationContext as SautiLinkApplication).productionAuth
         val events = CopyOnWriteArrayList<NativeVideoStartupEvent>()
+        var session: NativeShortsSession? = null
+        val oldSessionObserver = NativeShortsSession.testObserver
+        NativeShortsSession.testObserver = {session=it}
         val previous = NativeVideoStartupProbe.observer
         NativeVideoStartupProbe.observer = { events += it }
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
@@ -39,6 +42,8 @@ class HomeShortsEntryLiveProbe {
             compose.waitUntil(35_000) { client.cached("short_videos")?.posts?.any { p -> p.media.any { it.kind == "video" } } == true }
             val page = requireNotNull(client.cached("short_videos"))
             val mediaIds = page.posts.flatMap { it.media }.filter { it.kind == "video" }.map { it.id }.toSet()
+            val firstId=page.posts.flatMap {it.media}.first {it.kind=="video"}.id
+            compose.waitUntil(25_000) {session?.tabPreparation?.snapshot(auth.account?.id,firstId,auth.mediaOrigin)!=null}
             val age = client.cacheAgeMs("short_videos")
             events.clear()
             val started = SystemClock.elapsedRealtime()
@@ -47,10 +52,11 @@ class HomeShortsEntryLiveProbe {
             val elapsed = SystemClock.elapsedRealtime() - started
             compose.onNodeWithTag("shorts-pager").assertExists()
             val proof = JSONObject().put("cachedPostsBeforeTap", page.posts.size).put("cacheAgeMs", age)
-                .put("tapToFirstFrameMs", elapsed).put("writes", 0).put("playingContentShown", true)
+                .put("warmFirstDescriptor",true).put("descriptorRequestsAfterTap",events.count {it.mediaId==firstId && it.stage==NativeVideoStartupStage.DESCRIPTOR_BEGIN}).put("tapToFirstFrameMs", elapsed).put("writes", 0).put("playingContentShown", true)
             context.openFileOutput("shorts-entry-proof.json", 0).use { it.write(proof.toString(2).toByteArray()) }
             instrumentation.sendStatus(0, Bundle().apply { putString("shortsEntry", proof.toString()) })
         } finally {
+            NativeShortsSession.testObserver = oldSessionObserver
             NativeVideoStartupProbe.observer = previous
             instrumentation.runOnMainSync { activity.finish() }
         }

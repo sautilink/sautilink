@@ -24,7 +24,7 @@ internal fun PublishedPostMedia(auth: StagingAuthClient, post: StagingFeedPost,
         reposts = if (reposted == null) base.reposts else base.reposts + (post.id to reposted))
     CompositionLocalProvider(LocalFeedVideoLookahead provides lookahead) {
     PostMediaGallery(auth, post.media, playbackGroup = post.id,
-        modifier = Modifier.testTag("published-post-media:${post.id}"),
+        modifier = Modifier.testTag("published-post-media:${post.id}").nativePostView(post.id, post.authorId, post.media.any { it.kind == "video" }),
         hasAttachedMusic = post.audio != null, homeVideoFraming = true, fillPhotoFrame = true, bufferingOverlayEnabled = true,
         photoPreviewEnabled = false, originalAudioVolume = post.audio?.originalVolume ?: 1f,
         onOpenVideo = if (session != null && canOpenVideo) { media, position, poster ->

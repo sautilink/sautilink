@@ -241,6 +241,9 @@ private fun ProductionShortVideosBody(
     var reportError by remember { mutableStateOf<String?>(null) }
     var offlineSaved by remember { mutableStateOf(false) }
     val initial = rememberShortsInitialPresentation(auth, client, presentations.store, entry)
+    val tabWarmRead = remember(auth,accountId,entry?.id,initial.clips.firstOrNull()?.mediaId) {
+        if (entry == null) viewerSession?.tabPreparation?.snapshot(accountId,initial.clips.firstOrNull()?.mediaId,auth.mediaOrigin) else null
+    }
     var clips by remember(auth, auth.account?.id) { mutableStateOf(initial.clips.filterNot { it.post.id in hiddenPosts }) }
     var nextOffset by remember(auth, auth.account?.id) { mutableIntStateOf(initial.nextOffset) }
     var hasMore by remember(auth, auth.account?.id) { mutableStateOf(initial.hasMore) }
@@ -252,7 +255,7 @@ private fun ProductionShortVideosBody(
     var paginationGeneration by remember(auth) { mutableIntStateOf(0) }
     var reload by remember(auth) { mutableIntStateOf(0) }
     var pageRetry by remember(auth) { mutableIntStateOf(0) }
-    var token by remember(auth, auth.account?.id) { mutableStateOf<String?>(donated?.read?.bearer) }
+    var token by remember(auth, auth.account?.id) { mutableStateOf<String?>(donated?.read?.bearer ?: tabWarmRead?.bearer) }
     val muted = NativePlaybackPreferences.sessionMuted
     var autoplay by remember { mutableStateOf(preferences.getBoolean("autoplay", true)) }
     var quality by remember { mutableStateOf(preferences.getString("quality", "auto") ?: "auto") }
@@ -438,9 +441,9 @@ private fun ProductionShortVideosBody(
     // Current + five upcoming grants, with two recent entries retained only
     // within this open viewer and their original owner/credential/deadline.
     // Immutable bytes remain separately bounded by the session replay pool.
-    val originRead = remember(auth, accountId, entry?.id) { donated?.read ?: NativePlaybackRead() }
+    val originRead = remember(auth, accountId, entry?.id) { donated?.read ?: tabWarmRead ?: NativePlaybackRead() }
     val handoff = remember(auth, accountId) { linkedMapOf<String, NativePlaybackRead>().apply {
-        entry?.let {put(it.mediaId, originRead)}
+        entry?.let {put(it.mediaId, originRead)} ?: tabWarmRead?.source?.mediaId?.let { put(it,originRead) }
     } }
     val upcoming = com.sautilink.nativeapp.ui.components.videoLookaheadIndices(playbackPage, clips.size)
         .map { it to clips[it].mediaId }
@@ -453,6 +456,10 @@ private fun ProductionShortVideosBody(
         enabled = accessToken != null && clip != null && online && lifecycleState.isAtLeast(Lifecycle.State.STARTED),
         fallbackPath = clip?.let { "/api/sauti-media/${it.mediaId}" }, retainedRead = currentRead,
         keepReturnBootstrap = true)
+    com.sautilink.nativeapp.feature.home.RecordNativePostView(
+        clip?.post?.id, clip?.post?.authorId,
+        wantsPlayback && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && online &&
+            musicSession?.currentVideo(clip?.post?.id)?.let { it.playing && it.frameReady } == true)
     val streamSource = playbackRead.source
     val hls = streamSource?.hls == true
     val latestBearerState: State<String?> = rememberUpdatedState(playbackRead.bearer ?: accessToken)
@@ -863,12 +870,6 @@ private fun ProductionShortVideosBody(
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .82f)))))
                     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 15.dp)
                         .graphicsLayer {alpha=chromeAlpha}.padding(bottom = 76.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterEnd) {
-                            com.sautilink.nativeapp.feature.music.NativeMediaSoundControl(item.post.id,item.mediaId,true,
-                                Modifier.offset(x = 5.dp),
-                                activeOverride = page == playbackPage && !qualityOpen && commentsFor == null,
-                                playingOverride = playing && currentMediaId == item.mediaId && renderedMediaId == item.mediaId)
-                        }
                         ShortsAuthorIdentityRow(auth, item.post, authorMetadata.ranks[item.post.id],
                             authorMetadata.followFor(item.post.authorId),
                             recommendedFeed = item.post.id !in explicitEntryPosts,

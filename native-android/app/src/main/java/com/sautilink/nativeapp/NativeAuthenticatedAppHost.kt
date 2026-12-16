@@ -63,6 +63,7 @@ internal fun NativeAuthenticatedAppHost(
     overlayContent: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val postViews = remember(auth, accountId) { com.sautilink.nativeapp.feature.home.NativePostViewRecorder(auth, scope) }
     var createMenuOpen by remember(accountId, destination) { mutableStateOf(false) }
     var createAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val homeNavigation = remember(auth, accountId, destination) { HomeNavigationScrollState() }
@@ -92,7 +93,8 @@ internal fun NativeAuthenticatedAppHost(
         onDispose { playbackLifecycle.removeObserver(observer) }
     }
     SideEffect { if(BuildConfig.DEBUG) NativeShortsSession.testObserver?.invoke(shortsSession) }
-    CompositionLocalProvider(LocalNativeShortsSession provides shortsSession) {
+    CompositionLocalProvider(LocalNativeShortsSession provides shortsSession,
+        com.sautilink.nativeapp.feature.home.LocalNativePostViewRecorder provides postViews) {
     com.sautilink.nativeapp.feature.music.NativeMusicSession(auth, onCreatePost, feedEnabled = true) {
     NativeVideoReplaySession(auth) {
         Scaffold(
@@ -117,7 +119,7 @@ internal fun NativeAuthenticatedAppHost(
             floatingActionButtonPosition = if (scrollingHome) FabPosition.Center else FabPosition.End,
         ) { insets ->
             val direction = LocalLayoutDirection.current
-            val floatsOverContent = selectedTab == 0 || selectedTab == 4
+            val floatsOverContent = selectedTab != null
             val contentPadding = if (immersiveStory) PaddingValues() else if (floatsOverContent) PaddingValues(
                 start = insets.calculateStartPadding(direction),
                 top = insets.calculateTopPadding(),

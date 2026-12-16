@@ -39,10 +39,8 @@ internal fun HomeCreationMenu(expanded: Boolean, anchor: Rect?, onDismiss: () ->
     Popup(popupPositionProvider = position, onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true, clippingEnabled = false)) {
         val density = LocalDensity.current
-        val scrim by animateFloatAsState(if (expanded) .10f else 0f, tween(180), label = "Create scrim")
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().testTag("creation-menu-outside")
-                .background(Color.Black.copy(alpha = scrim))
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
             val width = minOf(210.dp, maxWidth - 32.dp)
             val height = 112.dp

@@ -17,7 +17,7 @@ import com.sautilink.nativeapp.ui.components.SautiIcon as Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.sautilink.nativeapp.ui.theme.SautiHeaderFont
+import com.sautilink.nativeapp.ui.theme.SautiCategoryHeaderFont as SautiHeaderFont
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -196,7 +196,7 @@ fun NativePostDetailScreen(
                     }
                     if (item.body.isNotBlank() || item.audio != null && item.media.isEmpty()) item {
                         com.sautilink.nativeapp.feature.music.NativeTextPostSoundSurface(item.id, item.audio != null && item.media.isEmpty()) {
-                        com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp,
+                        com.sautilink.nativeapp.ui.components.SautiPostGestureSurface(Modifier.fillMaxWidth().then(if (item.media.isEmpty()) Modifier.nativePostView(item.id, item.authorId, false) else Modifier).padding(start = 14.dp, end = 14.dp,
                             bottom = if (item.media.isEmpty()) 4.dp else 10.dp),
                             onLike = if (auth.account != null) ({ changeLike(likeOnly = true) }) else null) {
                             com.sautilink.nativeapp.ui.components.SautiPostText(item.body,
