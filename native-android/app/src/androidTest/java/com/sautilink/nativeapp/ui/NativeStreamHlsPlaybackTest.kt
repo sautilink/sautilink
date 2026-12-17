@@ -130,6 +130,66 @@ class NativeStreamHlsPlaybackTest {
         }
     }
 
+    @Test fun warmAutoRenditionWaitsForRealPlayback_notJustFirstFrame_andManualChoiceStillWins() {
+        val fixture = fixtures()
+        var decoder: ExoPlayer? = null
+        var rendered = false
+        var quality by mutableStateOf("auto")
+        var selectedId by mutableStateOf(id)
+        compose.setContent {
+            val context = LocalContext.current
+            val grants = remember { NativeHlsGrantRegistry().apply {
+                authorize(NativeVideoSource(id, url("master.m3u8"), true, System.currentTimeMillis() + 300_000L, cacheKey = generation))
+            } }
+            val resources = remember { NativeVideoPlaybackResources(context,
+                NativeVideoOriginDataSourceFactory(origin, fixture, fixture, grants), { true }, hlsGrants = grants) }
+            val player = remember { ExoPlayer.Builder(context)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(resources.dataSourceFactory)).build().apply {
+                    volume = 0f
+                    addListener(object : Player.Listener { override fun onRenderedFirstFrame() { rendered = true } })
+                }.also { decoder = it } }
+            NativeHlsQualitySelection(player, true, quality, NativeVideoDimensions(640, 360), selectedId)
+            LaunchedEffect(player) {
+                player.setMediaItem(MediaItem.Builder().setMediaId(id).setUri(url("master.m3u8"))
+                    .setMimeType(MimeTypes.APPLICATION_M3U8).build())
+                player.prepare() // Render a frame while deliberately paused.
+            }
+            DisposableEffect(player) { onDispose { player.release(); resources.close() } }
+            AndroidView(factory = { PlayerView(it).apply { useController = false; this.player = player } }, onRelease = { it.player = null })
+        }
+        await { rendered && decoder!!.playbackState == Player.STATE_READY }
+        android.os.SystemClock.sleep(1_700L)
+        compose.runOnIdle {
+            assertFalse(decoder!!.isPlaying)
+            assertEquals(360, decoder!!.trackSelectionParameters.maxVideoHeight)
+            decoder!!.play()
+        }
+        await { decoder!!.isPlaying }
+        compose.runOnIdle { assertEquals(360, decoder!!.trackSelectionParameters.maxVideoHeight) }
+        await { decoder!!.trackSelectionParameters.maxVideoHeight == Int.MAX_VALUE }
+        compose.runOnIdle { decoder!!.pause() }
+        compose.runOnIdle {
+            assertEquals("A later pause must not reapply the startup cap", Int.MAX_VALUE, decoder!!.trackSelectionParameters.maxVideoHeight)
+            selectedId = "incoming-clip"
+        }
+        await { decoder!!.trackSelectionParameters.maxVideoHeight == 360 }
+        compose.runOnIdle { decoder!!.play() }
+        android.os.SystemClock.sleep(1_700L)
+        compose.runOnIdle {
+            assertEquals("The old playing clip cannot release the incoming clip's cap", 360, decoder!!.trackSelectionParameters.maxVideoHeight)
+            decoder!!.pause(); quality = "720"
+        }
+        await { decoder!!.trackSelectionParameters.overrides.values.any {
+            it.mediaTrackGroup.getFormat(it.trackIndices.first()).height == 720
+        } }
+        compose.runOnIdle {
+            assertEquals(Int.MAX_VALUE, decoder!!.trackSelectionParameters.maxVideoHeight)
+            assertEquals(id, decoder!!.currentMediaItem?.mediaId)
+            assertFalse(decoder!!.playWhenReady)
+            assertNull(decoder!!.playerError)
+        }
+    }
+
     @Test fun hlsDecodesBothQualities_andManualSelectionKeepsSameItemPauseSpeedAndPosition() {
         val fixture = fixtures()
         var decoder: ExoPlayer? = null

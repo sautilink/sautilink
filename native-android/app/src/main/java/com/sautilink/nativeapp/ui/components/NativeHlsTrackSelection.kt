@@ -11,14 +11,35 @@ import androidx.media3.common.Tracks
  */
 @Composable
 internal fun NativeHlsQualitySelection(player: Player?, hls: Boolean, preference: String,
-    startupDimensions: NativeVideoDimensions? = null) {
-    DisposableEffect(player, hls, preference, startupDimensions) {
+    startupDimensions: NativeVideoDimensions? = null, startupMediaId: String? = player?.currentMediaItem?.mediaId) {
+    var startupReleased by remember(player, startupMediaId, hls, preference) { mutableStateOf(false) }
+    var playingCurrent by remember(player, startupMediaId) { mutableStateOf(false) }
+    DisposableEffect(player, startupMediaId) {
+        if (player == null) return@DisposableEffect onDispose { }
+        fun update() { playingCurrent = player.isPlaying && player.currentMediaItem?.mediaId == startupMediaId }
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) { update() }
+        }
+        player.addListener(listener); update()
+        onDispose { player.removeListener(listener) }
+    }
+    LaunchedEffect(player, startupMediaId, playingCurrent, hls, preference, startupDimensions) {
+        if (!startupReleased && playingCurrent && hls && preference == "auto" && startupDimensions != null) {
+            // A decoded first frame can arrive while Media3 is still buffering.
+            // Keep the viewed rendition through actual startup, then release the
+            // cap once; later pauses/seeks must not force another quality change.
+            kotlinx.coroutines.delay(1_500L)
+            startupReleased = true
+        }
+    }
+    val startup = startupDimensions.takeIf { hls && preference == "auto" && !startupReleased }
+    DisposableEffect(player, hls, preference, startup) {
         if (player == null) return@DisposableEffect onDispose { }
         fun apply() {
             val next = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
                 // On a warm Home return, render the already cached rendition
-                // first. Auto can adapt normally once its first frame arrives.
-                .setMaxVideoSize(startupDimensions?.width ?: Int.MAX_VALUE, startupDimensions?.height ?: Int.MAX_VALUE)
+                // first. Auto adapts after playback has actually settled.
+                .setMaxVideoSize(startup?.width ?: Int.MAX_VALUE, startup?.height ?: Int.MAX_VALUE)
                 .setForceLowestBitrate(false).setForceHighestSupportedBitrate(false)
             if (hls && preference != "auto") {
                 val requested = if (preference == "data-saver") 360 else preference.toIntOrNull()

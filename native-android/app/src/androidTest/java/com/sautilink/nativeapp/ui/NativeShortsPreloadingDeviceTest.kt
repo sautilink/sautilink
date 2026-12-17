@@ -489,6 +489,34 @@ class NativeShortsPreloadingDeviceTest {
         } finally { h.close() }
     }
 
+    @Test fun anUnpreparedIncomingPageCannotDiscardTheWatchedSourcesTimelineBeforeAttach() {
+        val h=Harness()
+        try {
+            h.mount()
+            await { h.frameCount(1)>0 && h.preload.player.totalBufferedDuration>=6_000L }
+            val masters=h.factory.opens(1,"master.m3u8")
+            val variants=h.factory.opens(1,"360.m3u8")
+            val frames=h.frameCount(1)
+            // Rapid scrolling often reaches a page before speculative preparation.
+            compose.runOnIdle { h.preload.updateWindow(1,emptyList(),false) }
+            observeFor(300L) {
+                assertEquals(id(1),h.preload.player.currentMediaItem?.mediaId)
+                assertNull(h.preload.player.playerError)
+            }
+            compose.runOnIdle { assertTrue(h.preload.attach(h.sources.getValue(2),1,0L,true)) }
+            await { h.frameCount(2)>0 && h.preload.player.currentPosition>250L }
+            compose.runOnIdle {
+                h.preload.updateWindow(0,emptyList(),false)
+                assertTrue(h.preload.attach(h.sources.getValue(1),0,0L,true))
+            }
+            await { h.frameCount(1)>frames && h.preload.player.currentPosition>250L }
+            compose.runOnIdle {
+                assertEquals("A watched master must survive an unprepared incoming page",masters,h.factory.opens(1,"master.m3u8"))
+                assertEquals("Its parsed rendition must survive too",variants,h.factory.opens(1,"360.m3u8"))
+            }
+        } finally { h.close() }
+    }
+
     @Test fun previousParsedSourceReturnsWithoutNewManifestOrSampleOpens_andHistoryNeverWarmsTracks() {
         val h=Harness()
         try {

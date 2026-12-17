@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
+import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -15,6 +16,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
+import androidx.media3.exoplayer.source.preload.PreloadMediaSource
 import androidx.media3.exoplayer.source.preload.PreloadManagerListener
 import androidx.media3.exoplayer.source.preload.PreloadException
 import androidx.media3.exoplayer.source.preload.TargetPreloadStatusControl
@@ -222,7 +224,9 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
                     manager.add(it, index)
                 }
         }
-        trim(currentIndex)
+        // A rapid jump can introduce a source absent from the old window.
+        // Keep that selected source while the old decoder is being handed off.
+        trim(pendingUpdate?.current?.takeIf { it == index } ?: currentIndex)
         return manager.getMediaSource(item)
     }
 
@@ -254,7 +258,8 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         // taken its prepared MediaSource. NOT_PRELOADED would clear that very
         // sample queue. Keep the old ranking until attach() transfers ownership.
         val incoming = incomingItem?.mediaId
-        if (current != currentIndex && incoming != null && ownedPlayer?.currentMediaItem?.mediaId != incoming) {
+        val playing = ownedPlayer?.currentMediaItem?.mediaId
+        if (current != currentIndex && playing != incoming && (incoming != null || playing != null)) {
             pendingUpdate = Update(current, next, allow)
             incomingHandoffIndex = current
             // The incoming player has priority even before its source attaches.
@@ -265,8 +270,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
             manager.invalidate()
             return
         }
-        // A jump outside the retained window has no incoming queues to protect.
-        // Advance the anchor before sourceFor() trims/creates the new current.
+        // No decoder is awaiting an item handoff, so the window can advance now.
         pendingUpdate = null
         applyUpdate(current, next, allow)
     }
@@ -286,6 +290,12 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
             historyPrepared += it
         }
         retainCurrent = true
+        // A cold source attached directly to the player has never latched
+        // PreloadMediaSource's preload ownership. Prime this selected source
+        // on the shared playback looper before the player's prepare message.
+        // Its parsed timeline then survives player release, just like sources
+        // reached through normal lookahead. This creates no second decoder.
+        (mediaSource as? PreloadMediaSource)?.preload(C.TIME_UNSET)
         player.setMediaSource(mediaSource, positionMs.coerceAtLeast(0L))
         player.prepare()
         player.playWhenReady = requested

@@ -8,11 +8,15 @@ internal data class ShortsFeedContext(val posts: List<StagingFeedPost>, val like
     val saves: Map<String,Boolean>, val reposts: Map<String,Boolean>, val follows: Map<String,Boolean>, val recommendations: Boolean = false)
 internal val LocalShortsFeedContext=staticCompositionLocalOf<ShortsFeedContext?> { null }
 internal val LocalNativeShortsSession=staticCompositionLocalOf<NativeShortsSession?> { null }
+internal val LocalInlinePlaybackDestination=staticCompositionLocalOf<String?> { null }
+internal fun feedPlaybackRetirementKey(ids: Collection<String>, priority: List<String>): String? =
+    ids.firstOrNull { it !in priority } ?: priority.asReversed().firstOrNull { it in ids } ?: ids.firstOrNull()
 internal data class NativeShortsEntry(val id:String, val owner:String, val posts:List<StagingFeedPost>,
     val mediaId:String, val position:Long, val poster:Bitmap?, val follows:Map<String,Boolean>, val playback:HomeShortsPlayback? = null, val recommendations: Boolean = false)
 
 /** In-memory presentation only. Media authorization still goes through the normal client. */
 internal class NativeShortsSession(val owner:String?, val actions:ShortsReactionController, private val navigate:()->Unit) {
+    val descriptors = com.sautilink.nativeapp.ui.components.NativePlaybackDescriptorWindow(owner)
     companion object {
         @Volatile var testObserver:((NativeShortsSession)->Unit)?=null
         @Volatile var seekObserver:((Long)->Unit)?=null
@@ -37,6 +41,17 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
     }
     fun forgetPost(id: String) { recentPosts.remove(id) }
     private val feedPlayers = linkedMapOf<String, HomeShortsPlayback>()
+    private var destination: String? = null
+    private var previousDestination: String? = null
+    private val feedAnchors = linkedMapOf<String, String>()
+    fun presentDestination(value: String) {
+        if (destination != value) { previousDestination = destination; destination = value }
+    }
+    fun recordFeedAnchor(surface: String?, mediaId: String) {
+        if (closed || surface == null || surface != destination) return
+        feedAnchors.remove(surface); feedAnchors[surface] = mediaId
+        while (feedAnchors.size > 12) feedAnchors.remove(feedAnchors.keys.first())
+    }
     private val frames = com.sautilink.nativeapp.feature.home.SessionImagePreviewCache<Bitmap>(8 * 1024 * 1024,
         { it.byteCount }, 300_000L, maxEntries = 12)
     private val frameScope = java.util.UUID.randomUUID().toString()
@@ -49,7 +64,15 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
         if (closed || playback.owner != owner) { playback.close(); return }
         feedPlayers.remove(playback.mediaId)?.takeUnless { it === playback }?.close()
         feedPlayers[playback.mediaId] = playback
-        while (feedPlayers.size > maximum.coerceIn(1, 2)) feedPlayers.remove(feedPlayers.keys.first())?.close()
+        feedPlayers.entries.removeAll { it.value.closed }
+        // Keep the incoming reading anchor and the screen being visited from.
+        // Profile scrolling must not retire Home's prepared decoder in favour
+        // of two older Profile clips. The decoder count is still only one/two.
+        val priority = listOfNotNull(feedAnchors[destination], feedAnchors[previousDestination]).distinct()
+        while (feedPlayers.size > maximum.coerceIn(1, 2)) {
+            val retire = feedPlaybackRetirementKey(feedPlayers.keys, priority) ?: break
+            feedPlayers.remove(retire)?.close()
+        }
     }
     fun feedRead(mediaId: String, origin: String): com.sautilink.nativeapp.ui.components.NativePlaybackRead? =
         feedPlayers[mediaId]?.takeUnless { it.closed }?.let {
@@ -105,7 +128,8 @@ internal class NativeShortsSession(val owner:String?, val actions:ShortsReaction
     }
     fun offerPlayback(playback:HomeShortsPlayback) {pendingPlayback?.close();pendingPlayback=playback}
     fun close() {
-        closed = true; recentPosts.clear(); frames.activate(null); positions.clear(); releaseFeedPlayers()
+        descriptors.close()
+        closed = true; recentPosts.clear(); frames.activate(null); positions.clear(); releaseFeedPlayers(); feedAnchors.clear()
         displayGeometry.clear(); tabPreparation.clear()
         pendingPlayback?.close();pendingPlayback=null;entry?.playback?.close()
         homePlayback?.close(); homePlayback=null

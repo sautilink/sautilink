@@ -248,9 +248,14 @@ private class RequestUriSourceFactory(private val upstream: DataSource.Factory) 
 }
 
 /** Cache index identity has a random per-player namespace; no token goes to disk. */
-private fun hashCacheIdentity(salt: String, identity: String): String =
-    MessageDigest.getInstance("SHA-256").digest("$salt|$identity".toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+internal fun hashCacheIdentity(salt: String, identity: String): String {
+    val hash = MessageDigest.getInstance("SHA-256").digest("$salt|$identity".toByteArray(Charsets.UTF_8))
+    val alphabet = "0123456789abcdef"
+    return String(CharArray(hash.size * 2) { index ->
+        val value = hash[index / 2].toInt() and 0xff
+        alphabet[if (index % 2 == 0) value ushr 4 else value and 15]
+    })
+}
 
 /** Only immutable canonical published MP4 paths enter the default cache. */
 internal fun cacheableVideoUri(uri: Uri): Boolean =

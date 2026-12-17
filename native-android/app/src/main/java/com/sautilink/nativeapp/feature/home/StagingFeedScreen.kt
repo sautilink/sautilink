@@ -647,7 +647,11 @@ fun StagingFeedScreen(
                 else "Offline. Showing recent posts saved in this session. Reconnect to refresh."
             return@LaunchedEffect
         }
-        if (requested == null && cachedPage != null && refreshVersion == 0 && (client.cacheAgeMs(readScope.mode) ?: Long.MAX_VALUE) < 45_000L) {
+        // A route return already has its rows/anchor; head polling announces new
+        // posts without refetching all details every 45 seconds. Confirmed writes
+        // still invalidate the generation, and explicit refresh always reads anew.
+        val reuseAge = if (returnInitial.restored) 5 * 60_000L else 45_000L
+        if (requested == null && cachedPage != null && refreshVersion == 0 && (client.cacheAgeMs(readScope.mode) ?: Long.MAX_VALUE) in 0L until reuseAge) {
             loading = false
             return@LaunchedEffect
         }

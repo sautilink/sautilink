@@ -1,6 +1,6 @@
 package com.sautilink.nativeapp.feature.home
 
-import com.sautilink.nativeapp.ui.state.SessionScreenPresentation
+import com.sautilink.nativeapp.ui.state.SessionMediaFeedPresentation
 import com.sautilink.nativeapp.ui.state.SessionScreenPresentationStore
 
 /** Bounded rows and confirmed artwork only; no credentials or playback grants. */
@@ -9,7 +9,7 @@ internal data class FeedReturnPresentation(
     val firstIndex: Int, val firstOffset: Int,
     val liked: Map<String, Boolean>, val saved: Map<String, Boolean>, val reposted: Map<String, Boolean>,
     val following: Map<String, Boolean>, val followFeedback: Map<String, Int>,
-) : SessionScreenPresentation
+) : SessionMediaFeedPresentation
 
 internal const val MAX_RETURN_FEED_POSTS = 120
 

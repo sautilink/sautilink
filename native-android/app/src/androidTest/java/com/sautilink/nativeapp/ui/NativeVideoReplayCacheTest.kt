@@ -99,6 +99,48 @@ class NativeVideoReplayCacheTest {
         }
     }
 
+    @Test fun oneViewedClipCanUseTheUnusedAggregateBudgetInsteadOfAnArtificialPerClipPartition() = fixture { context ->
+        val body = ByteArray(3 * 1024 * 1024) { (it % 251).toByte() }
+        val network = Counting(body)
+        val pool = NativeVideoReplayPool(context, scope, { true }, maxStores = 8, maxBytes = 4L * 1024 * 1024)
+        try {
+            resource(context,network,pool).use { assertArrayEquals(body,read(it)) }
+            val first = network.transferred.get()
+            resource(context,network,pool).use { assertArrayEquals(body,read(it)) }
+            assertEquals("A 3 MB viewed clip fits the 4 MB session budget and must not be downloaded twice",
+                first,network.transferred.get())
+            assertTrue(pool.retainedBytesForTest() <= 4L * 1024 * 1024)
+            val other = "00000000-0000-4000-8000-000000000002"
+            resource(context,network,pool,registry=grants(other)).use { assertArrayEquals(body,read(it,url(other))) }
+            assertTrue("The shared LRU must still enforce the total byte bound",pool.retainedBytesForTest() <= 4L * 1024 * 1024)
+            resource(context,network,pool).use { assertArrayEquals(body,read(it)) }
+            assertEquals("Only genuine aggregate pressure evicts the older clip",3L * body.size,network.transferred.get())
+        } finally { pool.close() }
+    }
+
+    @Test fun trimmingAnIdleClipCannotRemoveAnotherClipsOpenReaderOrItsCachedBytes() = fixture { context ->
+        val network=Counting(payload)
+        val pool=NativeVideoReplayPool(context,scope,{true})
+        val other="00000000-0000-4000-8000-000000000002"
+        try {
+            resource(context,network,pool,registry=grants(other)).use {read(it,url(other))}
+            resource(context,network,pool).use { mounted ->
+                read(mounted)
+                val open=mounted.dataSourceFactory.createDataSource()
+                try {
+                    open.open(spec()); assertTrue(open.read(ByteArray(32),0,32)>0)
+                    pool.trimIdle()
+                    assertEquals(1,pool.retainedEntriesForTest())
+                    assertEquals(1,directories(context).size)
+                    assertTrue(open.read(ByteArray(32),0,32)>0)
+                    assertArrayEquals(payload,read(mounted))
+                    assertEquals(2L*payload.size,network.transferred.get())
+                } finally {open.close()}
+            }
+        } finally {pool.close()}
+        assertTrue(directories(context).isEmpty())
+    }
+
     @Test fun remountNeedsFreshGrant_thenReusesSameGenerationBytesWithoutAnotherTransfer() = fixture { context ->
         val network = Counting(payload)
         val pool = NativeVideoReplayPool(context, scope, { true })
@@ -228,11 +270,13 @@ class NativeVideoReplayCacheTest {
             val fourth = "00000000-0000-4000-8000-000000000004"
             resource(context, network, pool, registry = grants(fourth)).use { read(it, url(fourth)); read(it, url(fourth)) }
             assertEquals(5L * payload.size, network.transferred.get())
-            assertEquals(3, directories(context).size)
+            assertEquals(3, pool.retainedEntriesForTest())
+            assertEquals("Media entries share one bounded disk cache", 1, directories(context).size)
             readers.removeAt(0).close(); mounted.removeAt(0).close()
             resource(context, network, pool, registry = grants(fourth)).use { read(it, url(fourth)); read(it, url(fourth)) }
             assertEquals(6L * payload.size, network.transferred.get())
-            assertEquals(3, directories(context).size)
+            assertEquals(3, pool.retainedEntriesForTest())
+            assertEquals("Media entries share one bounded disk cache", 1, directories(context).size)
         } finally { readers.forEach { it.close() }; mounted.forEach { it.close() }; pool.close() }
     }
 
@@ -256,7 +300,8 @@ class NativeVideoReplayCacheTest {
                 assertEquals("Each later clip still caches; closed loaders do not pin all three stores forever",
                     number.toLong() * payload.size, network.transferred.get())
             }
-            assertEquals(3, directories(context).size)
+            assertEquals(3, pool.retainedEntriesForTest())
+            assertEquals("Media entries share one bounded disk cache", 1, directories(context).size)
             read(mounted, authorize(4))
             assertEquals("A recent clip reuses bytes after fresh authorization", 5L * payload.size, network.transferred.get())
             read(mounted, authorize(1))
@@ -278,13 +323,15 @@ class NativeVideoReplayCacheTest {
             // has its own fresh registry/capability before opening cached bytes.
             for(number in 1..8) load(number,"initial")
             assertEquals(8L*payload.size,network.transferred.get())
-            assertEquals(8,directories(context).size)
+            assertEquals(8,pool.retainedEntriesForTest())
+            assertEquals(1,directories(context).size)
             for(number in 4..8) load(number,"renewed")
             assertEquals("All five upcoming clips reuse their immutable bytes after remount",
                 8L*payload.size,network.transferred.get())
             load(9,"ninth")
             assertEquals(9L*payload.size,network.transferred.get())
-            assertEquals("Moving the window cannot retain a ninth disk store",8,directories(context).size)
+            assertEquals("Moving the window cannot retain a ninth media entry",8,pool.retainedEntriesForTest())
+            assertEquals(1,directories(context).size)
             load(1,"reauthorized")
             assertEquals("The old idle LRU was evicted and can still load normally",10L*payload.size,network.transferred.get())
         } finally { pool.close() }

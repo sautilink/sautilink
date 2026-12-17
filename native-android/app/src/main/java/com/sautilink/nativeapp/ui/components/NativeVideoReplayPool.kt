@@ -46,8 +46,10 @@ internal fun nativeVideoReplayIdentity(identity: String): NativeVideoReplayIdent
 
 /** Replay stores contain HLS bytes only. Authorization remains with EACH new
  * resource's fresh descriptor/registry; this pool never retains a grant.
- * Limits are aggregate across at most eight media-generation stores, not per
- * player. Each closed loader releases its lease; idle bytes survive <=2 minutes.
+ * One standard Media3 LRU owns the aggregate byte budget. Bounded logical
+ * media-generation entries retain separate salted identities and leases. A
+ * longer viewed clip can use unused space instead of losing its opening bytes
+ * to a fixed per-clip partition. Idle entry expiry deletes only its own bytes.
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal class NativeVideoReplayPool(
@@ -64,10 +66,11 @@ internal class NativeVideoReplayPool(
     private val context = context.applicationContext
     private val cacheRoot = context.cacheDir
     private val entries = linkedMapOf<NativeVideoReplayIdentity, Entry>()
+    private data class SharedStore(val directory: File, val cache: SimpleCache, val database: StandaloneDatabaseProvider)
+    private var sharedStore: SharedStore? = null
     private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var closed = false
-    internal class Entry(val identity: NativeVideoReplayIdentity, val directory: File,
-        val cache: SimpleCache, val database: StandaloneDatabaseProvider,
+    internal class Entry(val identity: NativeVideoReplayIdentity, val cache: SimpleCache,
         val salt: String = UUID.randomUUID().toString(), var references: Int = 0,
         var idleAt: Long? = null, var expiry: Job? = null,
         val identities: MutableSet<String> = hashSetOf(),
@@ -192,17 +195,23 @@ internal class NativeVideoReplayPool(
         entries.values.filter { it.references == 0 }.toList().forEach {
             entries.remove(it.identity); dispose(it, reason)
         }
+        if (entries.isEmpty()) releaseSharedStore()
     }
 
     private fun create(identity: NativeVideoReplayIdentity): Entry? {
+        val store = sharedStore ?: createSharedStore()?.also { sharedStore = it } ?: return null
+        return Entry(identity, store.cache)
+    }
+
+    private fun createSharedStore(): SharedStore? {
         val directory = runCatching { ActiveReplayDirectories.reserve(cacheRoot) }.getOrNull() ?: return null
         var database: StandaloneDatabaseProvider? = null
         var cache: SimpleCache? = null
         return try {
             database = StandaloneDatabaseProvider(context)
-            cache = SimpleCache(directory, LeastRecentlyUsedCacheEvictor(maxBytes / maxStores), database)
+            cache = SimpleCache(directory, LeastRecentlyUsedCacheEvictor(maxBytes), database)
             cache.checkInitialization()
-            Entry(identity, directory, cache, database)
+            SharedStore(directory, cache, database)
         } catch (_: Exception) {
             runCatching { cache?.release() }
             runCatching { if (database != null) SimpleCache.delete(directory, database) else directory.deleteRecursively() }
@@ -224,11 +233,27 @@ internal class NativeVideoReplayPool(
     private fun dispose(entry: Entry, reason: NativeVideoReplayReason) {
         report(NativeVideoReplayStage.STORE_DISPOSE, entry, reason)
         entry.expiry?.cancel(); entry.expiry = null
-        runCatching { entry.cache.release() }
-        runCatching { SimpleCache.delete(entry.directory, entry.database) }
-        runCatching { entry.database.close() }
-        ActiveReplayDirectories.release(entry.directory)
+        // The caller has removed this zero-lease entry. Other media can still
+        // have open readers in the same cache, so never release their backing
+        // store here or remove their salted resources.
+        entry.identities.forEach { identity ->
+            runCatching { entry.cache.removeResource(hashCacheIdentity(entry.salt, identity)) }
+        }
+        entry.identities.clear()
+        if (entries.isEmpty()) releaseSharedStore()
     }
+
+    private fun releaseSharedStore() {
+        val store = sharedStore ?: return
+        sharedStore = null
+        runCatching { store.cache.release() }
+        runCatching { SimpleCache.delete(store.directory, store.database) }
+        runCatching { store.database.close() }
+        ActiveReplayDirectories.release(store.directory)
+    }
+
+    @Synchronized internal fun retainedEntriesForTest(): Int = entries.size
+    @Synchronized internal fun retainedBytesForTest(): Long = sharedStore?.cache?.cacheSpace ?: 0L
 
     private fun invalidate(reason: NativeVideoReplayReason) {
         if (closed) return

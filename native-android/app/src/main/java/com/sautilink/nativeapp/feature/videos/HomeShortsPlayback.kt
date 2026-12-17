@@ -51,7 +51,7 @@ internal class HomeShortsPlayback private constructor(
     fun offerForFeed(): HomeShortsPlayback? {
         if (closed || auth.account?.id != owner || !healthy()) return null
         player.pause(); returningHome = true; claimed = false
-        retentionMillis = 75_000L; offeredAt = SystemClock.elapsedRealtime()
+        retentionMillis = 180_000L; offeredAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(expire); handler.postDelayed(expire, retentionMillis)
         return this
     }

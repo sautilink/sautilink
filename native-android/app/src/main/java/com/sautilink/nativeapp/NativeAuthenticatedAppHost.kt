@@ -83,7 +83,26 @@ internal fun NativeAuthenticatedAppHost(
             } })
     }
     val shortsSession = remember(auth, accountId) { NativeShortsSession(accountId, reactionActions) { openVideos() } }
+    SideEffect { shortsSession.presentDestination(destination) }
     DisposableEffect(shortsSession) {onDispose {shortsSession.close()}}
+    val applicationContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    DisposableEffect(shortsSession, applicationContext) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        fun trimPausedPlayers() {
+            if (android.os.Looper.myLooper() == main.looper) shortsSession.releaseFeedPlayers()
+            else main.post { shortsSession.releaseFeedPlayers() }
+        }
+        val callbacks = object : android.content.ComponentCallbacks2 {
+            override fun onLowMemory() = trimPausedPlayers()
+            override fun onConfigurationChanged(config: android.content.res.Configuration) = Unit
+            override fun onTrimMemory(level: Int) {
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+                    level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) trimPausedPlayers()
+            }
+        }
+        applicationContext.registerComponentCallbacks(callbacks)
+        onDispose { applicationContext.unregisterComponentCallbacks(callbacks) }
+    }
     val playbackLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(shortsSession, playbackLifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -94,6 +113,8 @@ internal fun NativeAuthenticatedAppHost(
     }
     SideEffect { if(BuildConfig.DEBUG) NativeShortsSession.testObserver?.invoke(shortsSession) }
     CompositionLocalProvider(LocalNativeShortsSession provides shortsSession,
+        LocalInlinePlaybackDestination provides destination,
+        com.sautilink.nativeapp.ui.components.LocalNativePlaybackDescriptorWindow provides shortsSession.descriptors,
         com.sautilink.nativeapp.feature.home.LocalNativePostViewRecorder provides postViews) {
     com.sautilink.nativeapp.feature.music.NativeMusicSession(auth, onCreatePost, feedEnabled = true) {
     NativeVideoReplaySession(auth) {

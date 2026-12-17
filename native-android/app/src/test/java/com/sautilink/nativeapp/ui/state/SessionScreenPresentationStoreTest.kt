@@ -6,6 +6,21 @@ import org.junit.Test
 class SessionScreenPresentationStoreTest {
     private data class Anchor(val value: Int) : SessionScreenPresentation
     private data class Filter(val value: String) : SessionScreenPresentation
+    private data class ViewedFeed(val anchor: Int) : SessionMediaFeedPresentation
+
+    @Test fun viewedMediaFeedKeepsItsAnchorAfterTheOrdinaryExpiryButStillHonoursInvalidation() {
+        var now = 0L
+        val store = SessionScreenPresentationStore("production", "alice", { true }, { now })
+        val ticket = store.read<ViewedFeed>("feed:for_you")
+        store.save("feed:for_you", ticket.revision, ViewedFeed(14))
+        store.save("other-screen", ticket.revision, Anchor(2))
+        now = 30 * 60_000L
+        assertEquals(ViewedFeed(14), store.read<ViewedFeed>("feed:for_you").value)
+        assertNull(store.read<Anchor>("other-screen").value)
+        store.invalidate("feed:")
+        assertNull(store.read<ViewedFeed>("feed:for_you").value)
+        assertFalse(store.save("feed:for_you", ticket.revision, ViewedFeed(14)))
+    }
 
     @Test fun ownerChangeAndCloseRejectLateWritesAndReads() {
         var owner = "alice"

@@ -475,11 +475,12 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
     enabled: Boolean, fallbackPath: String? = null, retainedRead: NativePlaybackRead? = null,
     metadataPermit: Semaphore? = null, keepReturnBootstrap: Boolean = false): NativePlaybackRead {
     val account = auth.account?.id
+    val descriptorWindow = LocalNativePlaybackDescriptorWindow.current
     val latestEnabled by rememberUpdatedState(enabled)
     val state = remember(auth, account, mediaId, metadataPath, retainedRead) {
         retainedRead?.takeIf { it.ownerId == null || it.ownerId == account } ?: NativePlaybackRead()
     }
-    LaunchedEffect(auth, account, mediaId, metadataPath, enabled, state, state.attempt, keepReturnBootstrap) {
+    LaunchedEffect(auth, account, mediaId, metadataPath, enabled, state, state.attempt, keepReturnBootstrap, descriptorWindow) {
         if (!enabled || account == null || mediaId == null || metadataPath == null) return@LaunchedEffect
         val requestAttempt = state.attempt
         require(trustedPlaybackMetadataPath(metadataPath))
@@ -517,13 +518,24 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                     NativeVideoStartupProbe.mark(mediaId, NativeVideoStartupStage.DESCRIPTOR_BEGIN)
                     return awaitPlaybackMetadata(playbackMetadataClient.newCall(request), mediaId)
                 }
-                val bytes = if (metadataPermit == null) fetchMetadata() else metadataPermit.withPermit { fetchMetadata() }
-                // Rewritten VOD bundles can contain hundreds of protected URIs.
-                // Validate/parse them off the UI thread while the user scrolls;
-                // the owner/cancellation checks below still publish on Main.
-                val descriptor = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    parseNativeVideoSource(auth.mediaOrigin, metadataPath, bytes, System.currentTimeMillis())
+                suspend fun resolveMetadata(): NativeResolvedPlayback {
+                    val bytes = fetchMetadata()
+                    // Parse protected URI bundles off Main, including after a prefetch miss.
+                    val descriptor = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        parseNativeVideoSource(auth.mediaOrigin, metadataPath, bytes, System.currentTimeMillis())
+                    }
+                    return NativeResolvedPlayback(descriptor, System.currentTimeMillis())
                 }
+                suspend fun resolveSharedMetadata() = descriptorWindow?.resolve(account, auth.mediaOrigin, metadataPath, token,
+                        allowCached = requestAttempt == 0, current = {
+                            auth.account?.id == account && latestEnabled && state.attempt == requestAttempt
+                        }, load = ::resolveMetadata) ?: resolveMetadata()
+                // A speculative resolver waits for its own permit BEFORE taking
+                // the shared media lock. A visible player can overtake queued
+                // speculation and never waits behind unrelated preload work.
+                val resolved = if (metadataPermit == null) resolveSharedMetadata()
+                    else metadataPermit.withPermit { resolveSharedMetadata() }
+                val descriptor = resolved.source
                 val source = state.gatewayFallbackPath?.takeIf { authenticatedVideoUrl(auth.mediaOrigin, auth.mediaOrigin + it) }
                     ?.let { NativeVideoSource(descriptor.mediaId, auth.mediaOrigin + it, false) } ?: descriptor
                 currentCoroutineContext().ensureActive()
@@ -535,7 +547,7 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                 state.returnBootstrap = if (keepReturnBootstrap) source.bootstrap?.reserveForReturn(System.currentTimeMillis()) else null
                 state.source = source
                 state.sourceAttempt = requestAttempt
-                state.resolvedAtMillis = System.currentTimeMillis()
+                state.resolvedAtMillis = resolved.resolvedAtMillis
                 state.loading = false
                 state.failure = false
                 NativeVideoStartupProbe.mark(mediaId, NativeVideoStartupStage.DESCRIPTOR_READY)
@@ -551,7 +563,10 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                 NativeVideoStartupProbe.mark(mediaId, NativeVideoStartupStage.FAILURE, status = status ?: 0)
                 state.denied = status == 401 || status == 403 || status == 410
                 state.failure = true
-                if (state.denied) { state.source = null; return@LaunchedEffect }
+                if (state.denied) {
+                    descriptorWindow?.invalidate(auth.mediaOrigin, metadataPath)
+                    state.source = null; return@LaunchedEffect
+                }
                 // A rolling backend deployment or temporary metadata failure still uses
                 // the existing MP4 authorization endpoint, never a private CDN URL.
                 if (state.source == null && fallbackPath != null &&

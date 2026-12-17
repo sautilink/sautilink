@@ -100,7 +100,7 @@ import kotlinx.coroutines.withTimeout
 
 private data class LiveClip(val post: StagingFeedPost, val mediaId: String)
 private data class ShortsReturnPresentation(val clips: List<LiveClip>, val nextOffset: Int,
-    val hasMore: Boolean, val page: Int, val entryId:String? = null) : com.sautilink.nativeapp.ui.state.SessionScreenPresentation
+    val hasMore: Boolean, val page: Int, val entryId:String? = null) : com.sautilink.nativeapp.ui.state.SessionMediaFeedPresentation
 private data class ShortsInitialPresentation(val clips: List<LiveClip>, val nextOffset: Int,
     val hasMore: Boolean, val page: Int, val revision: Long)
 
@@ -520,6 +520,13 @@ private fun ProductionShortVideosBody(
     val latestPlaybackRead by rememberUpdatedState(playbackRead)
     val latestClipMediaId by rememberUpdatedState(clip?.mediaId)
     val latestPreloading by rememberUpdatedState(preloading)
+    LaunchedEffect(player, clip?.mediaId, playbackRead.denied) {
+        if (player?.currentMediaItem?.mediaId != clip?.mediaId) {
+            // A cancelled/failed previous loader cannot own the incoming page's HUD.
+            playbackError = if (playbackRead.denied) "This video is no longer available." else null
+            recoveringGateway = false
+        }
+    }
     var playing by remember(player) { mutableStateOf(player?.isPlaying == true) }
     var playbackState by remember(player) { mutableIntStateOf(player?.playbackState ?: Player.STATE_IDLE) }
     var playbackRequested by remember(player) { mutableStateOf(player?.playWhenReady == true) }
@@ -529,7 +536,7 @@ private fun ProductionShortVideosBody(
     var currentMediaId by remember(player) { mutableStateOf(player?.currentMediaItem?.mediaId) }
     var renderedMediaId by remember(player) { mutableStateOf<String?>(null) }
     NativeHlsQualitySelection(player, hls, NativeVideoQualityPolicy.normalizePreference(quality),
-        startupDimensions = playbackRead.returnDimensions?.takeIf { quality == "auto" && renderedMediaId != clip?.mediaId })
+        startupDimensions = playbackRead.returnDimensions, startupMediaId = clip?.mediaId)
     var viewerStarted by remember(auth, accountId, entry?.id) { mutableStateOf(false) }
     LaunchedEffect(donated,renderedMediaId) {
         if(donated!=null && renderedMediaId==donated.mediaId) {
@@ -571,8 +578,13 @@ private fun ProductionShortVideosBody(
                     captionsAvailable = player.currentTracks.groups.any { group ->
                         group.type == androidx.media3.common.C.TRACK_TYPE_TEXT && (0 until group.length).any { group.isTrackSupported(it) }
                     }
-                    if (player.playerError == null) recoveringGateway = false
-                    playbackError = if (recoveringGateway) null else player.playerError?.let { "This video could not be played." }
+                    val ownsPage = latestClipMediaId != null && currentMediaId == latestClipMediaId
+                    if (player.playerError == null || !ownsPage) recoveringGateway = false
+                    playbackError = when {
+                        latestPlaybackRead.denied -> "This video is no longer available."
+                        !ownsPage || recoveringGateway -> null
+                        else -> player.playerError?.let { "This video could not be played." }
+                    }
                     // Let Media3 drain the final samples and repeat. Playback may briefly
                     // pass the rounded timeline end; only explicit seek commands are clamped.
                 }
@@ -591,7 +603,11 @@ private fun ProductionShortVideosBody(
                         recoveringGateway = recoverNativeVideoGatewayFailure(latestPlaybackRead, playbackOwner,
                             auth.mediaOrigin, failedId, "/api/sauti-media/$failedId", nativeVideoHttpStatus(e))
                         if (recoveringGateway) renderedMediaId = null
-                    } else recoveringGateway = false
+                    } else {
+                        recoveringGateway = false
+                        playbackError = if (latestPlaybackRead.denied) "This video is no longer available." else null
+                        return
+                    }
                     playbackError = if (recoveringGateway) null else "This video could not be played."
                 }
             }

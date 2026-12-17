@@ -2,6 +2,9 @@ package com.sautilink.nativeapp.ui.state
 
 /** Presentation only: never credentials, signed media URLs, permission grants, players, or jobs. */
 internal interface SessionScreenPresentation
+/** Bounded viewed feed rows/anchors, not grants. Kept until session, memory or
+ * content invalidation rather than discarding the reading position on a timer. */
+internal interface SessionMediaFeedPresentation : SessionScreenPresentation
 
 internal data class SessionPresentationRead<T : SessionScreenPresentation>(val value: T?, val revision: Long)
 
@@ -44,7 +47,9 @@ internal class SessionScreenPresentationStore(
     @Synchronized internal fun <T : SessionScreenPresentation> readTyped(key: String, type: Class<T>): SessionPresentationRead<T> {
         if (!usable() || !validKey(key)) return SessionPresentationRead(null, revision)
         val now = clock()
-        entries.entries.removeAll { now - it.value.savedAt !in 0..maxAgeMillis }
+        entries.entries.removeAll {
+            now < it.value.savedAt || (it.value.value !is SessionMediaFeedPresentation && now - it.value.savedAt > maxAgeMillis)
+        }
         val value = entries[key]?.value
         return SessionPresentationRead(if (type.isInstance(value)) type.cast(value) else null, revision)
     }

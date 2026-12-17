@@ -92,7 +92,9 @@ private fun FeedVideoLookaheadWorker(auth: StagingAuthClient, posts: List<Stagin
     // Before the visible player's first health tick, the fallback window may
     // include the returning video. Reuse its grant here too, instead of issuing
     // a second descriptor request alongside the visible player's warm return.
-    candidates.forEach { id -> reads.getOrPut(id) { returns?.readForReturn(id, auth.mediaOrigin) ?: NativePlaybackRead() } }
+    candidates.forEach { id -> reads.getOrPut(id) {
+        returns?.readForReturn(id, auth.mediaOrigin) ?: returns?.feedRead(id, auth.mediaOrigin) ?: NativePlaybackRead()
+    } }
     val stressed = videoDeviceStressed(context)
     val allowed = enabled && !blocked && account != null && NativePlaybackPreferences.autoplayEnabled
     val metadataAllowed = videoMetadataWarmupEligible(allowed && visible?.manualPaused != true,

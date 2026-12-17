@@ -53,6 +53,10 @@ class PostDetailMediaLiveProbe {
             activity=instrumentation.startActivitySync(Intent(instrumentation.targetContext,MainActivity::class.java)
                 .setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://sautilink.com/post/$id"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
+            compose.waitUntil(45_000) { compose.onAllNodesWithTag("published-post-media:$id").fetchSemanticsNodes().isNotEmpty() }
+            val initialFrame = compose.onNodeWithTag("published-post-media:$id").fetchSemanticsNode().boundsInRoot
+            if (args.getString("assert_initial_portrait") == "true")
+                assertEquals("The cold frame must already use portrait display dimensions", initialFrame.width * 1.5f, initialFrame.height, 3f)
             compose.waitUntil(45_000){current()!=null}
             val view=requireNotNull(current()).view
             var original:Player?=null
@@ -69,6 +73,7 @@ class PostDetailMediaLiveProbe {
             compose.onAllNodesWithContentDescription("Playback settings").assertCountEquals(0)
             val proof=JSONObject().put("widthPixels",media.width).put("heightPixels",media.height)
                 .put("screenWidth",width).put("socialWrites",0)
+                .put("initialWidthPixels", initialFrame.width).put("initialHeightPixels", initialFrame.height)
             val tap=SystemClock.elapsedRealtime()
             val tapNanos=System.nanoTime()
             compose.onNodeWithTag("published-post-media:$id").performTouchInput { click() }

@@ -237,6 +237,7 @@ private fun InlineFeedVideo(
     onDisplaySize: (androidx.media3.common.VideoSize) -> Unit
 ) {
     val shortsSession = com.sautilink.nativeapp.feature.videos.LocalNativeShortsSession.current
+    val playbackDestination = com.sautilink.nativeapp.feature.videos.LocalInlinePlaybackDestination.current
     val videoView = remember(media.id) { arrayOfNulls<androidx.media3.ui.PlayerView>(1) }
     val handedPlayback = remember(media.id) { arrayOfNulls<com.sautilink.nativeapp.feature.videos.HomeShortsPlayback>(1) }
     val returnPosition = remember(media.id) { shortsSession?.positions?.get(media.id) ?: 0L }
@@ -401,13 +402,17 @@ private fun InlineFeedVideo(
         }
     }
     var firstFrame by remember(player) { mutableStateOf(false) }
+    SideEffect {
+        if (firstFrame && isCurrent && selected && visibleFraction >= .58f && auth.account?.id == accountId)
+            shortsSession?.recordFeedAnchor(playbackDestination, media.id)
+    }
     var stoppedOffscreen by remember(player) { mutableStateOf(false) }
     var stoppedPosition by remember(player) { mutableLongStateOf(0L) }
     val playbackOwner = remember(player) { accountId }
     val actualQuality = rememberVideoPlaybackQuality(player)
     val streamQualities = rememberNativeHlsQualities(player)
     NativeHlsQualitySelection(player, hls, quality,
-        startupDimensions = returnedRead?.returnDimensions?.takeIf { quality == "auto" && !firstFrame })
+        startupDimensions = returnedRead?.returnDimensions, startupMediaId = media.id)
     var playing by remember(player) { mutableStateOf(false) }
     LaunchedEffect(lookahead, player, isCurrent, visibleFraction, lifecycleState, manualPaused, quality, overlayBlocked) {
         if (lookahead == null) return@LaunchedEffect
