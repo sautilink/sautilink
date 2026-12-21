@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,19 +36,14 @@ internal fun SautiGlassAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    val backdrop = context.glassActivity()?.findViewById<View>(android.R.id.content)
-    DisposableEffect(backdrop) {
-        if (backdrop != null) GlassDialogBackdrop.acquire(backdrop)
-        onDispose { if (backdrop != null) GlassDialogBackdrop.release(backdrop) }
-    }
+    SautiGlassBackdrop()
     val dark = MaterialTheme.colorScheme.background.luminance() < .35f
     val shape = RoundedCornerShape(28.dp)
     // Older Android versions keep an opaque, readable surface when GPU blur is unavailable.
-    val alpha = if (Build.VERSION.SDK_INT >= 31) .9f else 1f
+    val alpha = if (Build.VERSION.SDK_INT >= 31) .86f else 1f
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = confirmButton,
+        confirmButton = { SautiGlassWindowBlur(); confirmButton() },
         dismissButton = dismissButton,
         title = title?.let { content -> {
             ProvideTextStyle(MaterialTheme.typography.titleLarge.copy(
@@ -63,6 +59,27 @@ internal fun SautiGlassAlertDialog(
         textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         tonalElevation = 0.dp,
     )
+}
+
+/** Resolve the actual presenting window, including a composer sheet's own dialog.
+ * Popup/dialog content lives in a separate window and is never blurred with its backdrop. */
+@Composable
+internal fun SautiGlassBackdrop(active: Boolean = true) {
+    val activity = LocalContext.current.glassActivity()?.findViewById<View>(android.R.id.content)
+    val root = LocalView.current.rootView
+    val backdrop = root.findViewById<View>(android.R.id.content) ?: root
+    DisposableEffect(activity, backdrop, active) {
+        val targets = listOfNotNull(activity, backdrop).distinct()
+        if (active) targets.forEach(GlassDialogBackdrop::acquire)
+        onDispose { if (active) targets.forEach(GlassDialogBackdrop::release) }
+    }
+}
+
+@Composable
+internal fun sautiGlassContainerColor(): Color {
+    val dark = MaterialTheme.colorScheme.background.luminance() < .35f
+    return (if (dark) Color(0xFF24272C) else Color(0xFFF9FBFF))
+        .copy(alpha = if (Build.VERSION.SDK_INT >= 31) .86f else 1f)
 }
 
 private fun Context.glassActivity(): Activity? {

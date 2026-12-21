@@ -53,7 +53,37 @@ class ShortsRapidScrollLiveProbe {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             compose.waitUntil(45_000) { compose.onAllNodesWithContentDescription("Short Videos").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("Short Videos").performClick()
+            val shortsStarted = System.nanoTime() // Home's disposed loader cannot contribute readiness after the navigation commits.
             compose.waitUntil(45_000) { playing() != null && compose.onAllNodesWithTag("shorts-pager").fetchSemanticsNodes().isNotEmpty() }
+            val readyTarget = InstrumentationRegistry.getArguments().getString("ready_ahead")?.toIntOrNull()?.coerceIn(0,50) ?: 0
+            val warmingStarted = SystemClock.elapsedRealtime()
+            fun preparedCount() = events.filter { it.stage == NativeVideoStartupStage.PRELOAD_READY && it.elapsedNanos >= shortsStarted }.map { it.mediaId }.distinct().size
+            var lastProgress=0
+            var lastDiagnostic=0L
+            val warmTimeout=InstrumentationRegistry.getArguments().getString("warm_timeout_ms")?.toLongOrNull()?.coerceIn(10_000L,600_000L) ?: 180_000L
+            if (readyTarget > 0) compose.waitUntil(warmTimeout) {
+                val count=preparedCount()
+                if (SystemClock.elapsedRealtime()-lastDiagnostic >= 5_000L) {
+                    lastDiagnostic=SystemClock.elapsedRealtime()
+                    val policy=events.lastOrNull { it.stage == NativeVideoStartupStage.PRELOAD_POLICY }?.preload
+                    var description="no player"
+                    val currentPlayer=playing()
+                    instrumentation.runOnMainSync { currentPlayer?.let { p ->
+                        description="position=${p.currentPosition} duration=${p.duration} buffered=${p.totalBufferedDuration} percent=${p.bufferedPercentage}"
+                    } }
+                    instrumentation.sendStatus(0,android.os.Bundle().apply {
+                        val delivery=events.filter { it.stage == NativeVideoStartupStage.DESCRIPTOR_READY }.groupBy { it.mediaId }.values.mapNotNull { it.lastOrNull()?.request }
+                        putString("warmDiagnostic","ready=$count descriptors=${events.count { it.stage == NativeVideoStartupStage.DESCRIPTOR_READY }} hls=${delivery.count { it==NativeVideoStartupRequest.MANIFEST }} mp4=${delivery.count { it==NativeVideoStartupRequest.MP4 }} policy=$policy $description")
+                    })
+                }
+                if (count >= lastProgress+5) {
+                    lastProgress=count
+                    instrumentation.sendStatus(0,android.os.Bundle().apply { putInt("preparedAhead",count) })
+                }
+                count >= readyTarget
+            }
+            val warmMillis = SystemClock.elapsedRealtime() - warmingStarted
+            val preparedBeforeSwipes = preparedCount()
             repeat(4) { compose.onNodeWithTag("shorts-pager").performTouchInput { swipeUp(durationMillis = 180) } }
             compose.waitForIdle()
             val selected = target()
@@ -76,6 +106,7 @@ class ShortsRapidScrollLiveProbe {
             assertEquals("A viewed short must retain its valid metadata on a back swipe", 0, descriptors)
             compose.onAllNodesWithText("This video could not be played.").assertCountEquals(0)
             val proof = JSONObject().put("rapidForwardSwipes", 4).put("stoppedClipPlaying", true)
+                .put("preparedBeforeSwipes", preparedBeforeSwipes).put("readyTarget", readyTarget).put("warmWindowMillis", warmMillis)
                 .put("stopToPlayingMillis", stopToPlay).put("returnToViewedClipMillis", SystemClock.elapsedRealtime() - returning)
                 .put("returnDescriptorRequests", descriptors).put("socialWrites", 0)
                 .put("returnCacheBytes", replay.filter { it.mediaId == selected && it.stage == NativeVideoReplayStage.CACHE_HIT && it.elapsedNanos >= since }.sumOf { it.bytes })

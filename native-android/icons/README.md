@@ -16,3 +16,5 @@ Other native controls retain the pinned `@animateicons/vanilla@0.1.0` Hugeicons 
 Original SVGs, Repeat2 sources and licenses are retained under `upstream/`. Release notices are also included under `app/src/main/assets/licenses/`.
 
 Live feature uses the official Hugeicons `live-streaming-01` artwork at the existing menu icon size and 1.6-unit outline. The source SVG is retained under `upstream/hugeicons/`.
+
+More options uses SautiLink's two horizontal round-ended lines: the lower line is shorter and left-aligned. Both `more-horizontal` and `more-vertical`, including Material `MoreHoriz`/`MoreVert` adapters, share this artwork. Existing tint, press feedback, semantics and touch targets are preserved across posts, comments, profiles, Chats, Rooms, Stories and Shorts.

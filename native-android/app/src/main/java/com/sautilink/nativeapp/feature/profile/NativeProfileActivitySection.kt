@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.profile
 
+import com.sautilink.nativeapp.ui.components.SautiGlassDropdownMenu as DropdownMenu
 import com.sautilink.nativeapp.feature.home.nativePostView
 
 import androidx.lifecycle.compose.currentStateAsState
@@ -59,6 +60,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import com.sautilink.nativeapp.ui.state.rememberSessionScreenPresentationAccess
 
 private val activityTabs = listOf(
@@ -98,6 +101,19 @@ internal fun rememberProfileActivityItems(
     var hasMore by remember(profile.id) { mutableStateOf(false) }
     var permissionReadKey by remember(profile.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     var privacyDialog by remember { mutableStateOf(false) }
+    val collaborationRevisions by com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.revisions.collectAsState()
+    LaunchedEffect(profile.id,collaborationRevisions[com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.key(auth)]) {
+        if((collaborationRevisions[com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.key(auth)]?:0L)==0L)return@LaunchedEffect
+        try {
+            // Preserve the mounted grid and media; reload the same number of visible metadata rows.
+            if(selected=="posts") {
+                val count=maxOf(entries.size+1,12)
+                val fresh=mutableListOf<ProfileActivityEntry>()
+                for(start in 0 until count step 50)fresh+=client.entries(profile.username,"posts",limit=minOf(50,count-start),offset=start).entries
+                entries=fresh.distinctBy{it.id}
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
     val scope = rememberCoroutineScope()
     val reactionActions = com.sautilink.nativeapp.feature.home.rememberNativePostActions(auth)
     DisposableEffect(presentations, profile.id) {
@@ -106,6 +122,7 @@ internal fun rememberProfileActivityItems(
 
     LaunchedEffect(client, profile.id, refreshKey, revision) {
         permissionReadKey = null
+        pageIndex = 0
         try {
             val next = client.state(profile.username)
             state = next
@@ -167,9 +184,10 @@ internal fun rememberProfileActivityItems(
             pinned = pins
             val excluded = pins.map { it.id }.toSet()
             val newEntries = feed.entries.filter { it.id !in excluded }
+            val advanced = pageIndex == 0 || newEntries.any { next -> entries.none { it.id == next.id } }
             entries = if (pageIndex == 0) newEntries else (entries + newEntries).distinctBy { it.id }
             hashtags = feed.hashtags
-            hasMore = selected != "hashtags" && feed.entries.size == 12
+            hasMore = selected != "hashtags" && feed.entries.size == 12 && pageIndex * 12 < 500 && advanced
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (e: Exception) {
             if ((e as? AuthRequestException)?.httpStatus in listOf(401, 403, 404)) {
@@ -293,8 +311,21 @@ internal fun rememberProfileActivityItems(
     val foreground by lifecycle.currentStateAsState()
     val mediaLookahead = if (scrollState != null) com.sautilink.nativeapp.feature.home.rememberFeedVideoLookahead(
         auth, feedContext.posts, scrollState, scopeKey = Triple(profile.id, selected, refreshKey),
-        enabled = !busy && permissions?.allowed?.get(selected) == true && foreground.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+        enabled = postEntries.isNotEmpty() && permissions?.allowed?.get(selected) == true && foreground.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
         online = mediaOnline) else null
+    val postOrdinals = remember(entries) { entries.mapIndexed { i, item -> item.id to i }.toMap() }
+    LaunchedEffect(scrollState, profile.id, selected, postOrdinals, refreshKey, permissions?.allowed?.get(selected)) {
+        val list = scrollState ?: return@LaunchedEffect
+        snapshotFlow {
+            val last = list.layoutInfo.visibleItemsInfo.mapNotNull { row ->
+                (row.key as? String)?.substringAfterLast(':')?.let(postOrdinals::get)
+            }.maxOrNull() ?: -1
+            permissions?.allowed?.get(selected) == true && foreground.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) &&
+                com.sautilink.nativeapp.feature.home.homeShouldPrefetch(entries.size,last,busy,false,hasMore,mediaOnline,error != null)
+        }.collectLatest { ready ->
+            if (ready) { delay(750L); if (!busy && error == null) pageIndex++ }
+        }
+    }
     fun togglePin(itemId: String, next: Boolean) {
         scope.launch {
             try { client.setPinned(itemId, next); revision++ }
@@ -410,6 +441,10 @@ internal fun ProfileActivityCard(
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                if(item.creators.size==2)com.sautilink.nativeapp.feature.collaboration.CollaborationIdentity(
+                    auth,item.creators,onOpenProfile,Modifier.weight(1f),subtitle={
+                        Text(relativePostTime(item.postedAt),style=MaterialTheme.typography.bodySmall)
+                    }) else {
                 val goodHandle = Regex("^[a-z0-9][a-z0-9._]{2,29}$").matches(item.authorHandle)
                 if (item.hasAvatar && goodHandle) {
                     AuthorizedImage(auth,
@@ -433,6 +468,13 @@ internal fun ProfileActivityCard(
                     com.sautilink.nativeapp.feature.music.NativeMusicIdentity(item.authorHandle,
                         relativePostTime(item.postedAt), item.audio, item.id, showSoundControl = false)
                 }
+                }
+                if(item.hasCollaboration&&!item.isComment) com.sautilink.nativeapp.feature.home.FeedPostOptions(
+                    profileActivityFeedPost(item),auth,true,{if(item.authorHandle.isNotBlank())onOpenProfile(item.authorHandle)},
+                    {onOpenPost(item.id)},{
+                        val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,actions.postShareUrl(item.id))}
+                        runCatching{context.startActivity(Intent.createChooser(send,"Share post"))}
+                    })
                 if (!item.isComment && owner && item.authorId == auth.account?.id) {
                     if (item.body.isNotBlank()) TextButton(onClick = onManagePosts) {
                         Text("Edit", style = MaterialTheme.typography.labelSmall)
@@ -507,4 +549,4 @@ private fun ProfileAction(
 
 internal fun profileActivityFeedPost(item: ProfileActivityEntry) = com.sautilink.nativeapp.feature.home.StagingFeedPost(
     item.id, item.authorId, item.authorName, item.authorHandle, item.verified, item.badgeType,
-    item.body, item.postedAt, item.likes, item.comments, item.reposts, item.media.size, item.media, item.hasAvatar, item.audio)
+    item.body, item.postedAt, item.likes, item.comments, item.reposts, item.media.size, item.media, item.hasAvatar, item.audio, item.creators, item.hasCollaboration)

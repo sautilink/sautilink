@@ -8,6 +8,61 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NativeVideoLookaheadTest {
+    @Test fun transientBufferPressureRetainsAnAdmittedPartialPeriod_withoutStartingColdSources() {
+        val next=(1..50).toSet()
+        assertEquals(ShortsPreloadTarget.RETAIN_CURRENT,
+            videoReadyTarget(2,0,next,false,true,false,emptySet(),null,emptySet(),started=setOf(2)))
+        assertEquals(ShortsPreloadTarget.NONE,
+            videoReadyTarget(3,0,next,false,true,false,emptySet(),null,emptySet(),started=setOf(2)))
+        assertEquals(ShortsPreloadTarget.NONE,
+            videoReadyTarget(2,0,emptySet(),false,false,false,emptySet(),null,emptySet(),started=setOf(2)))
+        assertEquals(ShortsPreloadTarget.NONE,
+            videoReadyTarget(2,0,next,false,true,true,emptySet(),null,emptySet(),started=setOf(2)))
+    }
+    @Test fun onlyUnviewedProcessingCandidatesPoll_andStopAfterThreeIncreasingWaits() {
+        assertEquals(listOf(20_000L,40_000L,80_000L), (0..2).map { nativeProcessingRefreshDelay(true,false,false,it) })
+        assertNull(nativeProcessingRefreshDelay(true,false,false,3))
+        assertNull(nativeProcessingRefreshDelay(true,false,false,-1))
+        assertNull("A visible MP4 must keep playing on its original source",nativeProcessingRefreshDelay(false,false,false,0))
+        assertNull("An explicit failed-HLS fallback cannot be undone by prefetch",nativeProcessingRefreshDelay(true,false,true,0))
+        assertNull(nativeProcessingRefreshDelay(true,true,false,0))
+    }
+    @Test fun metadataFollowsCompletedStartupBytes_andUnavailableClipsCannotBlockTheQueue() {
+        assertEquals(5,videoMetadataReadCount(0))
+        assertEquals(6,videoMetadataReadCount(1))
+        assertEquals(10,videoMetadataReadCount(3,2))
+        assertEquals(50,videoMetadataReadCount(45))
+        assertEquals(50,videoMetadataReadCount(Int.MAX_VALUE,Int.MAX_VALUE))
+        assertEquals(5,videoMetadataReadCount(-1,-1))
+    }
+    @Test fun fiftyReadyWindowIsSeparateFromFiveNearbySampleQueues() {
+        assertEquals((1..50).toList(),videoReadyIndices(0,1000))
+        assertEquals((0..49).toList(),videoReadyIndices(-1,1000))
+        assertEquals((50..54).toList(),videoReadyIndices(49,55))
+        assertTrue(videoReadyIndices(-2,10).isEmpty())
+        assertTrue(videoReadyIndices(10,10).isEmpty())
+        assertEquals(listOf(Int.MAX_VALUE-1),videoReadyIndices(Int.MAX_VALUE-2,Int.MAX_VALUE))
+        val next=(1..50).toSet()
+        fun target(index: Int, completed: Set<Int>, permitted: Boolean = true) =
+            videoReadyTarget(index,0,next,permitted,true,false,completed,null,emptySet())
+        assertEquals(ShortsPreloadTarget.NONE,target(6,emptySet()))
+        assertEquals(ShortsPreloadTarget.LOAD_NEXT,target(6,(1..5).toSet()))
+        assertEquals(ShortsPreloadTarget.NONE,target(7,(1..5).toSet()))
+        assertEquals(ShortsPreloadTarget.RETAIN_SOURCE,target(6,(1..6).toSet()))
+        assertEquals(ShortsPreloadTarget.LOAD_NEXT,target(7,(1..6).toSet()))
+        assertEquals(ShortsPreloadTarget.NONE,target(7,(1..6).toSet(),false))
+        assertEquals(ShortsPreloadTarget.RETAIN_SOURCE,target(50,next,false))
+        assertEquals(ShortsPreloadTarget.NONE,target(51,next))
+        assertEquals(ShortsPreloadTarget.RETAIN_CURRENT,
+            videoReadyTarget(45,0,next,false,true,false,emptySet(),45,emptySet()))
+        assertEquals(ShortsPreloadTarget.RETAIN_SOURCE,
+            videoReadyTarget(2,0,next,true,true,false,setOf(1,2),null,emptySet(),setOf(2)))
+        assertEquals(ShortsPreloadTarget.RETAIN_CURRENT,
+            videoReadyTarget(2,0,next,true,true,false,setOf(1,2),2,emptySet(),setOf(2)))
+        assertEquals(2_000L,videoPreloadRunway(900L,false,1_000L,true))
+        assertEquals(900L,videoPreloadRunway(900L,false,1_000L,false))
+        assertEquals(900L,videoPreloadRunway(900L,false,60_000L,true))
+    }
     @Test fun openingAndRollingWindowPrepareFiveWithinTheLoadedInventory() {
         assertEquals(listOf(0,1,2,3,4),videoLookaheadIndices(-1,12))
         assertEquals(listOf(1,2,3,4,5),videoLookaheadIndices(0,12))

@@ -73,7 +73,22 @@ internal suspend fun finishNativePostUpload(
         }
     } else {
         for (part in 1..plan.partCount) retry { transfer(part) }
-        retry { complete() }
+        // A server-side assembly can outlive the PUT response. Poll that same
+        // completion ID; never restart parts or create another upload. Only
+        // transient HTTP/transport failures qualify, not auth/validation 409s.
+        var attempt = 0
+        while (true) {
+            checkActiveOwner()
+            try {
+                complete()
+                checkActiveOwner()
+                break
+            } catch (error: Exception) {
+                checkActiveOwner()
+                if (!retryablePostUploadFailure(error) || ++attempt >= 12) throw error
+                waitBeforeRetry((1_000L * attempt).coerceAtMost(5_000L))
+            }
+        }
     }
     return retry { finalize() }
 }

@@ -47,10 +47,23 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
     val music = com.sautilink.nativeapp.feature.music.LocalNativeMusicComposer.current
     var audioPicker by remember { mutableStateOf(false) }
     val client = remember(auth) { NativePostsClient(auth) }
+    val collaborations=remember(auth){com.sautilink.nativeapp.feature.collaboration.NativeCollaborationsClient(auth)}
+    var collaborationEnabled by remember(auth.account?.id){mutableStateOf<Boolean?>(
+        com.sautilink.nativeapp.feature.collaboration.NativeCollaborationCapabilities.cached(auth))}
+    var collaboratorPicker by remember {mutableStateOf(false)}
+    // Same request ID for retries; edits create a new intent. Never retry publication blindly.
+    LaunchedEffect(auth.account?.id){
+        try {collaborationEnabled=auth.account!=null&&collaborations.enabled()}
+        catch(e:CancellationException){throw e}catch(_:Exception){ /* Keep the stable action; a tap can retry access. */ }
+    }
     val context = LocalContext.current
     val mediaClient = remember(auth, context) { NativeMediaClient(auth, context.applicationContext) }
     val scope = rememberCoroutineScope()
     val uploadSession = remember(auth, auth.account?.id) { NativePostUploadSessions.get(auth, context) }
+    var collaborator by uploadSession.collaborator
+    var collaborationRequest by uploadSession.collaborationRequest
+    if(collaboratorPicker) com.sautilink.nativeapp.feature.collaboration.CollaborationPicker(auth,
+        {collaboratorPicker=false}){collaborator=it;collaboratorPicker=false}
     var visibility by uploadSession.visibility
     var replyAccess by uploadSession.replyAccess
     var busy by remember { mutableStateOf(false) }
@@ -98,46 +111,78 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
         previewUri = mediaItems.firstOrNull()?.previewUri?.takeUnless { it == Uri.EMPTY },
         previewVideo = mediaItems.firstOrNull()?.let { it.video || it.ready?.kind == "video" } == true)
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
-        .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.EditNote, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
-            Text("Create a post", style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            IconButton(onClick = onDismiss, enabled = !inFlight) { Icon(Icons.Rounded.Close, "Close composer") }
+        .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.fillMaxWidth().height(42.dp)) {
+            Text("Create Post", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SautiHeaderFont,
+                fontSize = 24.sp, lineHeight = 30.sp), fontWeight = FontWeight.Black,
+                modifier = Modifier.align(Alignment.Center))
+            IconButton(onClick = onDismiss, enabled = !inFlight,
+                modifier = Modifier.size(36.dp).align(Alignment.CenterEnd)) {
+                Icon(Icons.Rounded.Close, "Close composer", Modifier.size(20.dp))
+            }
         }
         if (auth.account == null) {
             Text("Sign in to publish on SautiLink.")
             Button(onClick = onSignIn) { Text("Sign in") }
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { audioPicker = true }, enabled = !busy && music != null) {
-                    Icon(Icons.Rounded.MusicNote, null, Modifier.size(19.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Audio")
-                }
-            }
-            music?.selection?.let { audio ->
-                ListItem(modifier = Modifier.clickable(enabled = !busy) { audioPicker = true },
-                    headlineContent = { Text(audio.title) }, supportingContent = { Text("${audio.artist} · Edit clip") },
-                    leadingContent = { Icon(Icons.Rounded.MusicNote, null) }, trailingContent = {
-                        IconButton(onClick = { music.selection = null }, enabled = !busy) { Icon(Icons.Rounded.Close, "Remove audio") }
-                    })
-            }
-            music?.selection?.let { audio ->
-                com.sautilink.nativeapp.feature.music.NativeAudioMixControls(audio,
-                    hasVideo = mediaItems.any { it.video || it.ready?.kind == "video" }, enabled = !busy,
-                    onChange = { music.selection = it })
-            }
             PostComposerTextEditor(editor, draft.length, !busy, editorFocus,
                 onValueChange = { value ->
                     editor = value.copy(text = value.text.take(2001))
                     onDraftChange(editor.text)
                 })
-            OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-                shape = SautiShape.Pill, enabled = !busy && mediaItems.size < NativePostMediaPolicy.MAX_ATTACHMENTS) {
-                Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Add images or video (${mediaItems.size}/${NativePostMediaPolicy.MAX_ATTACHMENTS})")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ComposerActionButton(if (mediaItems.isEmpty()) "Image or Video" else "Media (${mediaItems.size}/10)",
+                    Icons.Rounded.PhotoLibrary, Modifier.weight(1f),
+                    enabled = !busy && mediaItems.size < NativePostMediaPolicy.MAX_ATTACHMENTS) {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                }
+                ComposerActionButton("Audio", Icons.Rounded.MusicNote, Modifier.width(96.dp),
+                    enabled = !busy && music != null) { audioPicker = true }
+            }
+            // Keep the action's slot stable even while account access is revalidated.
+            // Accounts outside the current trial keep a disabled action, not a disappearing row.
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ComposerActionButton(collaborator?.let { "@${it.handle}" } ?: "Invite Collaborator",
+                    Icons.Rounded.GroupAdd, Modifier.fillMaxWidth(), enabled = !busy && collaborationEnabled != false) {
+                    if (collaborationEnabled == true) collaboratorPicker = true else scope.launch {
+                        try {
+                            collaborationEnabled = collaborations.enabled()
+                            if (collaborationEnabled == true) collaboratorPicker = true
+                            else error = "Collaborations are not available for this account yet."
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { error = "Couldn't connect. Please try again." }
+                    }
+                }
+                collaborator?.let {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Invitation sent after publishing · expires in 7 days",
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { collaborator = null }, enabled = !busy) { Text("Remove") }
+                    }
+                    Text(if (visibility == "followers") "After acceptance, followers of either creator can see this post."
+                        else "They appear on the public post and both profiles after accepting.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ComposerChoice("Audience", if (visibility == "public") "Public" else "Followers",
+                    listOf("public" to "Public", "followers" to "Followers"), visibility,
+                    enabled = !busy, modifier = Modifier.weight(1f)) { visibility = it }
+                ComposerChoice("Comments", if (replyAccess == "everyone") "Everyone" else "Following",
+                    listOf("everyone" to "Everyone", "following" to "Following"), replyAccess,
+                    enabled = !busy, modifier = Modifier.weight(1f)) { replyAccess = it }
+            }
+            music?.selection?.let { audio ->
+                ListItem(modifier = Modifier.clickable(enabled = !busy) { audioPicker = true },
+                    headlineContent = { Text(audio.title, style = MaterialTheme.typography.bodyMedium) },
+                    supportingContent = { Text("${audio.artist} · Edit clip", style = MaterialTheme.typography.bodySmall) },
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    leadingContent = { Icon(Icons.Rounded.MusicNote, null, Modifier.size(18.dp)) }, trailingContent = {
+                        IconButton(onClick = { music.selection = null }, enabled = !busy) { Icon(Icons.Rounded.Close, "Remove audio") }
+                    })
+                com.sautilink.nativeapp.feature.music.NativeAudioMixControls(audio,
+                    hasVideo = mediaItems.any { it.video || it.ready?.kind == "video" }, enabled = !busy,
+                    onChange = { music.selection = it })
             }
             if (previousUploads.isNotEmpty()) {
                 Text("Unfinished uploads", style = MaterialTheme.typography.titleSmall)
@@ -182,44 +227,31 @@ fun NativePostComposer(auth: StagingAuthClient, draft: String, onDraftChange: (S
                     }
                 }
             }
-            ComposerSectionTitle("Audience", Icons.Rounded.Public)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = visibility == "public", onClick = { visibility = "public" },
-                    shape = SautiShape.Pill, label = { Text("Public") },
-                    leadingIcon = { Icon(Icons.Rounded.Public, null, Modifier.size(18.dp), selected = visibility == "public") })
-                FilterChip(selected = visibility == "followers", onClick = { visibility = "followers" },
-                    shape = SautiShape.Pill, label = { Text("Followers") },
-                    leadingIcon = { Icon(Icons.Rounded.PeopleOutline, null, Modifier.size(18.dp), selected = visibility == "followers") })
-            }
-            ComposerSectionTitle("Who can comment?", Icons.Rounded.ChatBubbleOutline)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = replyAccess == "everyone", onClick = { replyAccess = "everyone" },
-                    shape = SautiShape.Pill, label = { Text("Everyone") },
-                    leadingIcon = { Icon(Icons.Rounded.Public, null, Modifier.size(18.dp), selected = replyAccess == "everyone") })
-                FilterChip(selected = replyAccess == "following", onClick = { replyAccess = "following" },
-                    shape = SautiShape.Pill, label = { Text("Following") },
-                    leadingIcon = { Icon(Icons.Rounded.PeopleOutline, null, Modifier.size(18.dp), selected = replyAccess == "following") })
-            }
             if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
             Button(onClick = {
                 busy = true; error = null
                 scope.launch {
                     try {
-                        val postId = client.create(draft, visibility, replyAccess,
-                            mediaItems.mapNotNull { it.ready?.copy(altText = it.altText) }, music?.selection)
+                        val ready=mediaItems.mapNotNull {it.ready?.copy(altText=it.altText)}
+                        val fingerprint=listOf(draft,visibility,replyAccess,collaborator?.id,
+                            ready.map{it.id to it.altText},music?.selection?.json()?.toString()).toString()
+                        val request=if(collaborator==null)null else collaborationRequest?.takeIf{it.first==fingerprint}?.second
+                            ?: UUID.randomUUID().toString().also{collaborationRequest=fingerprint to it}
+                        val postId = client.create(draft, visibility, replyAccess,ready,music?.selection,collaborator?.id,request)
                         music?.selection = null
                         uploadSession.clear(published = true)
                         onPublished(postId)
                     }
+                    catch (e: CancellationException) { throw e }
                     catch (e: Exception) { error = e.message ?: "Could not publish post." }
                     finally { busy = false }
                 }
             }, enabled = !busy && (draft.trim().isNotEmpty() || mediaItems.any { it.ready != null } || music?.selection != null) &&
                 ContentLimits.postProblem(draft) == null && mediaItems.all { it.ready != null && it.altText.length <= 1000 },
-                modifier = Modifier.fillMaxWidth().height(50.dp), shape = SautiShape.Pill) {
+                modifier = Modifier.fillMaxWidth().height(46.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
                 Icon(Icons.Rounded.Send, null, Modifier.size(19.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (busy) "Publishing…" else "Publish post")
+                Text(if (busy) "Publishing…" else "Publish", fontWeight = FontWeight.SemiBold)
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -238,12 +270,12 @@ private fun ComposerSectionTitle(label: String, icon: androidx.compose.ui.graphi
 @Composable
 internal fun PostComposerTextEditor(editor: TextFieldValue, draftLength: Int,
     enabled: Boolean, focus: FocusRequester, onValueChange: (TextFieldValue) -> Unit) {
-    OutlinedTextField(stickerCaption(editor), { onValueChange(editStickerCaption(editor.text, it, 2000)) }, label = { Text("What's happening?") },
+    OutlinedTextField(stickerCaption(editor), { onValueChange(editStickerCaption(editor.text, it, 2000)) }, placeholder = { Text("What's happening?") },
         supportingText = { Column {
             Text("${ContentLimits.count(editor.text)}/2000")
             ContentLimits.postProblem(editor.text)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        } }, minLines = 4,
-        shape = SautiShape.Card,
+        } }, minLines = 5,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
         modifier = Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled)
     NativeStickerDraftPreview(editor.text, enabled) { onValueChange(TextFieldValue(it, androidx.compose.ui.text.TextRange(stickerCaption(editor).selection.end.coerceAtMost(it.length)))) }

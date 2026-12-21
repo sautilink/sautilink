@@ -1,5 +1,7 @@
 package com.sautilink.nativeapp
 
+import androidx.compose.ui.unit.dp
+
 import android.os.Build
 import android.os.Bundle
 import android.content.Context
@@ -382,6 +384,16 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
         }
     }
     LaunchedEffect(productionAuth.account?.id, appResumeVersion) {
+        val activity = context as? MainActivity
+        val announcementReceipt = activity?.intent?.getStringExtra("sautilink_announcement_receipt")
+            ?: activity?.intent?.takeIf { it.getStringExtra("type") == "announcement" }?.getStringExtra("source_id")
+        if (productionAuth.account != null && announcementReceipt != null) {
+            runCatching { com.sautilink.nativeapp.feature.notifications.NativeAnnouncementsClient(productionAuth).receipt(announcementReceipt, "opened") }
+            activity?.intent?.removeExtra("sautilink_announcement_receipt")
+            activity?.intent?.removeExtra("source_id")
+        }
+    }
+    LaunchedEffect(productionAuth.account?.id, appResumeVersion) {
         if (productionAuth.account != null) {
             NativePushManager.sync(context, productionAuth)
             runCatching { com.sautilink.nativeapp.feature.settings.NativeSettingsClient(productionAuth).initializeFollowingPostAlerts() }
@@ -409,8 +421,9 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
             }
         } finally { live.close() }
     }
-    LaunchedEffect(pendingPushRoute) {
-        val route = pendingPushRoute ?: return@LaunchedEffect
+    var announcementRoute by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingPushRoute, announcementRoute) {
+        val route = announcementRoute ?: pendingPushRoute ?: return@LaunchedEffect
         inlineVideoReturnDetail = null
         val path = route.substringBefore('?').trimEnd('/')
         if (BuildConfig.DEBUG) Log.d("SautiPushRoute", "apply accepted route")
@@ -441,7 +454,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                 messageDeepId = path.removePrefix("/messages/"); detail = null; root = 3
             }
         }
-        onPushRouteConsumed()
+        if (announcementRoute != null) announcementRoute = null else onPushRouteConsumed()
     }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -843,7 +856,9 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                     "my-posts" -> NativeOwnPostsScreen(auth = productionAuth, refreshKey = postsRefresh,
                         onBack = { detail = null; root = 4 }, onCreate = { composerOpen = true },
                         onChanged = { StagingFeedClient(productionAuth).clearCache(); postsRefresh++ })
+                    "announcements" -> com.sautilink.nativeapp.feature.notifications.NativeAnnouncementsScreen(productionAuth, onBack = { detail = "notifications" }, onNavigate = { announcementRoute = it })
                     "notifications" -> NativeNotificationsScreen(auth = productionAuth,
+                        onOpenAnnouncements = { detail = "announcements" },
                         onUnreadChanged = { unreadNotifications = it },
                         onBack = {
                             detail = if (menuEntryDestination == "notifications") "menu" else null
@@ -955,7 +970,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                         if (composerOpen) {
                             ModalBottomSheet(sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), onDismissRequest = {
                                 if (!composerInFlight) composerOpen = false else notice("Wait for upload to finish")
-                            }, shape = SautiShape.Sheet) {
+                            }, shape = SautiShape.Sheet, containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
                                 NativePostComposer(auth = productionAuth, draft = postDraft, onDraftChange = { postDraft = it },
                                     onDismiss = { composerOpen = false },
                                     onPublished = { publishedId ->
@@ -973,5 +988,8 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
             }
         }
       }
+      com.sautilink.nativeapp.feature.notifications.NativeAnnouncementsHost(
+          productionAuth, visibleOnScreen && !showingStartup && activeAccountId != null && profileGate == true && !composerOpen && detail != "announcements",
+          onNavigate = { announcementRoute = it })
     }
 }

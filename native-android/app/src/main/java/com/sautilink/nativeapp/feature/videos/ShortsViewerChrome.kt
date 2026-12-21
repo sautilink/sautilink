@@ -107,7 +107,8 @@ internal fun ShortsOptionsSheet(speed: Float, preference: String, currentQuality
     offline: Boolean, onSpeed: (Float) -> Unit, onQuality: (String) -> Unit,
     onCaptions: (Boolean) -> Unit,
     onPost: () -> Unit, onDownload: () -> Unit, onOffline: () -> Unit,
-    onNotInterested: () -> Unit, onReport: () -> Unit, onDismiss: () -> Unit) {
+    onNotInterested: () -> Unit, onReport: () -> Unit, onDismiss: () -> Unit, onCollaboration: (() -> Unit)? = null) {
+    com.sautilink.nativeapp.ui.components.SautiGlassBackdrop()
     var qualityPage by remember { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onSurface
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -115,9 +116,10 @@ internal fun ShortsOptionsSheet(speed: Float, preference: String, currentQuality
         shape = RoundedCornerShape(30.dp),
         properties = ModalBottomSheetProperties(isAppearanceLightStatusBars = false,
             isAppearanceLightNavigationBars = MaterialTheme.colorScheme.surface.luminance() > .5f),
-        dragHandle = null, containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+        dragHandle = null, containerColor = com.sautilink.nativeapp.ui.components.sautiGlassContainerColor(), tonalElevation = 0.dp) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
             .padding(top = 24.dp, bottom = 14.dp).testTag("shorts-options")) {
+            com.sautilink.nativeapp.ui.components.SautiGlassWindowBlur()
             Row(Modifier.fillMaxWidth().height(34.dp).clip(CircleShape)
                 .background(ink.copy(alpha = .055f)), verticalAlignment = Alignment.CenterVertically) {
                 ShortsPlaybackSpeeds.forEach { value ->
@@ -153,6 +155,7 @@ internal fun ShortsOptionsSheet(speed: Float, preference: String, currentQuality
                 ShortsOptionRow(Icons.Rounded.DownloadForOffline, "Download video", onClick = onDownload)
                 ShortsOptionRow(if (offline) Icons.Rounded.OfflinePin else Icons.Rounded.Add,
                     if (offline) "Watch offline" else "Add to Offline", onClick = onOffline)
+                onCollaboration?.let{ShortsOptionRow(Icons.Rounded.Group,"Collaboration",onClick=it)}
                 ShortsOptionRow(Icons.Rounded.SentimentDissatisfied, "Not interested in this", onClick = onNotInterested)
                 ShortsOptionRow(Icons.Rounded.OutlinedFlag, "Report post", onClick = onReport)
             }

@@ -178,13 +178,27 @@ fun StagingFeedScreen(
     var userRefreshing by remember(auth, accountId, mode) { mutableStateOf(false) }
     var scrollAfterRefresh by remember(auth, accountId, mode) { mutableStateOf(false) }
     var newPostsAvailable by remember(auth, accountId, mode) { mutableStateOf(false) }
-    val newPostsTracker = remember(auth, accountId, mode) { FeedNewPostsTracker() }
+    var checkingNewPosts by remember(auth, accountId, mode) { mutableStateOf(false) }
+    var newPostsError by remember(auth, accountId, mode) { mutableStateOf<String?>(null) }
     val autoplayReady = rememberFeedAutoplayReady(feedListState)
     val farFromTop by remember(feedListState) { derivedStateOf { feedListState.firstVisibleItemIndex >= 3 } }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val online = rememberNetworkAvailable()
     val client = remember(auth) { StagingFeedClient(auth) }
+    val collaborationRevisions by com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.revisions.collectAsState()
+    LaunchedEffect(accountId,mode,collaborationRevisions[com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.key(auth)]) {
+        if((collaborationRevisions[com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.key(auth)]?:0L)==0L)return@LaunchedEffect
+        val ids=posts.filter{it.hasCollaboration||it.creators.isNotEmpty()}.map{it.id}
+        try {
+            val fresh=client.collaborationMetadata(ids).associateBy{it.id}
+            posts=posts.mapNotNull{if(it.id in ids)fresh[it.id] else it}
+        }catch(e:CancellationException){throw e}catch(_:Exception){/* Keep established content on transient disconnect. */}
+    }
+
+    val newPostsTracker = remember(client, accountId, mode) {
+        if (accountId == null) FeedNewPostsTracker() else client.freshness(mode)
+    }
     val actions = remember(auth) { PostInteractionsClient(auth) }
     val canInteract = auth.backend == SautiBackend.PRODUCTION && account != null && online
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -273,10 +287,10 @@ fun StagingFeedScreen(
     }
     val postPositions = remember(displayedPosts) { displayedPosts.mapIndexed { index, post -> post.id to index }.toMap() }
     LaunchedEffect(asHome, feedListState, postPositions, accountId, mode, refreshVersion, online) {
-        if (asHome) snapshotFlow {
+        snapshotFlow {
             val last = feedListState.layoutInfo.visibleItemsInfo.mapNotNull { postPositions[it.key] }.maxOrNull() ?: -1
             homeShouldPrefetch(displayedPosts.size, last, loading, loadingMore, hasMore, online, paginationError != null)
-        }.collect { ready -> if (ready) loadNextPage() }
+        }.collectLatest { ready -> if (ready) { delay(750L); loadNextPage() } }
     }
     DisposableEffect(homeNavigation, feedListState) {
         homeNavigation?.returnToTop = { scope.launch { feedListState.animateScrollToItem(0) } }
@@ -610,12 +624,47 @@ fun StagingFeedScreen(
         }
     }
 
-    val canRefresh = account != null && sessionState == StagingSessionState.SIGNED_IN && online && !loading && !loadingMore && !userRefreshing
+    val canRefresh = account != null && sessionState == StagingSessionState.SIGNED_IN && online && !loading && !loadingMore && !userRefreshing && !checkingNewPosts
     fun requestRefresh(scrollToTop: Boolean) {
         if (!canRefresh || userRefreshing) return
         userRefreshing = true
         scrollAfterRefresh = scrollToTop
         refreshVersion++
+    }
+
+    fun showNewPosts() {
+        if (checkingNewPosts || loading || userRefreshing || !canInteract) return
+        // Trending is a numbered chart: keep its exact server order rather than pinning arrivals above #1.
+        if (mode == "trending") { requestRefresh(scrollToTop = true); return }
+        val advertised = newPostsTracker.pendingPosts()
+        if (advertised.isEmpty()) { newPostsAvailable = false; return }
+        val readScope = FeedReadScope(accountId, mode, refreshVersion)
+        checkingNewPosts = true
+        newPostsError = null
+        scope.launch {
+            try {
+                val fresh = withTimeout(18_000L) { client.loadNewPosts(readScope.mode, advertised) }
+                if (!readScope.current(auth.account?.id, mode, refreshVersion)) return@launch
+                val merged = mergeNewFeedPosts(posts, fresh)
+                val added = merged.size > posts.size
+                posts = merged
+                client.rememberNewPosts(readScope.mode, fresh)
+                newPostsTracker.acknowledge(advertised)
+                newPostsAvailable = newPostsTracker.available
+                error = null
+                if (added) feedListState.animateScrollToItem(0)
+            } catch (_: TimeoutCancellationException) {
+                if (readScope.current(auth.account?.id, mode, refreshVersion))
+                    newPostsError = "Couldn't load new posts. Tap to retry."
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (readScope.current(auth.account?.id, mode, refreshVersion))
+                    newPostsError = "Couldn't load new posts. Tap to retry."
+                // Keep the rows, anchor, pending arrivals, ranking seed and media session intact.
+            } finally {
+                if (auth.account?.id == readScope.accountId && mode == readScope.mode) checkingNewPosts = false
+            }
+        }
     }
 
     LaunchedEffect(client, accountId, mode, refreshVersion, online) {
@@ -663,7 +712,6 @@ fun StagingFeedScreen(
             if (!current()) return@LaunchedEffect
             val retainReadingPosition = requested == null && returnInitial.restored && posts.isNotEmpty() && !userRefreshing
             if (retainReadingPosition) {
-                if (page.posts.any { fresh -> posts.none { it.id == fresh.id } }) newPostsAvailable = true
                 posts = mergeReturningFeedRows(posts, page.posts)
             } else posts = page.posts
             if (requested?.postId != null && readScope.mode == "for_you") {
@@ -682,8 +730,11 @@ fun StagingFeedScreen(
             }
             if (!retainReadingPosition) { offset = page.nextOffset; hasMore = page.hasMore }
             followFeedbackVersion = followFeedbackVersion.filterValues { it >= readScope.refreshVersion }
-            newPostsTracker.refreshed()
-            if (!retainReadingPosition) newPostsAvailable = false
+            if (!retainReadingPosition && userRefreshing) {
+                newPostsTracker.refreshed()
+                newPostsAvailable = false
+                newPostsError = null
+            }
             if (scrollAfterRefresh || requested != null) {
                 scrollAfterRefresh = false
                 feedListState.scrollToItem(0)
@@ -735,10 +786,11 @@ fun StagingFeedScreen(
         val readScope = FeedReadScope(accountId, mode, refreshVersion)
         while (readScope.current(auth.account?.id, mode, refreshVersion)) {
             var nextPoll = 30_000L
-            if (!loadingMore) try {
+            if (!loadingMore && !checkingNewPosts) try {
                 val head = client.readHead(readScope.mode)
                 if (!readScope.current(auth.account?.id, mode, refreshVersion)) return@LaunchedEffect
-                newPostsAvailable = newPostsTracker.observe(head)
+                newPostsAvailable = newPostsTracker.observe(head, posts.map { it.id }.toSet())
+                if (!newPostsAvailable) newPostsError = null
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 // Quiet pointer polling never changes rows/errors or replays an action.
@@ -812,7 +864,10 @@ fun StagingFeedScreen(
         FeedRefreshContainer(isRefreshing = userRefreshing && loading, refreshEnabled = canRefresh,
             newPostsAvailable = asHome && farFromTop && newPostsAvailable,
             onRefresh = { requestRefresh(scrollToTop = false) },
-            onNewPosts = { requestRefresh(scrollToTop = true) }, topOverlayPadding = listHeaderInset, modifier = Modifier.fillMaxSize().padding(insets)) {
+            onNewPosts = { showNewPosts() },
+            loadingNewPosts = checkingNewPosts, newPostsError = newPostsError,
+            newPostsEnabled = if (mode == "trending") canRefresh else canInteract && !loading && !userRefreshing,
+            topOverlayPadding = listHeaderInset, modifier = Modifier.fillMaxSize().padding(insets)) {
         CompositionLocalProvider(LocalFeedVideoLookahead provides videoLookahead, LocalFeedAutoplayReady provides autoplayReady,
             LocalShortsFeedContext provides ShortsFeedContext(displayedPosts, likeStates, savedStates, repostStates, followingStates, recommendations = mode == "for_you" || mode == "short_videos")) {
         LazyColumn(
@@ -820,8 +875,8 @@ fun StagingFeedScreen(
             state = feedListState,
             contentPadding = PaddingValues(top = listHeaderInset,
                 bottom = if (asHome) 90.dp else 24.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
-        ) {
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+            content = com.sautilink.nativeapp.ui.components.snapshotLazyListContent {
             if (mode == "saved" && auth.backend == SautiBackend.PRODUCTION) item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Saved posts", modifier = Modifier.weight(1f),
@@ -947,6 +1002,7 @@ fun StagingFeedScreen(
                             }
                         },
                         onOpenProfile = { if (post.authorHandle.isNotBlank()) onOpenProfile(post.authorHandle) },
+                        onOpenCreator = onOpenProfile,
                         onOpenPost = { onOpenPost(post.id) },
                         onFollow = { changeFollow(post) },
                         onRetryFollow = {
@@ -967,7 +1023,7 @@ fun StagingFeedScreen(
                     }
                 }
             }
-        }
+        })
         }
         }
     }
@@ -981,6 +1037,7 @@ fun StagingFeedScreen(
                 allowWrite = canInteract,
                 signedInUserId = accountId,
                 onDismiss = { commentsFor = null },
+                onOpenProfile = onOpenProfile,
                 onRootPosted = {
                     posts = posts.map { p -> if (p.id == selectedPost.id) p.copy(comments = p.comments + 1) else p }
                 },
@@ -1098,7 +1155,7 @@ private fun FeedPostBodyAndMedia(post: StagingFeedPost, auth: StagingAuthClient,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Rounded.PhotoLibrary, null, modifier = Modifier.size(19.dp))
-                Text("Media unavailable for this session", style = MaterialTheme.typography.bodySmall)
+                Text("This attachment is unavailable", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -1138,6 +1195,7 @@ private fun RealPostCard(
     onUpdated: (String) -> Unit,
     onDeleted: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenCreator: (String) -> Unit,
     onOpenPost: () -> Unit,
     onFollow: () -> Unit,
     onRetryFollow: () -> Unit,
@@ -1146,7 +1204,7 @@ private fun RealPostCard(
     val initials = post.authorName.split(" ").filter { it.isNotBlank() }.take(2)
         .map { it.first().uppercaseChar() }.joinToString("").ifBlank { "SL" }
     val doubleTapLike = feedLikeGesture(auth, online, busyLike, onDoubleTapLike)
-    val showFollow = feedFollowVisible(auth, post) && feedFollowButtonVisible(following, showFollowingFeedback, pendingFollow)
+    val showFollow = post.creators.isEmpty() && feedFollowVisible(auth, post) && feedFollowButtonVisible(following, showFollowingFeedback, pendingFollow)
     Surface(
         shape = androidx.compose.ui.graphics.RectangleShape,
         color = MaterialTheme.colorScheme.surface,
@@ -1168,7 +1226,13 @@ private fun RealPostCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                StoryProfileAvatarRing(post.authorHandle) {
+                if(post.creators.size==2) com.sautilink.nativeapp.feature.collaboration.CollaborationIdentity(
+                    auth,post.creators,onOpenCreator,Modifier.weight(1f),subtitle={
+                        com.sautilink.nativeapp.feature.music.NativeMusicIdentity(
+                            post.creators.firstOrNull{!it.masked}?.handle.orEmpty(),relativePostTime(post.createdAt),post.audio,post.id,
+                            showTimestamp=true,showSoundControl=false)
+                    }) else {
+                FeedAuthorAvatar(post.authorHandle, post.authorName, onOpenProfile) {
                 if (post.hasAvatar && Regex("^[a-z0-9][a-z0-9._]{2,29}$").matches(post.authorHandle)) {
                     AuthorizedImage(
                         auth = auth,
@@ -1197,11 +1261,13 @@ private fun RealPostCard(
                         suggested = recommendedFeed && post.authorId != auth.account?.id && following == false &&
                             pendingFollow != true && !busyFollow && followReadError == null)
                 }
+                }
                 if (showFollow) {
                     FeedFollowButton(following, pendingFollow, online && !busyFollow, onFollow)
                 }
                 if (auth.backend == SautiBackend.PRODUCTION) {
-                    FeedPostOptions(post, auth, online, onOpenProfile, onOpenPost, onShare, onUpdated, onDeleted)
+                    FeedPostOptions(post, auth, online, onOpenProfile, onOpenPost, onShare, onUpdated, onDeleted,
+                        blurBackdrop = false)
                 }
             }
             if (showFollow && followReadError != null) {

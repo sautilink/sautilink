@@ -89,4 +89,34 @@ class NativeFeedRefreshControlsTest {
         compose.onNodeWithText("Following").assertDoesNotExist()
         compose.onNodeWithText("Follow").assertDoesNotExist()
     }
+
+    @Test fun newPostsLoadingAndRetryPreserveAnchorInLightMode() = checkNewPostsLoadingAndRetry(false)
+    @Test fun newPostsLoadingAndRetryPreserveAnchorInDarkMode() = checkNewPostsLoadingAndRetry(true)
+
+    private fun checkNewPostsLoadingAndRetry(dark: Boolean) {
+        var busy by mutableStateOf(false)
+        var failure by mutableStateOf<String?>(null)
+        var requests=0
+        var index=-1
+        compose.setContent { SautiTheme(darkTheme=dark) {
+            val list=rememberLazyListState()
+            SideEffect { index=list.firstVisibleItemIndex }
+            FeedRefreshContainer(false,true,true,onRefresh={},onNewPosts={requests++;busy=true;failure=null},
+                loadingNewPosts=busy,newPostsError=failure,modifier=Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize().testTag("feed-list"),state=list) {
+                    items(50) {Text("Existing post $it",Modifier.fillMaxWidth().height(120.dp))}
+                }
+            }
+        } }
+        compose.onNodeWithTag("feed-list").performScrollToIndex(20)
+        compose.onNodeWithText("New Posts").performClick()
+        compose.onNodeWithText("Loading new posts…").assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithText("Loading new posts…").performTouchInput { click() }
+        compose.runOnIdle {assertEquals(1,requests);assertEquals(20,index)
+            busy=false;failure="Couldn't load new posts. Tap to retry."}
+        compose.onNodeWithText("Couldn't load new posts. Tap to retry.").assertIsDisplayed()
+        compose.onNodeWithText("Existing post 20").assertIsDisplayed()
+        compose.onNodeWithText("New Posts").performClick()
+        compose.runOnIdle {assertEquals(2,requests);assertEquals(20,index)}
+    }
 }

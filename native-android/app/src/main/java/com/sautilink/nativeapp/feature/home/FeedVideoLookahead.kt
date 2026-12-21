@@ -10,7 +10,8 @@ import com.sautilink.nativeapp.ui.components.*
 import kotlinx.coroutines.delay
 
 internal data class FeedVideoHealth(val mediaId: String, val playing: Boolean,
-    val bufferedMs: Long, val autoQuality: Boolean, val sampledAt: Long, val manualPaused: Boolean = false)
+    val bufferedMs: Long, val autoQuality: Boolean, val sampledAt: Long, val manualPaused: Boolean = false,
+    val durationMs: Long = 0L, val fullyBuffered: Boolean = false)
 
 /** This object belongs to this mounted feed/account/tab/refresh, never a global
  * grant cache. Only player health crosses the local; media bytes use the usual
@@ -84,8 +85,8 @@ private fun FeedVideoLookaheadWorker(auth: StagingAuthClient, posts: List<Stagin
     }
     val current = visible?.let { health -> inventory.indexOfFirst { it.second == health.mediaId } }
         ?: feedLookaheadAnchor(inventory.map { it.first }, firstVisiblePost)
-    val indices = videoLookaheadIndices(current, inventory.size)
-    val retainedIds = ((current-2).coerceAtLeast(0)..minOf(inventory.lastIndex,current+5))
+    val indices = videoReadyIndices(current, inventory.size)
+    val retainedIds = ((current-2).coerceAtLeast(0)..minOf(inventory.lastIndex,current+NATIVE_VIDEO_READY_AHEAD))
         .mapNotNull { inventory.getOrNull(it)?.second }.toSet()
     reads.keys.toList().filterNot(retainedIds::contains).forEach(reads::remove)
     val candidates = indices.map { inventory[it].second }
@@ -99,7 +100,9 @@ private fun FeedVideoLookaheadWorker(auth: StagingAuthClient, posts: List<Stagin
     val allowed = enabled && !blocked && account != null && NativePlaybackPreferences.autoplayEnabled
     val metadataAllowed = videoMetadataWarmupEligible(allowed && visible?.manualPaused != true,
         online, true, network.saveData, stressed, false)
-    val resolved = rememberVideoLookaheadReads(auth, candidates, reads, metadataAllowed)
+    var metadataLimit by remember(auth,account,scopeKey,current) { mutableIntStateOf(NATIVE_VIDEO_LOOKAHEAD) }
+    val unavailable = candidates.count { id -> reads[id]?.let { it.failure || it.denied || it.source?.hls == false } == true }
+    val resolved = rememberVideoLookaheadReads(auth, candidates, reads, metadataAllowed, maximum=metadataLimit)
     val sources = resolved.mapNotNull { (id, read) -> read.source?.takeIf { it.hls && !read.denied }?.let { source ->
         inventory.indexOfFirst { it.second == id } to source
     } }
@@ -109,20 +112,22 @@ private fun FeedVideoLookaheadWorker(auth: StagingAuthClient, posts: List<Stagin
     val resources = remember(auth, account, scopeKey, token, replayOwner) {
         if (token == null || account == null || replayOwner == null) null
         else nativeVideoPlaybackResources(context, auth.mediaOrigin, token,
-            authorizationToken = { latestBearer }, replay = replayOwner.bindingFor(auth,account,token)) {
+            authorizationToken = { latestBearer }, replay = replayOwner.bindingFor(auth,account,token), maxHlsGrants = 64) {
             auth.account?.id == account
         }
     }
     val loader = remember(resources) {
         resources?.let { runCatching { NativeShortsPreloading(context,it,createPlayer=false) }.getOrNull() }
     }
+    val requested = ((loader?.metadataReadLimit(current) ?: NATIVE_VIDEO_LOOKAHEAD) + unavailable).coerceAtMost(NATIVE_VIDEO_READY_AHEAD)
+    SideEffect { if (requested > metadataLimit) metadataLimit=requested }
     DisposableEffect(loader, resources) { onDispose { loader?.close();resources?.close() } }
     var idleSettled by remember(firstVisiblePost, enabled, blocked) { mutableStateOf(false) }
     LaunchedEffect(firstVisiblePost, enabled, blocked) {
         if (enabled && !blocked) { delay(750L);idleSettled=true }
     }
     var continuing by remember(current) { mutableStateOf(false) }
-    val runway = visible?.copy(bufferedMs=videoPreloadRunway(visible.bufferedMs,continuing))
+    val runway = visible?.copy(bufferedMs=videoPreloadRunway(visible.bufferedMs,continuing,visible.durationMs,visible.fullyBuffered))
     val bytesAllowed = feedByteWarmupEligible(allowed, online, true, network.saveData,
         network.isMetered,network.measuredMbps,stressed,runway,idleSettled && !listState.isScrollInProgress)
     SideEffect { continuing=bytesAllowed }

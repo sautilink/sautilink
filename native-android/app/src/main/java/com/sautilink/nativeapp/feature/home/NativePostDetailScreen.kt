@@ -64,6 +64,25 @@ fun NativePostDetailScreen(
     var busy by remember(requestedPostId) { mutableStateOf(false) }
     var error by remember(requestedPostId) { mutableStateOf<String?>(null) }
     var refresh by remember(requestedPostId) { mutableIntStateOf(0) }
+    var collaborationOpen by remember(requestedPostId){mutableStateOf(false)}
+    var reviewedInvite by remember(requestedPostId){mutableStateOf<String?>(null)}
+    val collaborations=remember(auth){com.sautilink.nativeapp.feature.collaboration.NativeCollaborationsClient(auth)}
+    LaunchedEffect(post?.id,post?.hasCollaboration,auth.account?.id){
+        if(post?.hasCollaboration!=true)return@LaunchedEffect
+        try {
+            val status=collaborations.state(postId=postId)
+            if(status.status=="pending"&&status.collaboratorId==auth.account?.id&&reviewedInvite!=status.id){
+                reviewedInvite=status.id;collaborationOpen=true
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){/* Other viewers cannot read private invitations. */}
+    }
+    if(collaborationOpen)com.sautilink.nativeapp.feature.collaboration.CollaborationDialog(auth,postId,
+        {collaborationOpen=false})
+    val collabRevisions by com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.revisions.collectAsState()
+    LaunchedEffect(collabRevisions,postId){
+        if((collabRevisions[com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.key(auth)]?:0L)>0L&&post?.hasCollaboration==true)
+            try{post=client.loadOne(postId)}catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
     val reactions = rememberNativePostActions(auth)
     val liked = reactions.state(postId, "like")?.desired == true
     val saved = reactions.state(postId, "save")?.desired == true
@@ -165,13 +184,20 @@ fun NativePostDetailScreen(
                         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if(item.creators.size==2)com.sautilink.nativeapp.feature.collaboration.CollaborationIdentity(
+                                auth,item.creators,onOpenProfile,Modifier.weight(1f),subtitle={
+                                    Text(relativePostTime(item.createdAt),style=MaterialTheme.typography.bodySmall)
+                                }) else {
                             val initials = item.authorName.split(" ").filter { it.isNotBlank() }
                                 .take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "SL" }
+                            Box(Modifier.clickable(enabled = item.authorHandle.isNotBlank(),
+                                onClickLabel = "Open ${item.authorName}'s profile") { onOpenProfile(item.authorHandle) }) {
                             if (item.hasAvatar && item.authorHandle.isNotBlank()) {
                                 AuthorizedImage(auth, "/api/profile-media/${item.authorHandle}/avatar",
                                     "Avatar", Modifier.size(46.dp).clip(CircleShape),
                                     fallback = { SautiAvatar(initials, Modifier.size(46.dp), SautiColors.Blue) })
                             } else SautiAvatar(initials, Modifier.size(46.dp), SautiColors.Blue)
+                            }
                             Column(Modifier.weight(1f).clickable(enabled = item.authorHandle.isNotBlank()) {
                                 onOpenProfile(item.authorHandle)
                             }) {
@@ -187,11 +213,12 @@ fun NativePostDetailScreen(
                                 com.sautilink.nativeapp.feature.music.NativeMusicIdentity(
                                     item.authorHandle, relativePostTime(item.createdAt), item.audio, item.id, showSoundControl = false)
                             }
-                            if (item.authorId != auth.account?.id) {
-                                IconButton(onClick = { reportOpen = true }) {
-                                    Icon(Icons.Rounded.MoreHoriz, "Post options")
-                                }
                             }
+                            FeedPostOptions(item,auth,true,{if(item.authorHandle.isNotBlank())onOpenProfile(item.authorHandle)},
+                                {},onShare={
+                                    val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,actions.postShareUrl(postId))}
+                                    runCatching{context.startActivity(Intent.createChooser(send,"Share post"))}
+                                },onUpdated={body->post=post?.copy(body=body)},onDeleted={post=null})
                         }
                     }
                     if (item.body.isNotBlank() || item.audio != null && item.media.isEmpty()) item {

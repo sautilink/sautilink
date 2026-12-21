@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.notifications
 
+import com.sautilink.nativeapp.ui.components.SautiGlassDropdownMenu as DropdownMenu
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,6 +53,7 @@ fun NativeNotificationsScreen(
     onOpenProfile: (String) -> Unit, onOpenRoom: (String) -> Unit,
     onOpenPost: (String) -> Unit, onOpenInbox: () -> Unit,
     onOpenStory: (String) -> Unit = {},
+    onOpenAnnouncements: () -> Unit = {},
     onUnreadChanged: (Int) -> Unit = {}
 ) {
     val client = remember(auth) { NativeNotificationsClient(auth) }
@@ -160,6 +162,9 @@ fun NativeNotificationsScreen(
                 }
             }
         } else LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp + com.sautilink.nativeapp.ui.components.LocalFloatingNavigationPadding.current)) {
+            if (selectedFilter in setOf("all", "system")) item(key = "sautilink-announcements") {
+                TextButton(onClick = onOpenAnnouncements, modifier = Modifier.fillMaxWidth()) { Text("SautiLink announcements") }
+            }
             if (loading && items.isEmpty()) {
                 items(6) { SautiNotificationSkeleton(); HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
             }
@@ -267,6 +272,14 @@ fun NativeNotificationsScreen(
 internal fun notificationActionCopy(item: NativeNotification): String {
     val room = item.circleName.ifBlank { "your Room" }
     return when (item.type) {
+        "collaboration" -> when(item.notificationEvent){
+            "collaboration_invited" -> "invited you to collaborate on a post. Review invitation."
+            "collaboration_accepted" -> "accepted your collaboration invitation."
+            "collaboration_declined" -> "declined your collaboration invitation."
+            "collaboration_left" -> "left your collaboration."
+            "collaboration_removed" -> "ended the collaboration on this post."
+            else -> "updated a collaboration."
+        }
         "trending" -> trendingAchievementCopy(item.achievementCount, item.bestRank)
         "follow" -> "followed you."
         "following_post" -> "shared a new post. Take a look!"

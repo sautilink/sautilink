@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import com.sautilink.nativeapp.ui.components.SautiPostSkeleton
@@ -27,6 +28,7 @@ import com.sautilink.nativeapp.ui.state.rememberSessionScreenPresentationAccess
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 
 private enum class RoomsSheet { CREATE, SETTINGS, MANAGE, INVITE, PEOPLE, OUTGOING, POST, MEMBERSHIP }
 
@@ -373,6 +375,33 @@ private fun ColumnScope.RoomDetail(state: RoomsState, community: RoomManagementS
         }
     }
 
+    val mediaTab = state.roomTab == RoomTab.DISCUSSION || state.roomTab == RoomTab.MEDIA
+    val mediaRows = if (searchTerm.isNotBlank()) {
+        if (state.postSearchQuery == searchTerm) state.searchPosts else emptyList()
+    } else state.posts
+    val mediaList = if (searchTerm.isNotBlank()) searchListState else listState
+    val mediaForeground by lifecycle.currentStateAsState()
+    val lookahead = com.sautilink.nativeapp.feature.home.rememberFeedVideoLookahead(
+        state.auth, remember(mediaRows) { mediaRows.map { it.asFeedPost() } }, mediaList,
+        scopeKey = Triple(room.id,state.roomTab,searchTerm),
+        enabled = mediaTab && room.canReadPosts && mediaForeground.isAtLeast(Lifecycle.State.STARTED), online = online)
+    val mediaOrdinals = remember(mediaRows) { mediaRows.mapIndexed { i,row -> row.id to i }.toMap() }
+    var lastAutoSize by remember(room.id,state.roomTab,searchTerm) { mutableIntStateOf(-1) }
+    LaunchedEffect(room.id,state.roomTab,searchTerm,mediaOrdinals,room.canReadPosts) {
+        snapshotFlow {
+            val last = mediaList.layoutInfo.visibleItemsInfo.mapNotNull { mediaOrdinals[it.key] }.maxOrNull() ?: -1
+            val busy = if (searchTerm.isNotBlank()) state.searchPostsLoading else state.postsLoading
+            val more = if (searchTerm.isNotBlank()) state.searchPostsMore else state.postsMore
+            mediaTab && room.canReadPosts && mediaForeground.isAtLeast(Lifecycle.State.STARTED) && lastAutoSize != mediaRows.size &&
+                com.sautilink.nativeapp.feature.home.homeShouldPrefetch(mediaRows.size,last,false,busy,more,online,
+                    state.roomError != null || searchTerm.isNotBlank() && state.searchPostsError != null)
+        }.collectLatest { ready -> if (ready) {
+            delay(750L)
+            lastAutoSize = mediaRows.size
+            if (searchTerm.isNotBlank()) state.loadPostSearch(searchTerm,append=true) else state.loadPosts(append=true)
+        } }
+    }
+    CompositionLocalProvider(com.sautilink.nativeapp.feature.home.LocalFeedVideoLookahead provides lookahead) {
     when (state.roomTab) {
         RoomTab.DISCUSSION -> {
             val hasSearch = searchTerm.isNotBlank()
@@ -530,6 +559,7 @@ private fun ColumnScope.RoomDetail(state: RoomsState, community: RoomManagementS
                 else -> Unit
             }
         }
+    }
     }
 }
 

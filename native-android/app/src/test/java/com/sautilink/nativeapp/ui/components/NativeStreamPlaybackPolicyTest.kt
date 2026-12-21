@@ -101,7 +101,20 @@ class NativeStreamPlaybackPolicyTest {
         registry.authorize(parseNativeVideoSource(origin,"/api/sauti-media/${content(9)}/playback",body(url(content(9))),now))
         assertFalse(registry.allows(url(content(1))))
         assertTrue(registry.allows(url(content(9))))
-        assertThrows(IllegalArgumentException::class.java) { NativeHlsGrantRegistry(9) { now } }
+        assertThrows(IllegalArgumentException::class.java) { NativeHlsGrantRegistry(65) { now } }
+    }
+    @Test fun feedRegistryCanRetainFiftyFutureGrantsWithoutEvictingItsCurrentOwner() {
+        var clock=now
+        val registry=NativeHlsGrantRegistry(64) { clock }
+        fun content(number: Int)="00000000-0000-4000-8000-${number.toString().padStart(12,'0')}"
+        for(number in 1..64) registry.authorize(parseNativeVideoSource(origin,
+            "/api/sauti-media/${content(number)}/playback",body(url(content(number))),now))
+        for(number in 1..64) assertTrue(registry.allows(url(content(number))))
+        registry.authorize(parseNativeVideoSource(origin,"/api/sauti-media/${content(65)}/playback",body(url(content(65))),now))
+        assertFalse(registry.allows(url(content(1))))
+        assertTrue(registry.allows(url(content(65))))
+        clock += 400_000L
+        assertFalse("Increasing capacity never increases grant lifetime",registry.allows(url(content(65))))
     }
     @Test fun metadataRouteCannotBeAnAccountOrArbitraryWebUrl() {
         listOf("/api/account/playback", "/api/sauti-media/$id/playback?redirect=evil", "https://evil.test/playback", "/api/stories/x/playback").forEach {

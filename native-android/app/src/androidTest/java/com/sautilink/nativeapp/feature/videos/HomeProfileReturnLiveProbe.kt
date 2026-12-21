@@ -64,11 +64,30 @@ class HomeProfileReturnLiveProbe {
                 .setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://sautilink.com/home"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
             compose.waitUntil(45_000) { compose.onAllNodesWithContentDescription("Profile").fetchSemanticsNodes().isNotEmpty() }
-            val original = findVideo()
+            var original = findVideo()
+            var lastDiagnostic=0L
             compose.waitUntil(15_000) {
+                // Home can legitimately select a different visible row while
+                // its initial images/layout settle. Anchor the player actually
+                // playing now, rather than waiting on a retired first decoder.
+                playing()?.let { original = it }
                 var watched = false
-                instrumentation.runOnMainSync { watched = original.currentPosition >= 1_500L }
-                watched && events.any { it.stage == NativeVideoStartupStage.FIRST_FRAME }
+                var description=""
+                var watchedMedia: String?=null
+                instrumentation.runOnMainSync {
+                    // A valid looping clip may be shorter than 1.5 seconds.
+                    val target = original.duration.takeIf { it in 1L..2_999L }?.let { (it / 2).coerceAtLeast(1L) } ?: 1_500L
+                    watched = original.isPlaying && original.currentPosition >= target
+                    watchedMedia=original.currentMediaItem?.mediaId
+                    description="position=${original.currentPosition} duration=${original.duration} playing=${original.isPlaying} error=${original.playerError?.errorCode}"
+                }
+                if (SystemClock.elapsedRealtime()-lastDiagnostic >= 5_000L) {
+                    lastDiagnostic=SystemClock.elapsedRealtime()
+                    instrumentation.sendStatus(0,android.os.Bundle().apply {
+                        putString("homeDiagnostic","$description frameEvents=${events.count { it.stage == NativeVideoStartupStage.FIRST_FRAME }}")
+                    })
+                }
+                watched && events.any { it.stage == NativeVideoStartupStage.FIRST_FRAME && it.mediaId == watchedMedia }
             }
             var mediaId = ""
             var position = 0L

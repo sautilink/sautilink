@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.profile
 
+import com.sautilink.nativeapp.ui.components.SautiGlassDropdownMenu as DropdownMenu
 import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.ui.components.SautiGlassAlertDialog
 import com.sautilink.nativeapp.ui.text.DisplayNamePolicy
@@ -293,7 +294,8 @@ fun NativeProfileScreen(
         newPostsAvailable = false, onRefresh = { userRefreshing = true; refresh++ }, onNewPosts = {}, modifier = Modifier.fillMaxSize()) {
     CompositionLocalProvider(com.sautilink.nativeapp.feature.home.LocalFeedAutoplayReady provides mediaScrollReady) {
     LazyColumn(Modifier.fillMaxSize().testTag("profile-scroll").background(MaterialTheme.colorScheme.background), state = profileScroll,
-        contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        contentPadding = PaddingValues(bottom = bottomSpace), verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = com.sautilink.nativeapp.ui.components.snapshotLazyListContent {
     item("profile-header") {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
         .then(if (edit || connectionList != null || profile == null) Modifier.padding(horizontal = 14.dp) else Modifier),
@@ -405,7 +407,7 @@ fun NativeProfileScreen(
                                         modifier = Modifier.weight(1f, fill = false),
                                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     SautiVerificationBadge(member.verified, member.badgeType,
-                                        member.displayName, size = 19.dp, profileOwner = ownerRoute)
+                                        member.displayName, size = 19.dp, profileOwner = ownerRoute, interactive = true)
                                 }
                                 Text("@${member.username}",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -600,7 +602,7 @@ fun NativeProfileScreen(
                     if (actionError != null) ProfileNotice(actionError.orEmpty())
         }
     }
-    }
+    })
     }
     }
 

@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.rooms
 
+import com.sautilink.nativeapp.ui.components.SautiGlassDropdownMenu as DropdownMenu
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image

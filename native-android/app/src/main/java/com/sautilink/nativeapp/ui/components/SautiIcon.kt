@@ -129,7 +129,7 @@ internal fun nativeHugeIconName(vectorName: String): String? = when (vectorName.
     "Block" -> "security-block"
     "MailOutline", "MarkEmailRead" -> "mail-0-1"
     "Menu" -> "menu-0-1"
-    "MoreHoriz" -> "more-horizontal"
+    "MoreHoriz", "MoreVert" -> "more-horizontal"
     "Settings", "Tune" -> "settings-0-1"
     "Logout" -> "logout-0-1"
     "HelpOutline", "SupportAgent" -> "help-circle"

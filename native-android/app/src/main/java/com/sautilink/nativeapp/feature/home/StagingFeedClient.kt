@@ -33,7 +33,9 @@ data class StagingFeedPost(
     val mediaCount: Int,
     val media: List<FeedMedia>,
     val hasAvatar: Boolean,
-    val audio: com.sautilink.nativeapp.feature.music.NativeAudioSelection? = null
+    val audio: com.sautilink.nativeapp.feature.music.NativeAudioSelection? = null,
+    val creators: List<com.sautilink.nativeapp.feature.collaboration.NativePostCreator> = emptyList(),
+    val hasCollaboration: Boolean = false
 )
 
 data class FeedMedia(val id: String, val kind: String, val position: Int,
@@ -51,6 +53,21 @@ internal class StagingFeedCache {
     private val verificationRemovals = mutableMapOf<String, Long>()
     internal data class RankingSnapshot(val seed: String, val ids: List<String>? = null)
     private val rankingSnapshots = mutableMapOf<String, RankingSnapshot>()
+    private val freshnessTrackers = mutableMapOf<String, FeedNewPostsTracker>()
+    fun freshness(backend: String, owner: String, mode: String): FeedNewPostsTracker = synchronized(lock) {
+        freshnessTrackers.keys.removeAll { it.startsWith("$backend:") && !it.startsWith(ownerKey(backend, owner)) }
+        freshnessTrackers.getOrPut(key(backend, owner, mode)) { FeedNewPostsTracker() }
+    }
+    fun prependNewPosts(backend: String, owner: String?, mode: String, fresh: List<StagingFeedPost>) = synchronized(lock) {
+        if (owner == null) return@synchronized
+        val cacheKey = key(backend, owner, mode)
+        firstPages[cacheKey]?.let { cached ->
+            val merged = mergeNewFeedPosts(cached.page.posts, fresh)
+            if (merged.size <= MAX_RETURN_FEED_POSTS)
+                firstPages[cacheKey] = cached.copy(page = cached.page.copy(posts = merged))
+            else firstPages.remove(cacheKey) // Never retain a truncated page with a skipping offset.
+        }
+    }
     private fun ownerKey(backend: String, owner: String) = "$backend:$owner:"
     private fun key(backend: String, owner: String, mode: String) = ownerKey(backend, owner) + mode
 
@@ -137,6 +154,7 @@ internal class StagingFeedCache {
     fun clear(backend: String) = synchronized(lock) {
         firstPages.keys.removeAll { it.startsWith("$backend:") }
         rankingSnapshots.keys.removeAll { it.startsWith("$backend:") }
+        freshnessTrackers.keys.removeAll { it.startsWith("$backend:") }
     }
 
     /** The same guard covers rows returned to the UI and rows committed to the cache. */
@@ -230,7 +248,7 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
         return withContext(Dispatchers.IO) {
             val owner = auth.account?.id
             val stamp = cache.readStamp(auth.backend.id, owner, "for_you")
-            val post = getJsonArray("social_posts?id=eq.$postId&circle_id=is.null&select=id,author_id,body,created_at,like_count,comment_count,repost_count,media_count,audio_selection&limit=1", token)
+            val post = getJsonArray("social_posts?id=eq.$postId&circle_id=is.null&select=id,author_id,body,created_at,like_count,comment_count,repost_count,media_count,audio_selection,has_collaboration,${com.sautilink.nativeapp.feature.collaboration.COLLABORATION_SELECT}&collaboration.status=eq.accepted&limit=1", token)
                 .optJSONObject(0) ?: return@withContext null
             val authorId = post.optString("author_id")
             val mediaLimit = com.sautilink.nativeapp.feature.posts.NativePostMediaPolicy.MAX_ATTACHMENTS
@@ -264,7 +282,8 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
                 post.optInt("comment_count").coerceAtLeast(0), post.optInt("repost_count").coerceAtLeast(0),
                 post.optInt("media_count").coerceAtLeast(0), media,
                 author?.optString("avatar_key")?.takeIf { it.isNotBlank() && it != "null" } != null,
-                com.sautilink.nativeapp.feature.music.NativeAudioSelection.from(post.optJSONObject("audio_selection")))
+                com.sautilink.nativeapp.feature.music.NativeAudioSelection.from(post.optJSONObject("audio_selection")),
+                com.sautilink.nativeapp.feature.collaboration.parseCollaborationCreators(post, author),post.optBoolean("has_collaboration"))
             cache.finishPost(auth.backend.id, owner, result, stamp)
         }
     }
@@ -338,6 +357,17 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
                     { auth.account?.id })
             }
 
+            val results = readPosts(ids, token, requestedOwner)
+            val page = StagingFeedPage(results, offset + pointers.length(),
+                pointers.length() == batchSize && (mode != "trending" || offset + pointers.length() < 20))
+            currentCoroutineContext().ensureActive()
+            cache.finishPage(auth.backend.id, userId, mode, offset, page, stamp, { auth.account?.id })
+        }
+    }
+
+    /** Reuses the exact existing detail/media projection; this never resets a player or rank seed. */
+    private suspend fun readPosts(ids: List<String>, token: String, requestedOwner: String,
+        newRootsOnly: Boolean = false): List<StagingFeedPost> = withContext(Dispatchers.IO) {
             suspend fun detailRows(route: String): JSONArray {
                 currentCoroutineContext().ensureActive()
                 if (auth.account?.id != requestedOwner) throw CancellationException("Feed account changed")
@@ -352,7 +382,7 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
             val details = readNativeFeedDetails(
                 checkOwner = { if (auth.account?.id != requestedOwner) throw CancellationException("Feed account changed") },
                 readPosts = { detailRows(
-                    "social_posts?id=in.(${ids.joinToString(",")})&select=id,author_id,body,created_at,like_count,comment_count,repost_count,media_count,audio_selection") },
+                    "social_posts?id=in.(${ids.joinToString(",")})${if (newRootsOnly) "&circle_id=is.null&parent_post_id=is.null&reply_to_post_id=is.null&post_status=eq.published&deleted_at=is.null&moderation_state=eq.visible" else ""}&select=id,author_id,body,created_at,like_count,comment_count,repost_count,media_count,audio_selection,has_collaboration,${com.sautilink.nativeapp.feature.collaboration.COLLABORATION_SELECT}&collaboration.status=eq.accepted") },
                 readAuthors = { rows ->
                     val authorIds = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                         .mapNotNull { it.optString("author_id").takeIf(uuid::matches) }.distinct()
@@ -401,15 +431,44 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
                     mediaCount = p.optInt("media_count", 0).coerceAtLeast(0),
                     media = mediaByPost[postId].orEmpty(),
                     hasAvatar = a?.optString("avatar_key")?.takeIf { it.isNotBlank() && it != "null" } != null,
-                    audio = com.sautilink.nativeapp.feature.music.NativeAudioSelection.from(p.optJSONObject("audio_selection"))
+                    audio = com.sautilink.nativeapp.feature.music.NativeAudioSelection.from(p.optJSONObject("audio_selection")),
+                    creators = com.sautilink.nativeapp.feature.collaboration.parseCollaborationCreators(p, a),
+                    hasCollaboration = p.optBoolean("has_collaboration")
                 )
             }
-            val page = StagingFeedPage(results, offset + pointers.length(),
-                pointers.length() == batchSize && (mode != "trending" || offset + pointers.length() < 20))
             currentCoroutineContext().ensureActive()
-            cache.finishPage(auth.backend.id, userId, mode, offset, page, stamp, { auth.account?.id })
-        }
+            if (auth.account?.id != requestedOwner) throw CancellationException("Feed account changed")
+            results
     }
+
+    internal suspend fun collaborationMetadata(ids: List<String>): List<StagingFeedPost> {
+        val owner=auth.account?.id ?: return emptyList()
+        val valid=ids.distinct().filter(uuid::matches).take(100)
+        if(valid.isEmpty()) return emptyList()
+        val token=auth.accessTokenForStagingRead()
+        return readPosts(valid,token,owner)
+    }
+
+    /** Revalidate the advertised IDs under the caller's current RLS, then hydrate only those arrivals. */
+    internal suspend fun loadNewPosts(mode: String, advertised: List<FeedHeadStamp>): List<StagingFeedPost> {
+        require(mode in setOf("for_you", "following", "trending"))
+        require(advertised.size <= 5 && advertised.all { uuid.matches(it.id) })
+        val owner = auth.account?.id ?: throw AuthRequestException("Sign in to read posts.")
+        val eligible = readHead(mode).map { it.id }.toSet()
+        val ids = advertised.filter { it.id in eligible }.sortedWith(
+            compareByDescending<FeedHeadStamp> { it.at }.thenByDescending { it.id }).map { it.id }.distinct()
+        if (ids.isEmpty()) return emptyList()
+        val token = auth.accessTokenForStagingRead()
+        currentCoroutineContext().ensureActive()
+        if (auth.account?.id != owner) throw CancellationException("Feed account changed")
+        return readPosts(ids, token, owner, newRootsOnly = true)
+    }
+
+    internal fun freshness(mode: String): FeedNewPostsTracker =
+        cache.freshness(auth.backend.id, requireNotNull(auth.account?.id), mode)
+
+    internal fun rememberNewPosts(mode: String, fresh: List<StagingFeedPost>) =
+        cache.prependNewPosts(auth.backend.id, auth.account?.id, mode, fresh)
 
     /** The only feed network operation is HTTP GET; no post/like/comment state is changed. */
     private suspend fun getJsonArray(route: String, token: String): JSONArray {

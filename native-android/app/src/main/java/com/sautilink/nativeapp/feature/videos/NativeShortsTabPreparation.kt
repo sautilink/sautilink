@@ -57,9 +57,9 @@ internal fun PrepareShortsTabFromHome(auth: StagingAuthClient, target: String?, 
     DisposableEffect(loader,resources) { onDispose { loader?.close();resources?.close() } }
     // An active Home video owns bandwidth first. No second playback engine runs.
     val current = feedVideoHealthAt(health.health,android.os.SystemClock.elapsedRealtime())
-    val allowBytes = current != null && current.bufferedMs >= 8_000L &&
+    val allowBytes = current != null && (current.bufferedMs >= 8_000L || current.fullyBuffered && current.durationMs in 1L..8_000L) &&
         feedByteWarmupEligible(permitted,online,true,network.saveData,network.isMetered,
-        network.measuredMbps,stressed,current,settled && !listState.isScrollInProgress)
+        network.measuredMbps,stressed,current.copy(bufferedMs=videoPreloadRunway(current.bufferedMs,false,current.durationMs,current.fullyBuffered)),settled && !listState.isScrollInProgress)
     val source = prepared.source?.takeIf { it.hls && !prepared.denied && !prepared.failure }
     LaunchedEffect(loader,source,permitted,allowBytes) {
         source?.let { resources?.hlsGrants?.authorize(it) }

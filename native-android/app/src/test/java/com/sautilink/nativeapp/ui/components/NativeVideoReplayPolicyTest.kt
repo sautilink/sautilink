@@ -25,9 +25,17 @@ class NativeVideoReplayPolicyTest {
         assertEquals(generation, parsed.generation)
         listOf(identity.replace("s_", "m_"), "$identity?c=capability",
             identity.replace("sautilink.com", "untrusted.test"), identity.replace("https:", "http:"),
-            identity.replace("/sauti-media/", "/stories/"), "https://sautilink.com/api/sauti-media/$id",
+            identity.replace("/sauti-media/", "/messages/"), "https://sautilink.com/api/sauti-media/$id",
             "$identity#fragment", identity.replace("/hls/$generation/", "/hls/"),
             identity.replace("/hls/", "/hls/%2F"), identity.replace("https://", "https://user@"))
             .forEach { assertNull(it, nativeVideoReplayIdentity(it)) }
+    }
+    @Test fun storiesHaveTheirOwnGenerationNamespaceEvenWhenIdsMatchPublishedVideos() {
+        val post=nativeVideoReplayIdentity(identity)!!
+        val story=nativeVideoReplayIdentity(identity.replace("/sauti-media/","/stories/"))!!
+        assertEquals("https://sautilink.com/api/stories/$id",story.content)
+        assertEquals(generation,story.generation)
+        assertNotEquals(post,story)
+        assertNull(nativeVideoReplayIdentity(identity.replace("/sauti-media/","/stories/")+"?token=private"))
     }
 }

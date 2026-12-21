@@ -23,6 +23,7 @@ data class NativeNotification(
     val groupKey: String = id, val actorCount: Int = 1,
     val secondaryActorHandle: String = "", val secondaryActorName: String = "",
     val unreadCount: Int = if (isRead) 0 else 1,
+    val collaborationId: String = "", val notificationEvent: String = "",
 )
 
 data class NativeNotificationCursor(val createdAt: String, val id: String)
@@ -137,7 +138,8 @@ class NativeNotificationsClient(private val auth: StagingAuthClient) {
                 row.optJSONObject("event_data")?.optInt("best_rank", 0) ?: 0,
                 row.optString("group_key", id), row.optInt("actor_count", 1).coerceAtLeast(1),
                 secondary?.optString("username").orEmpty(), secondary?.optString("display_name").orEmpty(),
-                row.optInt("unread_count", if (row.isNull("read_at")) 1 else 0))
+                row.optInt("unread_count", if (row.isNull("read_at")) 1 else 0),
+                row.optString("collaboration_id").takeIf(uuid::matches).orEmpty(),row.optString("notification_event"))
         }
         if (auth.account?.id != own) throw CancellationException("Notification owner changed")
         return NativeNotificationPage(items, result.optBoolean("has_more"), result.optInt("unread_count"))

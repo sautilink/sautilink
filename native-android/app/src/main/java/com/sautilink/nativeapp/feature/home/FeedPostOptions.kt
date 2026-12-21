@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.home
 
+import com.sautilink.nativeapp.ui.components.SautiGlassDropdownMenu as DropdownMenu
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 internal fun FeedPostOptions(
     post: StagingFeedPost, auth: StagingAuthClient, online: Boolean,
     onOpenProfile: () -> Unit, onOpenPost: () -> Unit, onShare: () -> Unit,
-    onUpdated: (String) -> Unit = {}, onDeleted: () -> Unit = {}
+    onUpdated: (String) -> Unit = {}, onDeleted: () -> Unit = {}, blurBackdrop: Boolean = true
 ) {
     val accountId = auth.account?.id
     val context = LocalContext.current
@@ -37,6 +38,10 @@ internal fun FeedPostOptions(
     var submitted by remember(post.id, accountId) { mutableStateOf(false) }
     val ownsPost = accountId != null && post.authorId == accountId
     val postClient = remember(auth) { lazy { com.sautilink.nativeapp.feature.posts.NativePostsClient(auth) } }
+    var collaborationOpen by remember(post.id,accountId){mutableStateOf(false)}
+    val isCoauthor=post.creators.any{!it.masked&&it.id==accountId&&!it.primary}
+    if(collaborationOpen) com.sautilink.nativeapp.feature.collaboration.CollaborationDialog(auth,post.id,
+        {collaborationOpen=false})
     var editOpen by remember(post.id, accountId) { mutableStateOf(false) }
     var deleteOpen by remember(post.id, accountId) { mutableStateOf(false) }
     var editLoading by remember(post.id, accountId) { mutableStateOf(false) }
@@ -56,7 +61,10 @@ internal fun FeedPostOptions(
         IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Rounded.MoreHoriz, contentDescription = "Post options", modifier = Modifier.size(23.dp))
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }, blurBackdrop = blurBackdrop) {
+            if((ownsPost||isCoauthor)&&post.hasCollaboration) DropdownMenuItem(text={Text("Collaboration")},
+                leadingIcon={Icon(Icons.Rounded.Group,null)},enabled=online,
+                onClick={expanded=false;collaborationOpen=true})
             FeedOwnerPostMenuItems(ownsPost, online && !busy,
                 onEdit = { expanded = false; error = null; editOpen = true },
                 onDelete = { expanded = false; error = null; deleteOpen = true })

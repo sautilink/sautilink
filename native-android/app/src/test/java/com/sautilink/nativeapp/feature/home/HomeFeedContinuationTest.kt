@@ -5,8 +5,9 @@ import org.junit.Test
 
 class HomeFeedContinuationTest {
     @Test fun nextPageStartsBeforeTheLastPostIsReached() {
-        assertFalse(homeShouldPrefetch(20, 13, false, false, true, true, false))
-        assertTrue(homeShouldPrefetch(20, 14, false, false, true, true, false))
+        assertFalse(homeShouldPrefetch(60, 8, false, false, true, true, false))
+        assertTrue(homeShouldPrefetch(60, 9, false, false, true, true, false))
+        assertTrue(homeShouldPrefetch(15, 0, false, false, true, true, false))
         assertTrue(homeShouldPrefetch(4, 0, false, false, true, true, false))
     }
     @Test fun loadingOfflineFailuresAndEndOfFeedCannotCauseRequestLoops() {

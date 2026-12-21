@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.inbox
 
+import com.sautilink.nativeapp.ui.components.SautiGlassDropdownMenu as DropdownMenu
 import com.sautilink.nativeapp.ui.text.ContentLimits
 import com.sautilink.nativeapp.ui.components.NativeSearchField
 import com.sautilink.nativeapp.feature.stickers.*

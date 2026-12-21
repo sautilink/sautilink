@@ -63,6 +63,31 @@ class NativePostUploadRecoveryTest {
         }
     }
 
+    @Test fun inProgressAssemblyWaitsOnSameCompletionWithoutTransferringPartsAgain() = runBlocking {
+        val parts=mutableListOf<Int>();var completions=0
+        val waits=mutableListOf<Long>()
+        finishNativePostUpload(plan(true), {}, { parts+=it }, {
+            if (++completions<6) throw AuthRequestException("Finishing your upload. Please wait.",425)
+        }, { ready }, { waits+=it })
+        assertEquals(listOf(1,2,3),parts);assertEquals(6,completions)
+        assertEquals(listOf(1000L,2000L,3000L,4000L,5000L),waits)
+    }
+
+    @Test fun completionPollingStopsOnOwnerChangeAndDoesNotRetryValidation() = runBlocking {
+        var owner=true;var completed=0
+        try {
+            finishNativePostUpload(plan(true), { if(!owner) throw CancellationException() }, {}, {
+                completed++;throw AuthRequestException("processing",425)
+            }, { ready }, { owner=false })
+            fail("owner changed")
+        } catch (_:CancellationException) { assertEquals(1,completed) }
+        completed=0
+        try {
+            finishNativePostUpload(plan(true), {}, {}, { completed++;throw AuthRequestException("invalid",409) }, { ready }, {})
+            fail("must retain validation failure")
+        } catch (e:AuthRequestException) { assertEquals(409,e.httpStatus);assertEquals(1,completed) }
+    }
+
     @Test fun ownerChangeWhileWaitingPreventsAnotherAuthenticatedRequest() = runBlocking {
         var owner = true; var attempts = 0
         try {

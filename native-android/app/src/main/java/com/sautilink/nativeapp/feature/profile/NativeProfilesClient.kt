@@ -59,18 +59,8 @@ class NativeProfilesClient(private val auth: StagingAuthClient) {
     internal suspend fun publishedPostCount(authorId: String): Int? {
         require(uuid.matches(authorId))
         val owner = auth.account?.id ?: return null
-        val token = auth.accessTokenForStagingRead()
-        return withContext(Dispatchers.IO) {
-            val request = Request.Builder().url("${auth.restOrigin}social_posts?author_id=eq.$authorId" +
-                "&parent_post_id=is.null&reply_to_post_id=is.null&circle_id=is.null" +
-                "&post_status=eq.published&deleted_at=is.null&moderation_state=eq.visible&select=id")
-                .header("apikey", auth.publicKeyForRead()).header("Authorization", "Bearer $token")
-                .header("Prefer", "count=exact").header("Cache-Control", "no-store").head().build()
-            http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful || auth.account?.id != owner) null
-                else response.header("Content-Range")?.substringAfterLast('/')?.toIntOrNull()?.coerceAtLeast(0)
-            }
-        }
+        val result=call("rpc/collaboration_profile_post_count_v1","POST",JSONObject().put("p_profile",authorId))
+        return if(auth.account?.id==owner)result.trim().toIntOrNull()?.coerceAtLeast(0) else null
     }
 
     private suspend fun call(path: String, method: String, body: JSONObject? = null, prefer: String? = null): String {
@@ -83,6 +73,7 @@ class NativeProfilesClient(private val auth: StagingAuthClient) {
                 .header("Cache-Control", "no-store")
             if (prefer != null) builder.header("Prefer", prefer)
             if (method == "PATCH") builder.patch((body ?: JSONObject()).toString().toRequestBody("application/json".toMediaType()))
+            else if(method=="POST")builder.post((body?:JSONObject()).toString().toRequestBody("application/json".toMediaType()))
             else builder.get()
             try {
                 http.newCall(builder.build()).execute().use { response ->
@@ -166,7 +157,7 @@ class NativeProfilesClient(private val auth: StagingAuthClient) {
         ProfileContentReadProbe.read("profile")
         val normalized = username.trim().lowercase()
         if (!handle.matches(normalized)) throw AuthRequestException("Invalid profile address.")
-        val result = rows("social_profiles?username=eq.$normalized&is_discoverable=eq.true&select=$select&limit=1")
+        val result = rows("social_profiles?username=eq.$normalized&select=$select&limit=1")
         return result.optJSONObject(0)?.let(::parse)
     }
 

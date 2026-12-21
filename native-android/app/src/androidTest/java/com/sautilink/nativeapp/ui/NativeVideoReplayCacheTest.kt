@@ -118,6 +118,30 @@ class NativeVideoReplayCacheTest {
         } finally { pool.close() }
     }
 
+    @Test fun storyRemountReusesAuthorizedBytes_butNeverPostBytesWithTheSameId_andExpiryStillDeniesThem() = fixture { context ->
+        val pool=NativeVideoReplayPool(context,scope,{true})
+        val storyNetwork=Counting(payload)
+        val postBytes=payload.map { (it.toInt() xor 0x5a).toByte() }.toByteArray()
+        val postNetwork=Counting(postBytes)
+        fun storyUrl(segment: Boolean = true, capability: String = "first") = url(segment=segment,capability=capability).replace("/sauti-media/","/stories/")
+        fun storyGrant(clock: Long = 1_000L, capability: String = "first") = NativeHlsGrantRegistry { clock }.apply {
+            authorize(NativeVideoSource(id,storyUrl(false,capability),true,301_000L,cacheKey=generation))
+        }
+        try {
+            resource(context,storyNetwork,pool,storyGrant()).use { assertArrayEquals(payload,read(it,storyUrl())) }
+            val transferred=storyNetwork.transferred.get()
+            resource(context,postNetwork,pool).use { assertArrayEquals(postBytes,read(it)) }
+            resource(context,storyNetwork,pool,storyGrant(capability="renewed")).use {
+                assertArrayEquals(payload,read(it,storyUrl(capability="renewed")))
+            }
+            assertEquals("A remounted story uses its own retained generation bytes",transferred,storyNetwork.transferred.get())
+            assertEquals(postBytes.size.toLong(),postNetwork.transferred.get())
+            resource(context,storyNetwork,pool,storyGrant(clock=301_000L)).use {
+                assertThrows(IOException::class.java) { read(it,storyUrl()) }
+            }
+        } finally { pool.close() }
+    }
+
     @Test fun trimmingAnIdleClipCannotRemoveAnotherClipsOpenReaderOrItsCachedBytes() = fixture { context ->
         val network=Counting(payload)
         val pool=NativeVideoReplayPool(context,scope,{true})

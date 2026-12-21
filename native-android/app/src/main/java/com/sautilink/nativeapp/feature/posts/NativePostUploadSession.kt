@@ -40,6 +40,8 @@ internal class NativePostUploadSession(val auth: StagingAuthClient, context: Con
     val items = mutableStateOf<List<ComposerMediaItem>>(emptyList())
     val visibility = mutableStateOf("public")
     val replyAccess = mutableStateOf("everyone")
+    val collaborator=mutableStateOf<com.sautilink.nativeapp.feature.collaboration.NativePostCreator?>(null)
+    val collaborationRequest=mutableStateOf<Pair<String,String>?>(null)
     private val jobs = mutableMapOf<String, Job>()
     private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     fun current() = transport.current()
@@ -90,6 +92,7 @@ internal class NativePostUploadSession(val auth: StagingAuthClient, context: Con
         item.ready?.let { ready -> cleanup.launch { if (current()) transport.remove(ready.id) } }
     }
     fun clear(published: Boolean = false) {
+        collaborator.value=null;collaborationRequest.value=null
         val old = items.value
         items.value = emptyList()
         old.forEach { item ->

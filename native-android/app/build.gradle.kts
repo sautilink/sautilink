@@ -75,6 +75,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // AGP embeds available native symbols in the AAB for Play crash/ANR
+            // reports. Vendor libraries shipped stripped need vendor symbols;
+            // this cannot reconstruct information removed from their binaries.
+            ndk.debugSymbolLevel = "FULL"
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("productionRelease")
         }

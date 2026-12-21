@@ -17,7 +17,7 @@ internal data class NativeResolvedPlayback(val source: NativeVideoSource, val re
  */
 internal class NativePlaybackDescriptorWindow(
     private val owner: String?,
-    private val maxEntries: Int = 12,
+    private val maxEntries: Int = 64,
     private val wallClock: () -> Long = System::currentTimeMillis,
     private val monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
@@ -27,7 +27,7 @@ internal class NativePlaybackDescriptorWindow(
     private val entries = LinkedHashMap<String, Entry>(16, .75f, true)
     private val flights = mutableMapOf<String, Flight>()
     private var closed = false
-    init { require(maxEntries in 1..24) }
+    init { require(maxEntries in 1..64) }
 
     suspend fun resolve(account: String, origin: String, path: String, token: String,
         allowCached: Boolean, current: () -> Boolean,

@@ -7,10 +7,8 @@ internal data class FeedHeadStamp(val id: String, val at: Instant)
 
 /** One tiny head projection only: no captions, author profiles, media or action reads. */
 internal fun feedHeadRoute(mode: String): String = when (mode) {
-    "following" -> "rpc/social_home_feed?p_mode=following&p_limit=5&p_offset=0"
-    "for_you", "trending" -> "social_posts?select=id,created_at&circle_id=is.null&parent_post_id=is.null" +
-        "&post_status=eq.published&deleted_at=is.null" + (if (mode == "trending") "&visibility=eq.public" else "") +
-        "&order=created_at.desc,id.desc&limit=5"
+    "following", "for_you" -> "rpc/social_home_new_posts_v1?p_mode=$mode"
+    "trending" -> "rpc/social_trending_chart_v2?p_limit=5&p_offset=0&select=id,created_at"
     else -> throw IllegalArgumentException("This feed does not poll for new posts")
 }
 
@@ -21,35 +19,57 @@ internal fun parseFeedHead(mode: String, value: String): List<FeedHeadStamp> {
     val uuid = Regex("[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
     return (0 until rows.length()).map { index ->
         val row = rows.getJSONObject(index)
-        val id = row.getString(if (mode == "following") "post_id" else "id")
+        val id = row.getString("id")
         require(uuid.matches(id)) { "Invalid feed pointer" }
-        val at = Instant.parse(row.getString(if (mode == "following") "event_at" else "created_at"))
+        val at = Instant.parse(row.getString("created_at"))
         FeedHeadStamp(id, at)
     }.distinct()
 }
 
-/** Keep a fixed successful-refresh watermark. Ranking changes/removals do not
- * reorder the visible list, count as new posts, or erase an already seen alert.
+/** Chronological, session-scoped pointers. An alert represents actual pending IDs,
+ * never a ranking shuffle. A failed tap does not consume them; removed or already
+ * displayed rows stop advertising themselves on the next successful observation.
  */
 internal class FeedNewPostsTracker {
     private var initialized = false
     private var latest: Instant? = null
     private var idsAtLatest: Set<String> = emptySet()
-    var available: Boolean = false
-        private set
+    private var pending: List<FeedHeadStamp> = emptyList()
+    val available: Boolean get() = pending.isNotEmpty()
+    fun pendingPosts(): List<FeedHeadStamp> = pending.toList()
 
-    fun observe(head: List<FeedHeadStamp>): Boolean {
+    fun observe(head: List<FeedHeadStamp>, shownIds: Set<String> = emptySet()): Boolean {
         if (!initialized) {
             initialized = true
             latest = head.maxOfOrNull { it.at }
             idsAtLatest = head.filter { it.at == latest }.map { it.id }.toSet()
             return false
         }
-        if (head.any { row -> latest?.let { row.at > it || row.at == it && row.id !in idsAtLatest } ?: true }) available = true
+        pending = head.distinctBy { it.id }.filter { newer(it) && it.id !in shownIds }.take(5)
         return available
     }
 
-    fun refreshed() { initialized = false; latest = null; idsAtLatest = emptySet(); available = false }
+    private fun newer(row: FeedHeadStamp): Boolean = latest?.let {
+        row.at > it || row.at == it && row.id !in idsAtLatest
+    } ?: true
+
+    /** Acknowledge only a successful, authorized read, including rows removed since polling. */
+    fun acknowledge(attempted: List<FeedHeadStamp>) {
+        val newest = attempted.maxOfOrNull { it.at } ?: return
+        val previous = latest
+        if (previous == null || newest > previous) { latest = newest; idsAtLatest = emptySet() }
+        idsAtLatest = idsAtLatest + attempted.filter { it.at == latest }.map { it.id }
+        initialized = true
+        pending = pending.filter { newer(it) }
+    }
+
+    fun refreshed() { initialized = false; latest = null; idsAtLatest = emptySet(); pending = emptyList() }
+}
+
+/** Insert the confirmed arrivals on intent, preserving the ranked tail and stable item IDs. */
+internal fun mergeNewFeedPosts(current: List<StagingFeedPost>, fresh: List<StagingFeedPost>): List<StagingFeedPost> {
+    val additions = fresh.distinctBy { it.id }.filterNot { row -> current.any { it.id == row.id } }
+    return additions + current
 }
 
 internal data class FeedReadScope(val accountId: String?, val mode: String, val refreshVersion: Int) {

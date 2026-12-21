@@ -27,14 +27,17 @@ class NativePostsClient(private val auth: StagingAuthClient) {
         return auth.account?.id?.takeIf(uuid::matches) ?: throw AuthRequestException("Sign in to manage posts.")
     }
 
-    private suspend fun request(url: String, method: String, body: JSONObject? = null, rest: Boolean = false): String {
+    private suspend fun request(url: String, method: String, body: JSONObject? = null, rest: Boolean = false,
+        expectedOwner: String? = null, atomicMedia: Boolean = false): String {
         val token = auth.accessTokenForStagingRead()
+        if(expectedOwner!=null&&auth.account?.id!=expectedOwner)throw kotlinx.coroutines.CancellationException("Post account changed")
         return withContext(Dispatchers.IO) {
             val builder = Request.Builder().url(url)
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "application/json")
                 .header("Cache-Control", "no-store")
             if (rest) builder.header("apikey", auth.publicKeyForRead())
+            if (atomicMedia) builder.header("X-SautiLink-Publish-Protocol", "atomic-media-v1")
             val data = body?.toString()?.toRequestBody("application/json".toMediaType())
             when (method) {
                 "POST" -> builder.post(data ?: "{}".toRequestBody("application/json".toMediaType()))
@@ -43,6 +46,7 @@ class NativePostsClient(private val auth: StagingAuthClient) {
                 else -> builder.get()
             }
             try {
+                if(expectedOwner!=null&&auth.account?.id!=expectedOwner)throw kotlinx.coroutines.CancellationException("Post account changed")
                 http.newCall(builder.build()).execute().use { response ->
                     val text = response.body?.string()?.take(100_000).orEmpty()
                     if (!response.isSuccessful) {
@@ -57,7 +61,8 @@ class NativePostsClient(private val auth: StagingAuthClient) {
                     }
                     text
                 }
-            } catch (e: AuthRequestException) { throw e }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: AuthRequestException) { throw e }
             catch (_: Exception) { throw AuthRequestException("Could not connect to the post service.") }
         }
     }
@@ -70,8 +75,9 @@ class NativePostsClient(private val auth: StagingAuthClient) {
     }
 
     suspend fun create(body: String, visibility: String = "public", replyAccess: String = "everyone",
-        media: List<NativeReadyMedia> = emptyList(), audio: com.sautilink.nativeapp.feature.music.NativeAudioSelection? = null): String {
-        accountId()
+        media: List<NativeReadyMedia> = emptyList(), audio: com.sautilink.nativeapp.feature.music.NativeAudioSelection? = null,
+        collaboratorId: String? = null, clientRequestId: String? = null): String {
+        val publishingOwner=accountId()
         if (visibility !in setOf("public", "followers") || replyAccess !in setOf("everyone", "following"))
             throw AuthRequestException("Invalid audience or comment setting.")
         if (media.size > NativePostMediaPolicy.MAX_ATTACHMENTS || media.any { !uuid.matches(it.id) || it.altText.length > 1000 })
@@ -81,7 +87,15 @@ class NativePostsClient(private val auth: StagingAuthClient) {
         val data = JSONObject().put("body", validBody(body, media.size + if (audio != null) 1 else 0)).put("visibility", visibility)
             .put("reply_access", replyAccess).put("media", mediaPayload)
         if (audio != null) data.put("audio", audio.json())
-        val payload = JSONObject(request("${auth.backend.siteOrigin}/api/sauti", "POST", data))
+        if (collaboratorId != null) {
+            if (!uuid.matches(collaboratorId) || clientRequestId == null || !uuid.matches(clientRequestId))
+                throw AuthRequestException("Choose a valid collaborator before publishing.")
+            data.put("collaborator_id", collaboratorId).put("client_request_id", clientRequestId)
+        }
+        val payload = JSONObject(request("${auth.backend.siteOrigin}/api/sauti", "POST", data,
+            expectedOwner=if(collaboratorId!=null||media.isNotEmpty())publishingOwner else null,
+            atomicMedia=collaboratorId==null&&media.isNotEmpty()))
+        if((collaboratorId!=null||media.isNotEmpty())&&auth.account?.id!=publishingOwner)throw kotlinx.coroutines.CancellationException("Post account changed")
         val id = payload.optJSONObject("data")?.optJSONObject("post")?.optString("id").orEmpty()
         if (!payload.optBoolean("ok") || !uuid.matches(id)) throw AuthRequestException("Publishing could not be confirmed.")
         return id

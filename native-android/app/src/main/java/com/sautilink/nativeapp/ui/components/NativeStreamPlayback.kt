@@ -290,7 +290,7 @@ internal class NativeHlsGrantRegistry(private val maxGrants: Int = 8,
     constructor(now: () -> Long) : this(8, now)
     private data class Grant(val expiry: Long, val cacheKey: String?, val bootstrap: NativePlaybackBootstrap?)
     private val grants = linkedMapOf<String, Grant>()
-    init { require(maxGrants in 1..8) }
+    init { require(maxGrants in 1..64) }
     @Synchronized fun authorize(source: NativeVideoSource) {
         val prefix = source.gatewayPrefix ?: return
         val expiry = source.expiresAtMillis ?: return
@@ -467,20 +467,30 @@ private val playbackMetadataClient = nativePlaybackHttpClient.newBuilder().follo
     .connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).callTimeout(10, TimeUnit.SECONDS)
     .cache(null).build()
 
+/** Only offscreen processing candidates retry MP4 descriptors. Healthy visible
+ * playback and an explicit gateway fallback never switch source automatically. */
+internal fun nativeProcessingRefreshDelay(offscreen: Boolean, hls: Boolean, gatewayFallback: Boolean, attempt: Int): Long? =
+    if (!offscreen || hls || gatewayFallback) null else when (attempt) {
+        0 -> 20_000L
+        1 -> 40_000L
+        2 -> 80_000L
+        else -> null
+    }
+
 /** Only foreground/current media obtains a grant. Refresh before expiry retains the same
  * player, position, speed and explicit pause intent. Stale account/content work is discarded.
  */
 @Composable
 internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: String?, metadataPath: String?,
     enabled: Boolean, fallbackPath: String? = null, retainedRead: NativePlaybackRead? = null,
-    metadataPermit: Semaphore? = null, keepReturnBootstrap: Boolean = false): NativePlaybackRead {
+    metadataPermit: Semaphore? = null, keepReturnBootstrap: Boolean = false, refreshProcessing: Boolean = false): NativePlaybackRead {
     val account = auth.account?.id
     val descriptorWindow = LocalNativePlaybackDescriptorWindow.current
     val latestEnabled by rememberUpdatedState(enabled)
     val state = remember(auth, account, mediaId, metadataPath, retainedRead) {
         retainedRead?.takeIf { it.ownerId == null || it.ownerId == account } ?: NativePlaybackRead()
     }
-    LaunchedEffect(auth, account, mediaId, metadataPath, enabled, state, state.attempt, keepReturnBootstrap, descriptorWindow) {
+    LaunchedEffect(auth, account, mediaId, metadataPath, enabled, state, state.attempt, keepReturnBootstrap, descriptorWindow, refreshProcessing) {
         if (!enabled || account == null || mediaId == null || metadataPath == null) return@LaunchedEffect
         val requestAttempt = state.attempt
         require(trustedPlaybackMetadataPath(metadataPath))
@@ -488,6 +498,7 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
         if (state.source?.expiresAtMillis?.let { it <= System.currentTimeMillis() } == true) state.source = null
         state.loading = state.source == null
         var mayReuse = true
+        var processingAttempts = 0
         while (true) {
             try {
                 NativeVideoStartupProbe.mark(mediaId, NativeVideoStartupStage.TOKEN_BEGIN)
@@ -500,7 +511,8 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                     // Returning to this mounted player (or the next Story's
                     // bounded handoff) must not replace a healthy live source.
                     // Fresh players have no read/source and still reauthorize.
-                    if (waitForNativePlaybackResume(state, account, mediaId, auth.mediaOrigin, metadataPath,
+                    if (!(refreshProcessing && state.source?.hls == false && state.gatewayFallbackPath == null) &&
+                        waitForNativePlaybackResume(state, account, mediaId, auth.mediaOrigin, metadataPath,
                             token, System.currentTimeMillis(), current = {
                                 auth.account?.id == account && latestEnabled && state.attempt == requestAttempt
                             })) continue
@@ -527,7 +539,7 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                     return NativeResolvedPlayback(descriptor, System.currentTimeMillis())
                 }
                 suspend fun resolveSharedMetadata() = descriptorWindow?.resolve(account, auth.mediaOrigin, metadataPath, token,
-                        allowCached = requestAttempt == 0, current = {
+                        allowCached = requestAttempt == 0 && !(refreshProcessing && state.source?.hls == false && state.gatewayFallbackPath == null), current = {
                             auth.account?.id == account && latestEnabled && state.attempt == requestAttempt
                         }, load = ::resolveMetadata) ?: resolveMetadata()
                 // A speculative resolver waits for its own permit BEFORE taking
@@ -550,10 +562,16 @@ internal fun rememberNativePlaybackSource(auth: StagingAuthClient, mediaId: Stri
                 state.resolvedAtMillis = resolved.resolvedAtMillis
                 state.loading = false
                 state.failure = false
-                NativeVideoStartupProbe.mark(mediaId, NativeVideoStartupStage.DESCRIPTOR_READY)
-                // Processing MP4s are reconsidered only on a new view; do not interrupt a
-                // healthy old video while its background Stream migration completes.
-                if (!source.hls) return@LaunchedEffect
+                NativeVideoStartupProbe.mark(mediaId, NativeVideoStartupStage.DESCRIPTOR_READY,
+                    if (source.hls) NativeVideoStartupRequest.MANIFEST else NativeVideoStartupRequest.MP4)
+                // The visible player's default remains stable. Only unviewed
+                // lookahead can discover that background Stream processing finished.
+                if (!source.hls) {
+                    val retryDelay = nativeProcessingRefreshDelay(refreshProcessing, false, state.gatewayFallbackPath != null, processingAttempts++)
+                        ?: return@LaunchedEffect
+                    delay(retryDelay)
+                    continue
+                }
                 delay(nativePlaybackRefreshDelay(source.expiresAtMillis ?: 0L, token, System.currentTimeMillis()))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {

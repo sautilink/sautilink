@@ -40,8 +40,8 @@ internal fun nativeVideoReplayIdentity(identity: String): NativeVideoReplayIdent
     if (uri.scheme != "https" || uri.host !in setOf("sautilink.com", "test.sautilink.com") ||
         uri.port != -1 || uri.userInfo != null || uri.rawQuery != null || uri.fragment != null) return null
     val uuid = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
-    val match = Regex("/api/sauti-media/($uuid)/hls/($uuid)/s_[A-Za-z0-9_-]{43}").matchEntire(uri.rawPath) ?: return null
-    NativeVideoReplayIdentity("${uri.scheme}://${uri.host}/api/sauti-media/${match.groupValues[1]}", match.groupValues[2])
+    val match = Regex("/api/(sauti-media|stories)/($uuid)/hls/($uuid)/s_[A-Za-z0-9_-]{43}").matchEntire(uri.rawPath) ?: return null
+    NativeVideoReplayIdentity("${uri.scheme}://${uri.host}/api/${match.groupValues[1]}/${match.groupValues[2]}", match.groupValues[3])
 }.getOrNull()
 
 /** Replay stores contain HLS bytes only. Authorization remains with EACH new
@@ -77,7 +77,7 @@ internal class NativeVideoReplayPool(
         val diagnosticEpoch: Long = NativeVideoReplayProbe.nextEpoch())
 
     init {
-        require(maxStores in 1..16 && maxBytes in maxStores.toLong()..64L * 1024 * 1024)
+        require(maxStores in 1..64 && maxBytes in maxStores.toLong()..64L * 1024 * 1024)
         require(idleTtlMillis in 1L..300_000L)
         NativeVideoReplayProbe.mark(NativeVideoReplayStage.POOL_CREATE,
             ownerEpoch = diagnosticOwnerEpoch, poolEpoch = diagnosticEpoch)
@@ -297,7 +297,7 @@ internal class NativeVideoReplayOwner(context: Context, private val authOwner: A
         if (previous != null) previous.pool.closeFor(if (!previous.scope.matches(candidate))
             NativeVideoReplayReason.CREDENTIAL_ROTATION else NativeVideoReplayReason.OWNER_CLEAR)
         return NativeVideoReplayBinding(NativeVideoReplayPool(context, candidate, sessionActive,
-            maxStores = if (context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) 8 else 16,
+            maxStores = 64,
             idleTtlMillis = 300_000L, diagnosticOwnerEpoch = diagnosticEpoch), candidate).also { binding = it }
     }
     @Synchronized fun clear(reason: NativeVideoReplayReason = NativeVideoReplayReason.OWNER_CLEAR) { binding?.pool?.closeFor(reason); binding = null }

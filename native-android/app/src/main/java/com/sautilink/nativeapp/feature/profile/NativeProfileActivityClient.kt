@@ -93,6 +93,8 @@ internal class NativeProfileActivityClient(private val auth: StagingAuthClient) 
                     verified = author.optBoolean("is_verified"),
                     badgeType = author.optString("verification_badge_type", "standard"),
                     audio = com.sautilink.nativeapp.feature.music.NativeAudioSelection.from(p.optJSONObject("audio_selection")),
+                    creators = com.sautilink.nativeapp.feature.collaboration.parseCollaborationCreators(p,author),
+                    hasCollaboration = p.optJSONArray("creators")?.length()==2 || p.optBoolean("has_collaboration"),
                     body = p.optString("body").takeUnless { it == "null" }.orEmpty(),
                     postedAt = p.optString("created_at"),
                     likes = p.optInt("like_count").coerceAtLeast(0),
@@ -148,7 +150,9 @@ internal data class ProfileActivityEntry(
     val body: String, val postedAt: String, val likes: Int, val comments: Int,
     val reposts: Int, val liked: Boolean, val saved: Boolean, val reposted: Boolean,
     val pinned: Boolean, val media: List<FeedMedia>, val isComment: Boolean = false,
-    val audio: com.sautilink.nativeapp.feature.music.NativeAudioSelection? = null
+    val audio: com.sautilink.nativeapp.feature.music.NativeAudioSelection? = null,
+    val creators: List<com.sautilink.nativeapp.feature.collaboration.NativePostCreator> = emptyList(),
+    val hasCollaboration: Boolean = false
 )
 internal data class ProfileHashtag(val label: String, val count: Int)
 internal data class ProfileActivityFeed(val entries: List<ProfileActivityEntry>, val hashtags: List<ProfileHashtag>)

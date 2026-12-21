@@ -1,5 +1,8 @@
 package com.sautilink.nativeapp.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
@@ -36,6 +39,7 @@ internal fun shortsPreloadEligible(foreground: Boolean, online: Boolean, autopla
 internal enum class ShortsPreloadTarget { NONE, RETAIN_CURRENT, RETAIN_SOURCE, LOAD_NEXT }
 
 internal const val NATIVE_VIDEO_LOOKAHEAD = 5
+internal const val NATIVE_VIDEO_READY_AHEAD = 50
 internal const val NATIVE_VIDEO_RETAIN_BEHIND = 2
 
 internal fun videoHistoryDeadline(expiresAtMillis: Long, wallNow: Long, elapsedNow: Long): Long =
@@ -63,6 +67,31 @@ internal fun videoPreloadTarget(index: Int, current: Int, next: Set<Int>, permit
     else -> ShortsPreloadTarget.NONE
 }
 
+/** Five nearby clips retain sample queues. Farther clips warm sequentially,
+ * then retain only their parsed source; their startup bytes stay in disk LRU. */
+internal fun videoReadyTarget(index: Int, current: Int, next: Set<Int>, permitted: Boolean,
+    retainCurrent: Boolean, closed: Boolean, completed: Set<Int>, incoming: Int?, history: Set<Int>,
+    sourceOnlyFuture: Set<Int> = emptySet(), started: Set<Int> = emptySet()): ShortsPreloadTarget {
+    val near = videoPreloadTarget(index,current,next,permitted,retainCurrent,closed,completed,incoming,history)
+    // A VOD segment can contain far more than the requested two seconds.
+    // Keep the closest two queues in RAM; other completed startups keep their
+    // timeline and disk bytes, leaving room for the next preload to finish.
+    if (!closed && index != incoming && index > current && (index > current.toLong()+2L || index in sourceOnlyFuture) && index in completed && index in next &&
+        index.toLong() <= current.toLong()+NATIVE_VIDEO_READY_AHEAD) return ShortsPreloadTarget.RETAIN_SOURCE
+    // A temporary foreground-buffer dip pauses an admitted period rather than
+    // clearing it. Clearing here cancels a partially read HLS segment, so every
+    // subsequent buffer fluctuation can make the same future clip start over.
+    // Cold sources remain NONE; explicit opt-out removes all future items.
+    if (!closed && !permitted && incoming == null && index in started && index in next && index > current &&
+        index.toLong() <= current.toLong()+NATIVE_VIDEO_READY_AHEAD) return ShortsPreloadTarget.RETAIN_CURRENT
+    if (near != ShortsPreloadTarget.NONE || closed || index.toLong() <= current.toLong() + NATIVE_VIDEO_LOOKAHEAD ||
+        index !in next || index.toLong() > current.toLong() + NATIVE_VIDEO_READY_AHEAD) return near
+    if (index in completed) return ShortsPreloadTarget.RETAIN_SOURCE
+    val nearReady = next.filter { it <= current.toLong() + NATIVE_VIDEO_LOOKAHEAD }.all { it in completed }
+    val firstCold = next.filter { it > current.toLong() + NATIVE_VIDEO_LOOKAHEAD && it !in completed }.minOrNull()
+    return if (permitted && nearReady && index == firstCold) ShortsPreloadTarget.LOAD_NEXT else ShortsPreloadTarget.NONE
+}
+
 internal fun shortsPreloadTarget(index: Int, current: Int, next: Int?, permitted: Boolean,
     retainCurrent: Boolean, closed: Boolean): ShortsPreloadTarget = when {
     closed -> ShortsPreloadTarget.NONE
@@ -81,14 +110,17 @@ internal fun videoDeviceStressed(context: Context): Boolean {
         power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
 }
 
-/** One visible decoder and a moving five-source, sequential Media3 preload queue.
+/** One visible decoder, five nearby sample queues and fifty sequential startup sources.
  * Media3 shares its allocator, bandwidth meter and renderers with the visible
  * player. It never creates an offscreen playing/muted decoder. Signed grants
  * remain memory-only and every data source uses the normal authorization path.
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal class NativeShortsPreloading(context: Context, resources: NativeVideoPlaybackResources,
-    createPlayer: Boolean = true, initialQuality: String = "auto", onPreloadCompleted: (String) -> Unit = {}) : Closeable {
+    createPlayer: Boolean = true, initialQuality: String = "auto", startupBufferBytes: Int? = null,
+    private val elapsedNow: () -> Long = SystemClock::elapsedRealtime,
+    private val wallNow: () -> Long = System::currentTimeMillis,
+    onPreloadCompleted: (String) -> Unit = {}) : Closeable {
     @Volatile private var qualityPreference = NativeVideoQualityPolicy.normalizePreference(initialQuality)
     fun qualityAligned(preference: String): Boolean =
         qualityPreference == NativeVideoQualityPolicy.normalizePreference(preference) && qualityPreference != "data-saver"
@@ -106,14 +138,26 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
 
     private var currentIndex = 0
     private var nextIndices: Set<Int> = emptySet()
-    private var permitted = false
+    @Volatile private var permitted = false
     private var historyPermitted = false
-    private var closed = false
+    @Volatile private var closed = false
     private var retainCurrent = false
     private var keepPreparedNext = false
     private val completed = mutableSetOf<String>()
+    private val started = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    private var preparedPositions by mutableStateOf(emptySet<Int>())
+    fun metadataReadLimit(current: Int): Int = videoMetadataReadCount(preparedPositions.count {
+        it > current && it.toLong() <= current.toLong()+NATIVE_VIDEO_READY_AHEAD
+    })
+    private fun publishReadiness() { preparedPositions = items.filterKeys { it in completed }.values.map { it.second }.toSet() }
+    private fun clearCompleted() { completed.clear(); started.clear(); preparedPositions = emptySet() }
+    private val sourceOnlyFuture = mutableSetOf<String>()
+    private val pressurePending = java.util.concurrent.atomic.AtomicBoolean()
+    private var releasedStartupQueues = 0
+    internal fun releasedStartupQueuesForTest(): Int = releasedStartupQueues
     private val historyPrepared = mutableSetOf<String>()
     private val historyDeadlines = mutableMapOf<String, Long>()
+    private val sourceExpiries = mutableMapOf<String, Long>()
     private val sourceGenerations = mutableMapOf<String, String?>()
     private val failedUntil = linkedMapOf<String, Long>()
     private val historyHandler = Handler(Looper.getMainLooper())
@@ -132,7 +176,10 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
             // Keep only the parsed HLS source/timeline. SOURCE_PREPARED stops
             // before createPeriod, so history never warms tracks or samples.
             ShortsPreloadTarget.RETAIN_SOURCE -> DefaultPreloadManager.PreloadStatus.PRELOAD_STATUS_SOURCE_PREPARED
-            ShortsPreloadTarget.LOAD_NEXT -> DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(2_000L)
+            ShortsPreloadTarget.LOAD_NEXT -> {
+                started += index
+                DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(2_000L)
+            }
             ShortsPreloadTarget.NONE -> DefaultPreloadManager.PreloadStatus.PRELOAD_STATUS_NOT_PRELOADED
         }
     }
@@ -140,14 +187,30 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         .setTrackSelectorFactory { trackContext -> NativePreloadTrackSelector(trackContext) { qualityPreference } }
         .setMediaSourceFactory(DefaultMediaSourceFactory(resources.dataSourceFactory))
         .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(context))
-        .setLoadControl(DefaultLoadControl.Builder()
+        .setLoadControl(NativePreloadBudgetLoadControl(DefaultLoadControl.Builder()
             .setBufferDurationsMs(3_000, 15_000, 350, 1_500)
             .setBackBuffer(5_000, true)
-            .setPlayerTargetBufferBytes("preload", 6 * 1_024 * 1_024)
-            .build())
+            .setPlayerTargetBufferBytes("preload", startupBufferBytes?.also { require(it in 64*1024..24*1024*1024) }
+                ?: (if ((context.getSystemService(ActivityManager::class.java)?.memoryClass ?: 128) <= 192) 12 else 24) * 1_024 * 1_024)
+            .build(), ::notifyBudgetPressure))
     private val manager = builder.build()
     private val ownedPlayer: ExoPlayer? = if (createPlayer) builder.buildExoPlayer() else null
     val player: ExoPlayer get() = checkNotNull(ownedPlayer)
+    private fun notifyBudgetPressure() {
+        if (pressurePending.compareAndSet(false,true)) historyHandler.post {
+            if (!closed) {
+                val release=items.entries.filter { (id,entry) -> entry.second > currentIndex && entry.second.toLong() <= currentIndex.toLong()+2L &&
+                    entry.second != incomingHandoffIndex && id in completed && id !in sourceOnlyFuture }
+                    .maxByOrNull { it.value.second }?.key
+                if (release != null) {
+                    sourceOnlyFuture += release
+                    releasedStartupQueues++
+                    manager.invalidate()
+                    pressurePending.set(false)
+                }
+            }
+        }
+    }
     init {
         manager.addListener(object : PreloadManagerListener {
             override fun onError(error: PreloadException) {
@@ -160,9 +223,16 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
                 // TRACKS_SELECTED also emits onCompleted. Retaining a partial
                 // incoming period must not advertise it as two seconds loaded.
                 if (targetFor(index) == ShortsPreloadTarget.LOAD_NEXT) {
-                    completed += mediaItem.mediaId
-                    NativeVideoStartupProbe.mark(mediaItem.mediaId, NativeVideoStartupStage.PRELOAD_READY)
-                    onPreloadCompleted(mediaItem.mediaId)
+                    val firstCompletion = completed.add(mediaItem.mediaId)
+                    pressurePending.set(false)
+                    if (firstCompletion) {
+                        publishReadiness()
+                        NativeVideoStartupProbe.mark(mediaItem.mediaId, NativeVideoStartupStage.PRELOAD_READY)
+                        onPreloadCompleted(mediaItem.mediaId)
+                    }
+                    // Re-evaluate the next far startup only after this one is
+                    // complete. Its queues then shrink to SOURCE_PREPARED.
+                    if (firstCompletion) historyHandler.post { if (!closed) manager.invalidate() }
                 } else if (targetFor(index) == ShortsPreloadTarget.RETAIN_SOURCE) {
                     historyPrepared += mediaItem.mediaId
                 }
@@ -172,12 +242,14 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
 
     private fun targetFor(index: Int): ShortsPreloadTarget {
         val prepared = if (keepPreparedNext) items.values.filter { it.first.mediaId in completed }.map { it.second }.toSet() else emptySet()
-        val now = SystemClock.elapsedRealtime()
+        val now = elapsedNow()
         val previous = items.values.filter { (item, position) ->
             videoHistorySourceEligible(position,currentIndex,ownedPlayer != null && keepPreparedNext && retainCurrent,
                 historyPermitted,item.mediaId in historyPrepared,now,historyDeadlines[item.mediaId] ?: 0L)
         }.map { it.second }.toSet()
-        return videoPreloadTarget(index, currentIndex, nextIndices, permitted, retainCurrent, closed, prepared, incomingHandoffIndex, previous)
+        val presentNext = nextIndices.intersect(items.values.map { it.second }.toSet())
+        val released=items.filterKeys { it in sourceOnlyFuture }.values.map { it.second }.toSet()
+        return videoReadyTarget(index, currentIndex, presentNext, permitted, retainCurrent, closed, prepared, incomingHandoffIndex, previous,released,started)
     }
 
     internal fun hasPreparedHistorySource(mediaId: String): Boolean =
@@ -186,7 +258,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
     private fun scheduleHistoryExpiry() {
         historyHandler.removeCallbacks(expireHistory)
         if (closed || !keepPreparedNext || !retainCurrent) return
-        val now = SystemClock.elapsedRealtime()
+        val now = elapsedNow()
         val deadline = items.values.filter { it.second < currentIndex }.mapNotNull { historyDeadlines[it.first.mediaId] }
             .filter { it > now }.minOrNull() ?: return
         historyHandler.postDelayed(expireHistory,deadline-now)
@@ -200,7 +272,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
     }
 
     private fun removePastSources(expiredOnly: Boolean) {
-        val now = SystemClock.elapsedRealtime()
+        val now = elapsedNow()
         val playing = ownedPlayer?.currentMediaItem?.mediaId
         items.filter { (id, entry) -> entry.second < currentIndex && id != playing &&
             (!expiredOnly || (historyDeadlines[id] ?: 0L) <= now) }.keys.toList().forEach(::removeSource)
@@ -212,15 +284,16 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         failedUntil.remove(source.mediaId)
         val existing = items[source.mediaId]
         val item = if (existing?.first?.localConfiguration?.uri?.toString() == source.url && sourceGenerations[source.mediaId] == source.cacheKey) existing.first else {
-            existing?.let { completed.remove(it.first.mediaId); historyPrepared.remove(it.first.mediaId); manager.remove(it.first) }
+            existing?.let { removeSource(it.first.mediaId) }
             // The private tag distinguishes late completions even if an updated
             // generation happens to retain the same ID and capability URI.
             MediaItem.Builder().setMediaId(source.mediaId).setUri(source.url).setTag(Any())
                 .setMimeType(MimeTypes.APPLICATION_M3U8).build().also {
                     items[source.mediaId] = it to index
                     sourceGenerations[source.mediaId] = source.cacheKey
+                    sourceExpiries[source.mediaId] = source.expiresAtMillis ?: 0L
                     historyDeadlines[source.mediaId] = videoHistoryDeadline(source.expiresAtMillis ?: 0L,
-                        System.currentTimeMillis(),SystemClock.elapsedRealtime())
+                        wallNow(),elapsedNow())
                     manager.add(it, index)
                 }
         }
@@ -246,7 +319,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
             removePastSources(expiredOnly=false)
             retainCurrent = false
             keepPreparedNext = false
-            completed.clear()
+            clearCompleted()
             historyPrepared.clear()
             pendingUpdate = null
             incomingHandoffIndex = null
@@ -288,7 +361,11 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         // that fact even when speculative network loading is currently disabled.
         player.currentMediaItem?.mediaId?.takeIf { it != source.mediaId && items.containsKey(it) }?.let {
             historyPrepared += it
+            // Refresh history when leaving a watched source, not when it was
+            // speculatively prepared. Its signed grant still caps retention.
+            historyDeadlines[it] = videoHistoryDeadline(sourceExpiries[it] ?: 0L,wallNow(),elapsedNow())
         }
+        historyDeadlines[source.mediaId] = videoHistoryDeadline(source.expiresAtMillis ?: 0L,wallNow(),elapsedNow())
         retainCurrent = true
         // A cold source attached directly to the player has never latched
         // PreloadMediaSource's preload ownership. Prime this selected source
@@ -303,7 +380,7 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         // transfers them to the visible player; the next clip alone may load.
         val waiting = pendingUpdate?.takeIf { it.current == index }
         pendingUpdate = null
-        val future = waiting?.next ?: desiredNext.filter { it.first > index && it.first <= index + NATIVE_VIDEO_LOOKAHEAD }
+        val future = waiting?.next ?: desiredNext.filter { it.first > index && it.first <= index + NATIVE_VIDEO_READY_AHEAD }
         applyUpdate(index, future, waiting?.allow ?: false)
         return true
     }
@@ -323,16 +400,18 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         check(ownedPlayer == null)
         retainCurrent = false
         keepPreparedNext = retainPrepared
-        if (!retainPrepared) completed.clear()
+        if (!retainPrepared) clearCompleted()
         applyUpdate(current, next, allow)
     }
 
     private fun applyUpdate(current: Int, next: List<Pair<Int, NativeVideoSource>>, allow: Boolean) {
         incomingHandoffIndex = null
+        if (current != currentIndex) sourceOnlyFuture.removeAll { id -> items[id]?.second?.let { it in current+1..current+2 } == true }
+        pressurePending.set(false)
         currentIndex = current
         removePastSources(expiredOnly=true)
-        val bounded = next.filter { it.first > current && it.first <= current + NATIVE_VIDEO_LOOKAHEAD }
-            .distinctBy { it.first }.distinctBy { it.second.mediaId }.take(NATIVE_VIDEO_LOOKAHEAD)
+        val bounded = next.filter { it.first > current && it.first.toLong() <= current.toLong() + NATIVE_VIDEO_READY_AHEAD }
+            .distinctBy { it.first }.distinctBy { it.second.mediaId }.take(NATIVE_VIDEO_READY_AHEAD)
         desiredNext = bounded
         nextIndices = bounded.map { it.first }.toSet()
         historyPermitted = allow
@@ -345,15 +424,17 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
     }
 
     private fun trim(current: Int) {
-        val remove = items.filterValues { it.second !in current - NATIVE_VIDEO_RETAIN_BEHIND..current + NATIVE_VIDEO_LOOKAHEAD }.keys.toList()
+        val remove = items.filterValues { it.second.toLong() !in current.toLong() - NATIVE_VIDEO_RETAIN_BEHIND..current.toLong() + NATIVE_VIDEO_READY_AHEAD }.keys.toList()
         remove.forEach(::removeSource)
-        while (items.size > 8) removeSource(items.keys.first())
+        while (items.size > NATIVE_VIDEO_READY_AHEAD + NATIVE_VIDEO_RETAIN_BEHIND + 1) removeSource(items.keys.first())
     }
 
     private fun removeSource(id: String) {
-        items.remove(id)?.let { completed.remove(id); historyPrepared.remove(id); manager.remove(it.first) }
+        sourceOnlyFuture.remove(id)
+        items.remove(id)?.let { started.remove(it.second); if (completed.remove(id)) publishReadiness(); historyPrepared.remove(id); manager.remove(it.first) }
         historyDeadlines.remove(id)
         sourceGenerations.remove(id)
+        sourceExpiries.remove(id)
     }
 
     override fun close() {
@@ -365,10 +446,13 @@ internal class NativeShortsPreloading(context: Context, resources: NativeVideoPl
         ownedPlayer?.release()
         manager.release()
         items.clear()
-        completed.clear()
+        clearCompleted()
+        started.clear()
+        sourceOnlyFuture.clear()
         historyPrepared.clear()
         historyDeadlines.clear()
         sourceGenerations.clear()
+        sourceExpiries.clear()
         failedUntil.clear()
         pendingUpdate = null
         incomingHandoffIndex = null

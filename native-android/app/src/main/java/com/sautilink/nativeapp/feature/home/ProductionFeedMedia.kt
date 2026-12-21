@@ -420,7 +420,8 @@ private fun InlineFeedVideo(
             while (isCurrent && visibleFraction >= .58f && lifecycleState.isAtLeast(Lifecycle.State.STARTED)) {
                 lookahead.report(FeedVideoHealth(media.id,
                     player?.isPlaying == true && !manualPaused && !overlayBlocked,
-                    player?.totalBufferedDuration ?: 0L, quality == "auto", android.os.SystemClock.elapsedRealtime(), manualPaused))
+                    player?.totalBufferedDuration ?: 0L, quality == "auto", android.os.SystemClock.elapsedRealtime(), manualPaused,
+                    player?.duration ?: 0L, player?.bufferedPercentage == 100))
                 kotlinx.coroutines.delay(500L)
             }
         } finally { lookahead.clear(media.id) }

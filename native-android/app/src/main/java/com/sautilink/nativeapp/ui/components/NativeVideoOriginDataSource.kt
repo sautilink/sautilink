@@ -23,6 +23,7 @@ internal val nativePlaybackHttpClient by lazy {
 internal fun nativeVideoPlaybackResources(context: Context, mediaOrigin: String, token: String,
     authorizationToken: () -> String? = { token },
     replay: NativeVideoReplayBinding? = null,
+    maxHlsGrants: Int = 8,
     sessionActive: () -> Boolean): NativeVideoPlaybackResources {
     val credentialed = nativePlaybackHttpClient.newBuilder().addInterceptor { chain ->
         val request = chain.request()
@@ -34,7 +35,7 @@ internal fun nativeVideoPlaybackResources(context: Context, mediaOrigin: String,
     }.build()
     val authorized = OkHttpDataSource.Factory(credentialed)
     val pins = NativeVideoRepresentationPins()
-    val grants = NativeHlsGrantRegistry()
+    val grants = NativeHlsGrantRegistry(maxHlsGrants)
     val routed = NativeVideoOriginDataSourceFactory(mediaOrigin, NativeVideoDataSourceFactory(authorized, pins::retains), authorized, grants)
     return NativeVideoPlaybackResources(context, routed, sessionActive, representationPins = pins, hlsGrants = grants, replay = replay)
 }

@@ -48,6 +48,7 @@ internal fun createShortsPlaybackEngine(
     } else null
     val resources: NativeVideoPlaybackResources = nativeVideoPlaybackResources(
         context, auth.mediaOrigin, initialToken, authorizationToken = authorizationToken, replay = replay,
+        maxHlsGrants = 64,
     ) { accountId != null && auth.account?.id == accountId }
     val preloading: NativeShortsPreloading = try {
         NativeShortsPreloading(context, resources, initialQuality = quality)

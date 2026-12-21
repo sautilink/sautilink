@@ -28,19 +28,20 @@ fun SautiVerificationBadge(
     modifier: Modifier = Modifier,
     size: Dp = 14.dp,
     profileOwner: Boolean = false,
-    interactive: Boolean = true,
+    interactive: Boolean = false,
     onDarkSurface: Boolean? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     if (!verified) return
     val team = badgeType == "team"
     val dark = onDarkSurface ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val art = if (team) R.drawable.sauti_badge_team else if (dark)
         R.drawable.sauti_badge_standard_dark else R.drawable.sauti_badge_standard_light
-    val label = if (!interactive) "Illustrative SautiLink verification artwork" else
-        if (team) "Verified brand or entity profile" else "Verified account"
+    val label = if (team) "Verified brand or entity profile" else "Verified account"
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val target = modifier.size(size).then(if (interactive)
         Modifier.clickable(onClickLabel = "About this verified profile") { showInfo = true }
+        else if (onClick != null) Modifier.clickable(onClickLabel = "Open profile", onClick = onClick)
         else Modifier)
     Image(painter = painterResource(art), contentDescription = label, modifier = target)
     val info = verificationBadgeCopy(team, profileOwner, displayName)

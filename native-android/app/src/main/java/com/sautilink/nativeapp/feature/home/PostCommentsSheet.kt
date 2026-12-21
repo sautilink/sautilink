@@ -88,6 +88,9 @@ internal fun PostCommentsSheet(
     onOpenProfile: ((String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val openCommentProfile: ((String) -> Unit)? = onOpenProfile?.let { open ->
+        { handle -> onDismiss(); open(handle) }
+    }
     // Each breadcrumb is a real social_posts UUID; navigating up stays inside this sheet.
     var trail by rememberSaveable(post.id, stateSaver = commentTrailSaver) { mutableStateOf<List<NativePostComment>>(emptyList()) }
     val parent = trail.lastOrNull()
@@ -269,7 +272,7 @@ internal fun PostCommentsSheet(
                 if (parent != null) {
                     Surface(shape = SautiShape.Card, color = MaterialTheme.colorScheme.primaryContainer) {
                         PostCommentContent(auth, parent, Modifier.padding(12.dp),
-                            enabled = !mutating, maxBodyLines = 2)
+                            enabled = !mutating, onOpenProfile = openCommentProfile, maxBodyLines = 2)
                     }
                 }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState,
@@ -294,7 +297,7 @@ internal fun PostCommentsSheet(
                             modifier = Modifier.fillMaxWidth().padding(start = (indent * 10).dp)
                                 .testTag(if (comment.id == focusedCommentId) "highlighted-comment" else "comment")) {
                             PostCommentContent(auth, comment, Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
-                                enabled = !mutating, onOpenProfile = onOpenProfile,
+                                enabled = !mutating, onOpenProfile = openCommentProfile,
                                 onDelete = if (allowWrite && comment.authorId == signedInUserId)
                                     ({ confirmDelete = comment }) else null,
                                 onEdit = if (allowWrite && comment.authorId == signedInUserId && comment.editCount == 0)

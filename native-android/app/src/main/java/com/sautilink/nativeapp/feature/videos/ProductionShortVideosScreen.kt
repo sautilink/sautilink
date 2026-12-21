@@ -138,7 +138,8 @@ private fun PrepareNextShort(auth: StagingAuthClient, candidates: List<Pair<Int,
             stressed = videoDeviceStressed(context)
             mayPreload = shortsPreloadEligible(true, online, playbackAllowed,
                 player.isPlaying && player.currentMediaItem?.mediaId == currentId,
-                com.sautilink.nativeapp.ui.components.videoPreloadRunway(player.totalBufferedDuration,mayPreload),
+                com.sautilink.nativeapp.ui.components.videoPreloadRunway(player.totalBufferedDuration,mayPreload,
+                    player.duration,player.bufferedPercentage == 100),
                 network.saveData, network.isMetered, network.measuredMbps,
                 stressed, preloading?.qualityAligned(quality) == true)
             if (com.sautilink.nativeapp.ui.components.NativeVideoStartupProbe.observer != null)
@@ -156,8 +157,13 @@ private fun PrepareNextShort(auth: StagingAuthClient, candidates: List<Pair<Int,
     // Keep this latched after startup: swipes must retain their incoming samples.
     val metadataAllowed = viewerStarted && token != null && com.sautilink.nativeapp.ui.components.videoMetadataWarmupEligible(
         foreground, online, playbackAllowed, network.saveData, stressed, denied)
+    var metadataLimit by remember(preloading,index) { mutableIntStateOf(com.sautilink.nativeapp.ui.components.NATIVE_VIDEO_LOOKAHEAD) }
+    val unavailable = candidates.count { (_,id) -> retained[id]?.let { it.failure || it.denied || it.source?.hls == false } == true }
+    val requested = ((preloading?.metadataReadLimit(index) ?: com.sautilink.nativeapp.ui.components.NATIVE_VIDEO_LOOKAHEAD) + unavailable)
+        .coerceAtMost(com.sautilink.nativeapp.ui.components.NATIVE_VIDEO_READY_AHEAD)
+    SideEffect { if (requested > metadataLimit) metadataLimit=requested }
     val reads = com.sautilink.nativeapp.ui.components.rememberVideoLookaheadReads(auth,
-        candidates.map { it.second }, retained, metadataAllowed)
+        candidates.map { it.second }, retained, metadataAllowed, maximum=metadataLimit)
     val sources = reads.mapNotNull { (id, read) ->
         read.source?.takeIf { it.hls && !read.denied }?.let { source ->
             candidates.first { it.second == id }.first to source
@@ -167,7 +173,7 @@ private fun PrepareNextShort(auth: StagingAuthClient, candidates: List<Pair<Int,
         metadataAllowed, quality) {
         preloading?.setQualityPreference(quality)
         sources.forEach { (_, source) ->
-            // The five-source queue may reach this VOD after several seconds.
+            // The sequential startup queue may reach this VOD after several seconds.
             // Keep its already downloaded manifests/init within the same live
             // grant instead of dropping them before the queued clip is opened.
             if (metadataAllowed) source.bootstrap?.retainForLookahead(System.currentTimeMillis())
@@ -245,6 +251,16 @@ private fun ProductionShortVideosBody(
         if (entry == null) viewerSession?.tabPreparation?.snapshot(accountId,initial.clips.firstOrNull()?.mediaId,auth.mediaOrigin) else null
     }
     var clips by remember(auth, auth.account?.id) { mutableStateOf(initial.clips.filterNot { it.post.id in hiddenPosts }) }
+    val collaborationRevisions by com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.revisions.collectAsState()
+    LaunchedEffect(auth.account?.id,collaborationRevisions[com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.key(auth)]) {
+        if((collaborationRevisions[com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.key(auth)]?:0L)==0L)return@LaunchedEffect
+        val ids=clips.map{it.post}.filter{it.hasCollaboration||it.creators.isNotEmpty()}.map{it.id}.distinct()
+        try {
+            val fresh=client.collaborationMetadata(ids).associateBy{it.id}
+            clips=clips.mapNotNull{clip->if(clip.post.id in ids)fresh[clip.post.id]?.let{clip.copy(post=it)} else clip}
+        }catch(e:CancellationException){throw e}catch(_:Exception){}
+    }
+
     var nextOffset by remember(auth, auth.account?.id) { mutableIntStateOf(initial.nextOffset) }
     var hasMore by remember(auth, auth.account?.id) { mutableStateOf(initial.hasMore) }
     var loading by remember(auth, auth.account?.id) { mutableStateOf(auth.account != null && clips.isEmpty()) }
@@ -255,6 +271,7 @@ private fun ProductionShortVideosBody(
     var paginationGeneration by remember(auth) { mutableIntStateOf(0) }
     var reload by remember(auth) { mutableIntStateOf(0) }
     var pageRetry by remember(auth) { mutableIntStateOf(0) }
+    var failedPageRetry by remember(auth, auth.account?.id) { mutableIntStateOf(-1) }
     var token by remember(auth, auth.account?.id) { mutableStateOf<String?>(donated?.read?.bearer ?: tabWarmRead?.bearer) }
     val muted = NativePlaybackPreferences.sessionMuted
     var autoplay by remember { mutableStateOf(preferences.getBoolean("autoplay", true)) }
@@ -371,10 +388,13 @@ private fun ProductionShortVideosBody(
     }
     DisposableEffect(presentations, auth, accountId) {
         onDispose {
-            if (accountId != null && auth.account?.id == accountId && clips.isNotEmpty() && clips.size <= 60) {
-                presentations.save("short-videos", initial.revision,
-                    ShortsReturnPresentation(clips.toList(), nextOffset, hasMore, pager.settledPage, entry?.id))
-            } else if (clips.size > 60) presentations.invalidate("short-videos")
+            if (accountId != null && auth.account?.id == accountId && clips.isNotEmpty()) {
+                val start = (pager.settledPage - 12).coerceAtLeast(0)
+                val tail = clips.drop(start)
+                if (tail.size <= 120) presentations.save("short-videos", initial.revision,
+                    ShortsReturnPresentation(tail, nextOffset, hasMore, pager.settledPage - start, entry?.id))
+                else presentations.invalidate("short-videos") // Never truncate ahead then skip its raw pagination offsets.
+            }
         }
     }
     LaunchedEffect(clips.getOrNull(playbackPage)?.mediaId) {
@@ -390,18 +410,22 @@ private fun ProductionShortVideosBody(
     LaunchedEffect(auth, auth.account?.id, playbackPage, clips.size, nextOffset, hasMore, pageRetry, online, loading, error) {
         val generation = ++paginationGeneration
         paginationLoading = false
-        if (!online || clips.isEmpty() || !hasMore || loading || error != null || playbackPage < clips.lastIndex - 3) return@LaunchedEffect
+        if (!online || clips.isEmpty() || !hasMore || loading || error != null || (paginationError != null && pageRetry == failedPageRetry) ||
+            clips.lastIndex.toLong() - playbackPage > com.sautilink.nativeapp.ui.components.NATIVE_VIDEO_READY_AHEAD) return@LaunchedEffect
         paginationLoading = true
         try {
             val page = client.load("short_videos", nextOffset)
             if (generation != paginationGeneration) return@LaunchedEffect
             clips = (clips + page.posts.toLiveClips().filterNot { it.post.id in hiddenPosts }).distinctBy { it.mediaId }
+            hasMore = page.hasMore && page.nextOffset > nextOffset
             nextOffset = page.nextOffset
-            hasMore = page.hasMore
             paginationError = null
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (e: Exception) {
-            if (generation == paginationGeneration) paginationError = e.message ?: "Could not load more videos."
+            if (generation == paginationGeneration) {
+                failedPageRetry = pageRetry
+                paginationError = e.message ?: "Could not load more videos."
+            }
         } finally {
             if (generation == paginationGeneration) paginationLoading = false
         }
@@ -438,16 +462,16 @@ private fun ProductionShortVideosBody(
         }
     }
     val accessToken = token
-    // Current + five upcoming grants, with two recent entries retained only
+    // Current + fifty upcoming grants, with recent entries retained only
     // within this open viewer and their original owner/credential/deadline.
     // Immutable bytes remain separately bounded by the session replay pool.
     val originRead = remember(auth, accountId, entry?.id) { donated?.read ?: tabWarmRead ?: NativePlaybackRead() }
     val handoff = remember(auth, accountId) { linkedMapOf<String, NativePlaybackRead>().apply {
         entry?.let {put(it.mediaId, originRead)} ?: tabWarmRead?.source?.mediaId?.let { put(it,originRead) }
     } }
-    val upcoming = com.sautilink.nativeapp.ui.components.videoLookaheadIndices(playbackPage, clips.size)
+    val upcoming = com.sautilink.nativeapp.ui.components.videoReadyIndices(playbackPage, clips.size)
         .map { it to clips[it].mediaId }
-    val retainedIds = ((playbackPage - 12).coerceAtLeast(0)..minOf(clips.lastIndex, playbackPage + 5))
+    val retainedIds = ((playbackPage - 12).coerceAtLeast(0)..minOf(clips.lastIndex, playbackPage + com.sautilink.nativeapp.ui.components.NATIVE_VIDEO_READY_AHEAD))
         .mapNotNull { clips.getOrNull(it)?.mediaId }.toSet()
     handoff.keys.toList().filterNot(retainedIds::contains).forEach(handoff::remove)
     val currentRead = clip?.let { handoff.getOrPut(it.mediaId) { NativePlaybackRead() } }
@@ -777,7 +801,7 @@ private fun ProductionShortVideosBody(
             hasError = player.playerError != null)
     }
 
-    val downloadAction = clip?.let { rememberShortVideoDownloadAction(auth, it.mediaId, it.post.id, it.post.authorHandle, it.post.audio) }
+    val downloadAction = clip?.let { rememberShortVideoDownloadAction(auth, it.mediaId, it.post.id, com.sautilink.nativeapp.feature.collaboration.collaborationDownloadLabel(it.post.creators,it.post.authorHandle), it.post.audio) }
     val navClearance = LocalFloatingNavigationPadding.current
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         // Keep full-sized actions below the toolbar when landscape reduces height.
@@ -821,7 +845,7 @@ private fun ProductionShortVideosBody(
                         if (renderedMediaId != item.mediaId && recentFrames[item.mediaId]==null && viewerSession?.recentFrame(item.mediaId)==null &&
                             entry?.takeIf {it.mediaId==item.mediaId}?.poster==null)
                             ShortVideoCover(auth, item.mediaId, Modifier.fillMaxSize())
-                        val downloadVideo = rememberShortVideoDownloadAction(auth, item.mediaId, item.post.id, item.post.authorHandle, item.post.audio)
+                        val downloadVideo = rememberShortVideoDownloadAction(auth, item.mediaId, item.post.id, com.sautilink.nativeapp.feature.collaboration.collaborationDownloadLabel(item.post.creators,item.post.authorHandle), item.post.audio)
                         SautiVideoGestureSurface(Modifier.fillMaxSize(),
                             playbackLabel = if (playbackRequested) "Pause video" else "Play video",
                             onPlayback = {
@@ -961,6 +985,8 @@ private fun ProductionShortVideosBody(
                 }
             })
     }
+    var collaborationOpen by remember(clip?.post?.id){mutableStateOf(false)}
+    if(collaborationOpen)clip?.post?.let{post->com.sautilink.nativeapp.feature.collaboration.CollaborationDialog(auth,post.id,{collaborationOpen=false})}
     if (qualityOpen) ShortsOptionsSheet(speed = playbackSpeed, preference = preference, currentQuality = actualQuality,
         qualities = if (hls) streamQualities.ifEmpty { streamSource?.qualities.orEmpty() }
             else NativeVideoQualityPolicy.availableQualities(metadata),
@@ -969,6 +995,8 @@ private fun ProductionShortVideosBody(
         onQuality = { quality = it; preferences.edit().putString("quality", it).apply() },
         onCaptions = { captionsEnabled = it; preferences.edit().putBoolean("captions", it).apply() },
         onPost = { clip?.post?.id?.let { qualityOpen = false; onOpenPost(it) } },
+        onCollaboration=if(clip?.post?.let{it.hasCollaboration&&(it.authorId==auth.account?.id||it.creators.any{c->!c.masked&&c.id==auth.account?.id})}==true)
+            ({qualityOpen=false;collaborationOpen=true}) else null,
         onDownload = { qualityOpen = false; downloadAction?.invoke() },
         onOffline = {
             qualityOpen = false

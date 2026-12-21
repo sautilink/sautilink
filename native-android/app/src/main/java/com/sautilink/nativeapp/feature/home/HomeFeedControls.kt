@@ -102,6 +102,8 @@ internal fun HomeFeedTabs(mode: String, onSelect: (String) -> Unit, modifier: Mo
 internal fun FeedRefreshContainer(isRefreshing: Boolean, refreshEnabled: Boolean, newPostsAvailable: Boolean,
     onRefresh: () -> Unit, onNewPosts: () -> Unit, modifier: Modifier = Modifier,
     topOverlayPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    loadingNewPosts: Boolean = false, newPostsError: String? = null,
+    newPostsEnabled: Boolean = refreshEnabled,
     content: @Composable () -> Unit) {
     val pullState = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { if (refreshEnabled && !isRefreshing) onRefresh() },
@@ -114,14 +116,24 @@ internal fun FeedRefreshContainer(isRefreshing: Boolean, refreshEnabled: Boolean
         }) {
         content()
         if (newPostsAvailable && !isRefreshing) {
-            Button(onClick = onNewPosts, enabled = refreshEnabled, shape = SautiShape.Pill,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = topOverlayPadding + 10.dp).heightIn(min = 44.dp),
+            Column(Modifier.align(Alignment.TopCenter).padding(top = topOverlayPadding + 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+            Button(onClick = onNewPosts, enabled = newPostsEnabled && !loadingNewPosts, shape = SautiShape.Pill,
+                modifier = Modifier.heightIn(min = 44.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = SautiColors.Blue, contentColor = androidx.compose.ui.graphics.Color.White),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 5.dp),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) {
-                SautiIcon(Icons.Rounded.ArrowUpward, null, modifier = Modifier.size(18.dp))
+                if (loadingNewPosts) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else SautiIcon(Icons.Rounded.ArrowUpward, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(7.dp))
-                Text("New Posts", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text(if (loadingNewPosts) "Loading new posts…" else "New Posts",
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            }
+            if (newPostsError != null) Text(newPostsError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.background(MaterialTheme.colorScheme.surface, SautiShape.Pill)
+                    .padding(horizontal = 12.dp, vertical = 6.dp))
             }
         }
     }

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import com.sautilink.nativeapp.feature.home.AuthorizedImage
 import com.sautilink.nativeapp.feature.home.StagingFeedPost
+import com.sautilink.nativeapp.feature.collaboration.CollaborationIdentity
 import com.sautilink.nativeapp.ui.components.SautiAvatar
 import com.sautilink.nativeapp.ui.components.SautiVerificationBadge
 import com.sautilink.nativeapp.ui.theme.SautiColors
@@ -33,6 +34,13 @@ internal fun ShortsAuthorIdentityRow(auth: StagingAuthClient, post: StagingFeedP
     rank: ShortsTrendingRank?, follow: ShortsFollowUiState, enabled: Boolean,
     onOpenProfile: (String) -> Unit, onFollow: () -> Unit, onRetryRead: () -> Unit,
     modifier: Modifier = Modifier, recommendedFeed: Boolean = false) {
+    if(post.creators.size==2) {
+        CollaborationIdentity(auth,post.creators,onOpenProfile,modifier.fillMaxWidth(),dark=true,avatarSize=37.dp,
+            subtitle={if(post.audio!=null)com.sautilink.nativeapp.feature.music.NativeMusicIdentity(
+                post.creators.firstOrNull{!it.masked}?.handle.orEmpty(),"",post.audio,post.id,
+                showTimestamp=false,showSoundControl=false,ink=Color.White.copy(alpha=.85f))})
+        return
+    }
     val suggested = recommendedFeed && post.authorId != auth.account?.id && follow.following == false &&
         !follow.pending && !follow.readFailed
     val handleValid = Regex("[a-z0-9][a-z0-9._]{2,29}").matches(post.authorHandle)

@@ -1,5 +1,6 @@
 package com.sautilink.nativeapp.feature.home
 
+import com.sautilink.nativeapp.ui.components.SautiGlassDropdownMenu as DropdownMenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -65,7 +66,8 @@ internal fun PostCommentContent(
                             else Modifier),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, lineHeight = 18.sp),
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    SautiVerificationBadge(comment.verified, comment.badgeType, comment.author)
+                    SautiVerificationBadge(comment.verified, comment.badgeType, comment.author,
+                        onClick = if (openProfile != null && enabled) ({ openProfile(comment.handle) }) else null)
                     Text(relativePostTime(comment.createdAt), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)

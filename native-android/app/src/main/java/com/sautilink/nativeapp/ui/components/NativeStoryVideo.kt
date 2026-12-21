@@ -54,10 +54,12 @@ internal fun NativeStoryVideo(auth: StagingAuthClient, storyId: String, playback
             auth.mediaOrigin, playbackPath, System.currentTimeMillis()) != null
     }
     val latestBearer by rememberUpdatedState(read.bearer)
+    val replayOwner = LocalNativeVideoReplayOwner.current
     // Descriptor auth supplies the credential directly; there is no preliminary
     // token effect/recomposition before starting the descriptor request.
-    val resources = remember(auth, account, storyId, read.bearer != null) {
-        read.bearer?.let { nativeVideoPlaybackResources(context, auth.mediaOrigin, it, authorizationToken = { latestBearer }) {
+    val resources = remember(auth, account, storyId, read.bearer != null, replayOwner) {
+        read.bearer?.let { nativeVideoPlaybackResources(context, auth.mediaOrigin, it, authorizationToken = { latestBearer },
+            replay = account?.let { owner -> replayOwner?.bindingFor(auth,owner,it) }) {
             account != null && auth.account?.id == account
         } }
     }

@@ -59,12 +59,16 @@ class NativeSafetyClient(private val auth: StagingAuthClient) {
 
     suspend fun setBlocked(username: String, value: Boolean) {
         val name = handle(username)
+        val owner=auth.account?.id
         api("/api/safety/block/$name", if (value) "POST" else "DELETE")
+        if(auth.account?.id==owner)com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.blockChanged(auth,name,value)
     }
 
     suspend fun setMuted(username: String, value: Boolean) {
         val name = handle(username)
+        val owner=auth.account?.id
         api("/api/safety/mute/$name", if (value) "POST" else "DELETE")
+        if(auth.account?.id==owner)com.sautilink.nativeapp.feature.collaboration.NativeCollaborationChanges.changed(auth)
     }
 
     suspend fun report(targetType: String, targetId: String, reason: String, details: String) {

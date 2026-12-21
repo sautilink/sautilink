@@ -108,7 +108,7 @@ class NativeShortsPreloadingDeviceTest {
             override fun open(spec: DataSpec): Long {
                 check(delegate == null)
                 val mediaId = spec.uri.pathSegments.getOrNull(2) ?: throw IOException("Missing synthetic media ID")
-                val number = (1..7).firstOrNull { id(it) == mediaId } ?: throw IOException("Unknown synthetic media ID")
+                val number = (1..64).firstOrNull { id(it) == mediaId } ?: throw IOException("Unknown synthetic media ID")
                 val path = paths.firstOrNull { opaque(it) == spec.uri.lastPathSegment }
                     ?: throw IOException("Unknown synthetic resource")
                 if (mediaId == failingManifestMedia.get() && path.endsWith(".m3u8")) {
@@ -166,11 +166,12 @@ class NativeShortsPreloadingDeviceTest {
         }
     }
 
-    private inner class Harness {
+    private inner class Harness(private val count: Int = 7, private val budget: Int? = null) {
         val context = FixtureContext(instrumentation.targetContext)
         val factory = FixtureFactory()
-        val sources = (1..7).associateWith(::source)
+        val sources = (1..count).associateWith(::source)
         val closed = AtomicBoolean()
+        val ageMillis = java.util.concurrent.atomic.AtomicLong()
         val frames = ConcurrentHashMap<String, AtomicInteger>()
         val completedPreloads = ConcurrentHashMap<String, AtomicInteger>()
         val incomingFirstSegmentLoads = AtomicInteger()
@@ -183,13 +184,15 @@ class NativeShortsPreloadingDeviceTest {
             val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
             assertFalse("Unlock the device before checking a real decoder Surface", keyguard.isKeyguardLocked)
             compose.setContent {
-                val grants = remember { NativeHlsGrantRegistry().apply { sources.values.forEach(::authorize) } }
+                val grants = remember { NativeHlsGrantRegistry(if (count > 7) 64 else 8).apply { sources.values.forEach(::authorize) } }
                 val playback = remember {
                     NativeVideoPlaybackResources(context,
                         NativeVideoOriginDataSourceFactory(origin, factory, factory, grants), { !closed.get() }, hlsGrants = grants)
                         .also { resources = it }
                 }
-                val manager = remember { NativeShortsPreloading(context, playback) { mediaId ->
+                val manager = remember { NativeShortsPreloading(context, playback, startupBufferBytes = budget,
+                    elapsedNow = { SystemClock.elapsedRealtime()+ageMillis.get() },
+                    wallNow = { System.currentTimeMillis()+ageMillis.get() }) { mediaId ->
                     completedPreloads.getOrPut(mediaId) { AtomicInteger() }.incrementAndGet()
                 }.also { preload = it } }
                 DisposableEffect(manager) {
@@ -459,6 +462,45 @@ class NativeShortsPreloadingDeviceTest {
         } finally { h.close() }
     }
 
+    @Test fun fiftyFutureStartupsReachDiskWithoutFiftyDecoders_andLastClipReusesItsTimelineAndFirstSegment() = verifyFiftyStartups(null)
+    @Test fun boundedSamplePressureReleasesWarmQueuesAndStillPreparesAllFiftyStartups() = verifyFiftyStartups(512*1024)
+    private fun verifyFiftyStartups(budget: Int?) {
+        val h=Harness(52,budget)
+        try {
+            h.mount()
+            val player=h.preload.player
+            val candidates=(2..51).map { it-1 to h.sources.getValue(it) }
+            var admitted=5
+            compose.runOnIdle {
+                assertEquals(5,h.preload.metadataReadLimit(0))
+                h.preload.updateWindow(0,candidates.take(admitted),true)
+            }
+            await(60_000L) {
+                val limit=h.preload.metadataReadLimit(0)
+                if (limit>admitted) { admitted=limit;h.preload.updateWindow(0,candidates.take(admitted),true) }
+                (2..51).all { (h.completedPreloads[id(it)]?.get() ?: 0)>0 && h.factory.segmentBytes(it)>0 }
+            }
+            compose.runOnIdle { assertEquals(50,admitted);assertEquals(50,h.preload.metadataReadLimit(0)) }
+            val masters=h.factory.opens(51,"master.m3u8")
+            val first=h.factory.opens(51,"360-00.ts")
+            compose.runOnIdle {
+                if (budget != null) assertTrue("This regression must actually exercise allocator backpressure",h.preload.releasedStartupQueuesForTest()>0)
+                assertSame(player,h.preload.player)
+                assertNull(player.playerError)
+                for (number in 2..51) assertEquals("Far preparation must never render a hidden video",0,h.frameCount(number))
+                assertEquals("The 51st future item is outside the requested window",0,h.factory.opens(52))
+                h.preload.updateWindow(50,emptyList(),false)
+                assertTrue(h.preload.attach(h.sources.getValue(51),50,0L,true))
+            }
+            await { h.frameCount(51)>0 && player.isPlaying }
+            compose.runOnIdle {
+                assertEquals("The prepared far clip retains its parsed timeline",masters,h.factory.opens(51,"master.m3u8"))
+                assertEquals("The far clip's opening segment must come from cache",first,h.factory.opens(51,"360-00.ts"))
+                assertNull(player.playerError)
+            }
+        } finally { h.close() }
+    }
+
     @Test fun fiveFutureSourcesLoadSequentiallyWithoutOffscreenFrames_andRollWithinTheWindow() {
         val h=Harness()
         try {
@@ -514,6 +556,37 @@ class NativeShortsPreloadingDeviceTest {
                 assertEquals("A watched master must survive an unprepared incoming page",masters,h.factory.opens(1,"master.m3u8"))
                 assertEquals("Its parsed rendition must survive too",variants,h.factory.opens(1,"360.m3u8"))
             }
+        } finally { h.close() }
+    }
+
+    @Test fun aSourceWarmedTwoMinutesAgoStartsItsHistoryWindowWhenActuallyWatched() {
+        val h=Harness()
+        try {
+            h.mount()
+            compose.runOnIdle { h.preload.updateWindow(0,listOf(1 to h.sources.getValue(2),2 to h.sources.getValue(3)),true) }
+            await { (h.completedPreloads[id(2)]?.get() ?: 0)>0 && (h.completedPreloads[id(3)]?.get() ?: 0)>0 }
+            val master=h.factory.opens(2,"master.m3u8")
+            val variant=h.factory.opens(2,"360.m3u8")
+            h.ageMillis.set(130_000L)
+            compose.runOnIdle {
+                h.preload.updateWindow(1,listOf(2 to h.sources.getValue(3)),false)
+                assertTrue(h.preload.attach(h.sources.getValue(2),1,0,true))
+            }
+            await { h.frameCount(2)>0 && h.preload.player.currentPosition>250L }
+            val frames=h.frameCount(2)
+            compose.runOnIdle {
+                h.preload.updateWindow(2,emptyList(),false)
+                assertTrue(h.preload.attach(h.sources.getValue(3),2,0,true))
+            }
+            await { h.frameCount(3)>0 && h.preload.player.currentPosition>250L }
+            compose.runOnIdle {
+                assertTrue("Recent viewing refreshes history independently of old preparation",h.preload.hasPreparedHistorySource(id(2)))
+                h.preload.updateWindow(1,listOf(2 to h.sources.getValue(3)),false)
+                assertTrue(h.preload.attach(h.sources.getValue(2),1,0,true))
+            }
+            await { h.frameCount(2)>frames && h.preload.player.isPlaying }
+            assertEquals(master,h.factory.opens(2,"master.m3u8"))
+            assertEquals(variant,h.factory.opens(2,"360.m3u8"))
         } finally { h.close() }
     }
 
@@ -665,6 +738,30 @@ class NativeShortsPreloadingDeviceTest {
                 assertEquals("A cancelled unrelated future loader must not leak bytes",0L,h.factory.segmentBytes(3))
                 for(number in 4..7) assertEquals(0,h.factory.opens(number))
             }
+        } finally { h.close() }
+    }
+
+    @Test fun temporaryForegroundBufferDipKeepsThePartialFutureSegmentInsteadOfRestartingIt() {
+        val h=Harness()
+        try {
+            h.mount()
+            h.factory.blockedMedia.set(id(2))
+            val next=(2..6).map { it-1 to h.sources.getValue(it) }
+            compose.runOnIdle { h.preload.updateWindow(0,next,true) }
+            await { h.factory.blockedReadEntered.count==0L && h.factory.readers(2)>0 }
+            val opens=h.factory.opens(2,"360-00.ts")
+            compose.runOnIdle { h.preload.updateWindow(0,next,false) }
+            observeFor(250L) {
+                assertEquals("A brief foreground priority change must retain the partial period",1,h.factory.readers(2))
+                for(number in 3..6) assertEquals("Cold sources cannot start while paused",0,h.factory.opens(number))
+            }
+            h.factory.releaseBlockedRead.countDown()
+            await { h.factory.readers(2)==0 }
+            compose.runOnIdle { h.preload.updateWindow(0,next,true) }
+            await { (h.completedPreloads[id(2)]?.get() ?: 0)>0 }
+            assertEquals("Resume uses the original segment transfer",opens,h.factory.opens(2,"360-00.ts"))
+            assertEquals(0,h.frameCount(2))
+            compose.runOnIdle { assertNull(h.preload.player.playerError) }
         } finally { h.close() }
     }
 

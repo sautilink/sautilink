@@ -42,7 +42,7 @@ internal object NativeShortVideoDownloads {
         offline: Boolean = false, authorHandle: String = "", audio: NativeAudioSelection? = null): NativeShortVideoDownloadTicket? {
         if (current != null || auth.account?.id != owner || auth.sessionState != StagingSessionState.SIGNED_IN ||
             !nativeShortVideoDownloadIdentityValid(mediaId, postId)) return null
-        if (!offline && !Regex("[A-Za-z0-9_.-]{1,80}").matches(authorHandle.removePrefix("@"))) return null
+        if (!offline && !Regex("[A-Za-z0-9_.-]{1,80}(?: & @[A-Za-z0-9_.-]{1,30})?").matches(authorHandle.removePrefix("@"))) return null
         return NativeShortVideoDownloadTicket(auth, owner, mediaId, postId, offline, authorHandle.removePrefix("@"), audio).also { current = it }
     }
     @Synchronized fun find(id: String?): NativeShortVideoDownloadTicket? = current?.takeIf { it.id == id }
