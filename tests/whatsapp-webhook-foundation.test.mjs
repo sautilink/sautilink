@@ -55,12 +55,26 @@ test('Incoming WhatsApp text is normalized without storing raw payload or media'
   assert.equal(result.messages.length, 1);
   assert.equal(result.statuses.length, 0);
   assert.deepEqual(Object.keys(result.messages[0]).sort(), [
-    'message_type', 'occurred_at', 'phone_number_id', 'provider_message_id',
+    'image_media_id', 'message_type', 'occurred_at', 'phone_number_id', 'provider_message_id',
     'sender_wa_id', 'text_body', 'waba_id',
   ]);
+  assert.equal(result.messages[0].image_media_id, null);
   assert.equal(result.messages[0].text_body, 'Hi SautiLink, I need help');
   assert.equal(result.messages[0].sender_wa_id, '255712345678');
   assert.doesNotMatch(JSON.stringify(result), /NEVER_COPY_UNKNOWN_FIELDS/);
+});
+
+test('Incoming images retain the media ID and caption while discarding temporary URLs', () => {
+  const common = { from: '255712345678', timestamp: '1791334800', type: 'image' };
+  const payload = event({ messages: [
+    { ...common, id: 'wamid.TEST_IMAGE', image: { id: '3456789012345', caption: 'My receipt', url: 'https://example.test/temporary' } },
+    { ...common, id: 'wamid.TEST_INVALID_IMAGE', image: { id: 'invalid-id' } },
+    { ...common, id: 'wamid.TEST_MISSING_IMAGE' },
+  ] });
+  const { messages } = normalizeWhatsAppEvents(payload, options);
+  assert.deepEqual(messages.map((message) => message.image_media_id), ['3456789012345', null, null]);
+  assert.equal(messages[0].text_body, 'My receipt');
+  assert.doesNotMatch(JSON.stringify(messages), /temporary/);
 });
 
 test('Only configured WABA and phone number can add messages', () => {
