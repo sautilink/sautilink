@@ -90,12 +90,14 @@ export function normalizeWhatsAppEvents(payload, expected) {
         const occurredAt = dateFromSeconds(message.timestamp);
         if (!occurredAt) continue;
         const messageType = ALLOWED_TYPES.has(message.type) ? message.type : 'unknown';
+        const imageId = messageType === 'image' ? message.image?.id : null;
         result.messages.push({
           waba_id: wabaId,
           phone_number_id: phoneNumberId,
           provider_message_id: providerMessageId,
           sender_wa_id: senderWaId,
           message_type: messageType,
+          image_media_id: typeof imageId === 'string' && /^\d{1,40}$/.test(imageId) ? imageId : null,
           text_body: contentForMessage(message),
           occurred_at: occurredAt,
         });
