@@ -48,8 +48,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "STAGING_SUPABASE_PUBLISHABLE_KEY", "\"${stagingPublishableKey}\"")
         buildConfigField("String", "PRODUCTION_SUPABASE_PUBLISHABLE_KEY", "\"${productionPublishableKey}\"")
-        versionCode = 60
-        versionName = "1.1.15-preview"
+        versionCode = 61
+        versionName = "1.1.16-preview"
     }
     flavorDimensions += "distribution"
     productFlavors {
@@ -60,7 +60,7 @@ android {
         create("production") {
             dimension = "distribution"
             applicationId = "com.sautilink.app"
-            versionName = "1.1.15"
+            versionName = "1.1.16"
         }
     }
     signingConfigs {
@@ -133,6 +133,10 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-transformer:1.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-video:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
     // Phase 8M: Android HttpURLConnection does not reliably support PATCH.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Standard Play Integrity observations; server monitoring never gates app access.

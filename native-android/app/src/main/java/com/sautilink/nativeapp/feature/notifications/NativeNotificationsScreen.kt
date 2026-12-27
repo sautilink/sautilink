@@ -162,7 +162,7 @@ fun NativeNotificationsScreen(
                 }
             }
         } else LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp + com.sautilink.nativeapp.ui.components.LocalFloatingNavigationPadding.current)) {
-            if (selectedFilter in setOf("all", "system")) item(key = "sautilink-announcements") {
+            if (selectedFilter == "system") item(key = "sautilink-announcements") {
                 TextButton(onClick = onOpenAnnouncements, modifier = Modifier.fillMaxWidth()) { Text("SautiLink announcements") }
             }
             if (loading && items.isEmpty()) {

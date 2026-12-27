@@ -748,6 +748,7 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
                     ) }
                     "verification" -> NativeVerificationScreen(
                         auth = productionAuth,
+                        onHome = { detail = null; root = 0 },
                         onBack = { detail = "menu" }
                     )
                     "marketplace" -> NativeMarketplaceScreen(onBack = {
@@ -991,5 +992,6 @@ private fun SautiNativePreview(pendingPushRoute: String?, onPushRouteConsumed: (
       com.sautilink.nativeapp.feature.notifications.NativeAnnouncementsHost(
           productionAuth, visibleOnScreen && !showingStartup && activeAccountId != null && profileGate == true && !composerOpen && detail != "announcements",
           onNavigate = { announcementRoute = it })
+      com.sautilink.nativeapp.feature.notifications.NativePlatformActivityReporter(productionAuth,visibleOnScreen && !showingStartup && activeAccountId != null)
     }
 }

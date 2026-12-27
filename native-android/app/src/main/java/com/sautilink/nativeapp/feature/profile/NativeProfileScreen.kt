@@ -104,7 +104,8 @@ fun NativeProfileScreen(
     onOpenDashboard: () -> Unit = {},
     onStartMessage: (String) -> Unit = {},
     onOpenStories: (String) -> Unit = {},
-    onOpenPost: (String) -> Unit = {}
+    onOpenPost: (String) -> Unit = {},
+    initiallyEditing: Boolean = false
 ) {
     val client = remember(auth) { NativeProfilesClient(auth) }
     val safety = remember(auth) { NativeSafetyClient(auth) }
@@ -146,7 +147,7 @@ fun NativeProfileScreen(
     var loading by remember(username, accountId) { mutableStateOf(false) }
     var loaded by remember(username, accountId) { mutableStateOf(false) }
     var error by remember(username, accountId) { mutableStateOf<String?>(null) }
-    var edit by remember(username, accountId) { mutableStateOf(false) }
+    var edit by remember(username, accountId) { mutableStateOf(initiallyEditing && ownerRoute) }
     var connectionList by remember(username, accountId) { mutableStateOf<String?>(null) }
     var connections by remember(username, accountId) { mutableStateOf<List<NativeProfile>>(emptyList()) }
     var listLoading by remember(username, accountId) { mutableStateOf(false) }

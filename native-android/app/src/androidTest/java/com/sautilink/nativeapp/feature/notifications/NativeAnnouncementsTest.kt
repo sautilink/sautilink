@@ -33,4 +33,22 @@ class NativeAnnouncementsTest {
         compose.onNode(isToggleable()).performClick();compose.onNodeWithText("Acknowledge").performClick()
         compose.waitUntil{closed==1}
     }
+    @Test fun declineKeepsPolicyOpenUntilExplicitAcceptanceInLightMode()=policy(false)
+    @Test fun declineKeepsPolicyOpenUntilExplicitAcceptanceInDarkMode()=policy(true)
+    private fun policy(dark:Boolean){var closed=0;val actions=mutableListOf<String>()
+        val item=notice().copy(body="Read our policy to learn more.",actions=listOf(AnnouncementAction("decline","decline","Decline"),AnnouncementAction("accept","accept","Accept")),links=listOf(AnnouncementInlineLink("learn more","https://sautilink.com/privacy")),policy=AnnouncementPolicy("privacy","2026-12","block_until_accepted"))
+        compose.setContent{SautiTheme(darkTheme=dark){NativeAnnouncementDialog(item,{_,_->true},{closed++},{},onAction={_,action->actions.add(action);true})}}
+        compose.onNodeWithText("Decline").performClick()
+        compose.onNodeWithText("You declined this policy. Read it or accept to continue.").assertExists()
+        compose.runOnIdle{assertEquals(0,closed);assertEquals(listOf("decline"),actions)}
+        compose.onNodeWithText("Accept").performClick();compose.waitUntil{closed==1}
+        compose.runOnIdle{assertEquals(listOf("decline","accept"),actions)}
+    }
+    @Test fun failedPolicyAcceptanceDoesNotReleaseGate(){var closed=0
+        val item=notice().copy(actions=listOf(AnnouncementAction("decline","decline","Decline"),AnnouncementAction("accept","accept","Accept")),policy=AnnouncementPolicy("privacy","2","block_until_accepted"))
+        compose.setContent{SautiTheme{NativeAnnouncementDialog(item,{_,_->true},{closed++},{},onAction={_,_->error("offline")})}}
+        compose.onNodeWithText("Accept").performClick()
+        compose.onNodeWithText("Could not confirm. Check your connection and try again.").assertExists()
+        compose.runOnIdle{assertEquals(0,closed)}
+    }
 }
