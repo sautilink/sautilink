@@ -9,3 +9,5 @@ Validation before release signing: 11 verification unit tests; 8 verification/re
 ## What's new (existing approved wording)
 
 We've fixed bugs and improved perfomance to ensure SautiLink App runs smoothly. To experience the newest features and improvements, download the latest version of the app.
+
+Release packaging audit: camera/front-camera/autofocus hardware is explicitly optional so the permission does not reduce app availability. The selfie flow still checks for and requires a front camera when selected. Final native source tree: `a6ff1d20cb1e621c6fd7ea257516f39545a15338`.

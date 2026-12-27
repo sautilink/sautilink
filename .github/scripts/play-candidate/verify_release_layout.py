@@ -8,6 +8,9 @@ assert root.get('package')=='com.sautilink.app'
 assert root.get(ns+'versionCode')==code and root.get(ns+'versionName')==version
 sdk=root.find('uses-sdk');assert sdk is not None and sdk.get(ns+'minSdkVersion')=='26' and sdk.get(ns+'targetSdkVersion')=='36'
 app=root.find('application');assert app is not None
+features={feature.get(ns+'name'):feature.get(ns+'required','true') for feature in root.findall('uses-feature')}
+for camera in ('android.hardware.camera','android.hardware.camera.any','android.hardware.camera.autofocus','android.hardware.camera.front'):
+    assert features.get(camera)=='false','Optional verification camera must not filter app availability: '+camera
 assert app.get(ns+'debuggable','false')=='false'
 assert app.get(ns+'allowBackup')=='false' and app.get(ns+'usesCleartextTraffic')=='false'
 assert app.get(ns+'extractNativeLibs')=='false'

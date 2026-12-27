@@ -29,9 +29,9 @@ jobs:
           gradle-version: '8.13'
           cache-read-only: false
       - name: Confirm release source matches the approved Preview
-        # Exact native source tree from approved Preview ada721c, with version identity bumped to 61 / 1.1.16. This works with
+        # Tested Preview plus the release-only optional-camera declarations and version 61 / 1.1.16. This works with
         # checkout's shallow history without fetching older commits or credentials.
-        run: test "$(git rev-parse HEAD:native-android)" = '69749718c1a85e755fd04d90fd1f8de0119eef80'
+        run: test "$(git rev-parse HEAD:native-android)" = 'a6ff1d20cb1e621c6fd7ea257516f39545a15338'
       - name: Restore the existing production Firebase configuration
         env:
           FIREBASE_CONFIG: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
