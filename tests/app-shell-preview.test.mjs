@@ -130,33 +130,33 @@ test('Cloudflare preview stage contains only allowlisted public assets', async (
   assert.ok(files.includes('app/assets/messages-media.css'));
   assert.ok(files.includes('app/assets/messages-reply.css'));
   assert.ok(files.includes('app/assets/messages-whatsapp.css'));
-  for (const asset of ['member-ios.css', 'member-ios-surfaces.css', 'member-ios-icons.css', 'member-animated-icons.css', 'member-animated-icons.js', 'member-profile-tabs.css', 'member-comment-sheet.css', 'member-native-parity.css', 'member-native-parity.js', 'composer-native.css', 'messages-native.css', 'rooms-chat.css', 'menu-native.css']) {
+  for (const asset of ['member-ui.css','member-comment-sheet.css','rooms-chat.css','download-logo.png','download-wordmark.png','sautilink-download-outro.mp4','announcements.css']) {
     assert.ok(files.includes(`app/assets/${asset}`));
   }
   for (const asset of memberAnimatedIconAssets) assert.ok(files.includes(asset), `staged animated icon asset is missing: ${asset}`);
   for (const asset of memberBuiltinAssets) assert.ok(files.includes(asset), `staged member control asset is missing: ${asset}`);
   for (const asset of postPreviewFontAssets) assert.ok(files.includes(asset), `staged post preview font asset is missing: ${asset}`);
-  assert.ok(files.includes('app/assets/mobile-nav-icon-style.css'));
-  assert.ok(files.includes('app/assets/mobile-more-drawer.css'));
+  assert.ok(!files.includes('app/assets/mobile-nav-icon-style.css'), 'retired presentation must stay removed');
+  assert.ok(!files.includes('app/assets/mobile-more-drawer.css'), 'retired presentation must stay removed');
   assert.ok(files.includes('app/assets/post-edit.css'));
   assert.ok(files.includes('app/assets/post-media-carousel.css'));
   assert.ok(files.includes('app/assets/short-videos-feed.css'));
   assert.ok(files.includes('app/assets/sautilink-video-player.css'));
   assert.ok(files.includes('app/assets/professional-profile-category.css'));
   assert.ok(files.includes('app/assets/professional-dashboard.css'));
-  assert.ok(files.includes('app/assets/profile-activity.css'));
-  assert.ok(files.includes('app/assets/profile-activity-mobile-fix.css'));
+  assert.ok(!files.includes('app/assets/profile-activity.css'), 'retired presentation must stay removed');
+  assert.ok(!files.includes('app/assets/profile-activity-mobile-fix.css'), 'retired presentation must stay removed');
   assert.ok(files.includes('app/assets/profile-route-states.css'));
-  assert.ok(files.includes('app/assets/profile-social-stats-order.css'));
-  assert.ok(files.includes('app/assets/profile-settings-ui.css'));
-  assert.ok(files.includes('app/assets/profile-privacy-visibility.css'));
-  assert.ok(files.includes('app/assets/profile-x-ui.css'));
+  assert.ok(!files.includes('app/assets/profile-social-stats-order.css'), 'retired presentation must stay removed');
+  assert.ok(!files.includes('app/assets/profile-settings-ui.css'), 'retired presentation must stay removed');
+  assert.ok(!files.includes('app/assets/profile-privacy-visibility.css'));
+  assert.ok(!files.includes('app/assets/profile-x-ui.css'), 'retired presentation must stay removed');
   assert.ok(files.includes('app/assets/profile-media-editor.css'));
   assert.ok(files.includes('app/assets/rooms-chat.css'));
   assert.ok(!files.includes('app/assets/rooms.css'));
   assert.ok(!files.includes('app/assets/rooms-invitations.css'));
   assert.ok(files.includes('app/assets/room-post-images.css'));
-  assert.ok(files.includes('app/assets/settings-light-theme-hotfix.css'));
+  assert.ok(files.includes('app/assets/settings-light-theme-hotfix.css'), 'semantic status contrast is retained');
   assert.ok(files.includes('app/assets/username-prefix-fix.css'));
   assert.ok(files.includes('app/assets/verified-identity-controls.css'));
   assert.ok(files.includes('app/assets/theme-init.js'));
@@ -194,6 +194,18 @@ test('Cloudflare preview stage contains only allowlisted public assets', async (
   assert.ok(files.some((file) => /^preview\/app-shell\/assets\/index-.*\.css$/.test(file)));
 
   const exactAllowed = new Set([
+    'app/assets/announcements.css',
+    'app/assets/download-logo.png',
+    'app/assets/download-wordmark.png',
+    'app/assets/member-ui.css',
+    'app/assets/native-icons-NOTICES.md',
+    'app/assets/sautilink-download-outro.mp4',
+    'app/assets/verification-facebook.svg',
+    'app/assets/verification-instagram.svg',
+    'app/assets/verification-tiktok.svg',
+    'app/assets/verification-youtube.svg',
+    'app/assets/fonts/native/SFProDisplay-Black.ttf',
+
     'app/assets/sounds/sautilink_activity.wav',
     'app/assets/sounds/sautilink_message.wav',
     'app/assets/app54.css',

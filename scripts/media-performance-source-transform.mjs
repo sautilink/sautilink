@@ -129,7 +129,7 @@ function withMediaServerTiming(response, timings, totalStartedAt) {
     const output = await env.IMAGES
       .input(original.body)
       .transform({ width: targetWidth, fit: 'scale-down' })
-      .output({ format: 'image/webp', quality: 85, anim: true });
+      .output({ format: 'image/webp', quality: sautiMediaImageVariantQuality(width), anim: true });
     const transformed = output.response();
     if (!transformed.ok) return serveOriginalMedia(request, env, row, id);
 
@@ -200,7 +200,7 @@ function withMediaServerTiming(response, timings, totalStartedAt) {
     const output = await env.IMAGES
       .input(original.body)
       .transform({ width: targetWidth, fit: 'scale-down' })
-      .output({ format: 'image/webp', quality: 85, anim: true });
+      .output({ format: 'image/webp', quality: sautiMediaImageVariantQuality(width), anim: true });
     const transformed = output.response();
     addMediaTiming(timings, 'transformMs', mediaTimingDuration(transformStartedAt));
     if (!transformed.ok) return serveOriginalMedia(request, env, row, id, timings);
@@ -626,7 +626,7 @@ function enableSautiVideoBlobFallback(video, button, id) {
     `  applyHomeVideoAudio(video);
   try {
     await window.SautiLinkStreamPlayback?.prepare?.(video);
-    if (!canPlayHomeFeedVideos() || !getVideoAutoplayPreference() || video.dataset.sautiUserPaused === 'true'
+    if (!canPlayHomeFeedVideos(video) || !getVideoAutoplayPreference() || video.dataset.sautiUserPaused === 'true'
       || window.SautiLinkStreamPlayback?.eligible?.(video) === false) return;
     await video.play();`,
     'Home adaptive preparation before legacy playback',

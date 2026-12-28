@@ -6,7 +6,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Phase 24 activates Discover and private Saved surfaces without decorative redesign', async () => {
   const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
+  const css = await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
 
   for (const marker of [
     'data-member-view="discover"',
@@ -51,7 +51,7 @@ test('Phase 24 Saved Sauti database contract is private and least-privilege', as
 
 test('Phase 24 Sauti cards expose icon-first Comment, Repost, Like, Save and Share actions', async () => {
   const source = await read('src/app.js');
-  const css = await read('app/assets/app.css');
+  const css = await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
 
   for (const action of ['comments', 'repost', 'like', 'save', 'share']) {
     assert.ok(source.includes(`interactionButton('${action}'`), `missing core Sauti action: ${action}`);
@@ -64,7 +64,7 @@ test('Phase 24 Sauti cards expose icon-first Comment, Repost, Like, Save and Sha
   assert.match(source, /navigator\.clipboard/);
   assert.match(source, /sautiShareUrl/);
   assert.match(css, /\.sauti-action svg/);
-  assert.match(css, /data-sauti-action="save"/);
+  assert.match(css, /data-sauti-action=save/);
 });
 
 test('Phase 24 Discover and Saved use live RLS-backed data and shareable Sauti targets', async () => {

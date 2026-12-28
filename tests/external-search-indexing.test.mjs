@@ -96,7 +96,7 @@ test('profile that is not returned by privacy RPC remains noindex without leakin
 test('public opted-in post receives crawlable metadata while app legacy permalink stays noindex', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = rpcFetch((url) => {
-    if (!url.includes('public_share_post_v1')) return [];
+    if (!url.includes('public_share_post_v2')) return [];
     return [{
       post_id: '123e4567-e89b-42d3-a456-426614174000',
       body: 'This is a public SautiLink post for search indexing.',

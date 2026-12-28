@@ -127,5 +127,5 @@ test('canonical and production install once, production strengthens the current-
   assert.match(built, /function homeFeedPaginationAuthorized\(\) \{\s*return Boolean\(currentMember && currentMemberId && !recoverySession && initialHomeFeedRead.authorization\(currentMemberId\)\)/);
   const pipeline = await readFile(new URL('../scripts/build-production-release.mjs', import.meta.url), 'utf8');
   assert.match(pipeline, /cp\(resolve\(projectRoot, 'src'\), workerSource, \{ recursive: true \}\)/);
-  assert.match(pipeline, /entryPoints: \[productionAppSource\]/);
+  assert.match(pipeline, /stdin:\s*\{contents:browserEntrySource\(await readFile\(productionAppSource/);
 });

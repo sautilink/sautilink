@@ -35,10 +35,11 @@ const CLEAN_COMPOSE_ROUTE = /^\/compose\/?$/;
 const CLEAN_AUTH_ROUTE = /^\/(?:login|signup)\/?$/;
 const CLEAN_POST_ROUTE = /^\/post\/[0-9a-f-]{36}\/?$/;
 const CLEAN_MESSAGE_ROUTE = /^\/messages(?:\/[0-9a-f-]{36})?\/?$/;
+const CLEAN_STORY_ROUTE = /^\/stories\/[0-9a-f-]{36}\/?$/i;
 const CLEAN_VIDEO_ROUTE = /^\/videos(?:\/[0-9a-f-]{36})?\/?$/;
 const CLEAN_ROOM_ROUTE = /^\/(?:rooms|sautify)(?:\/[^/]+)?\/?$/;
 const CLEAN_DASHBOARD_ROUTE = /^\/dashboard(?:\/tools(?:\/moneti[sz]ation)?|\/moneti[sz]ation)?\/?$/i;
-const CLEAN_ROUTE_PREFIX = /^\/(?:login|signup|home|compose|discover|saved|appeals|moderation|settings|menu|notifications|messages|videos|rooms|sautify|dashboard)/;
+const CLEAN_ROUTE_PREFIX = /^\/(?:login|signup|home|compose|discover|saved|appeals|moderation|settings|menu|notifications|messages|videos|stories|rooms|sautify|dashboard)/;
 
 const STAGING_HOST = 'test.sautilink.com';
 const RATE_LIMIT_BINDINGS = [
@@ -368,6 +369,7 @@ async function routeRequest(request, env, url, ctx = null) {
       || CLEAN_POST_ROUTE.test(url.pathname)
       || CLEAN_MESSAGE_ROUTE.test(url.pathname)
       || CLEAN_VIDEO_ROUTE.test(url.pathname)
+      || CLEAN_STORY_ROUTE.test(url.pathname)
       || CLEAN_ROOM_ROUTE.test(url.pathname)
       || CLEAN_DASHBOARD_ROUTE.test(url.pathname)
     )

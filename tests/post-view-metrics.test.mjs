@@ -13,7 +13,7 @@ test('post view metrics count meaningful unique non-author views', async () => {
 
   assert.match(runtime, /MEANINGFUL_VIEW_MS = 1000/);
   assert.match(runtime, /VIEW_THRESHOLD = 0\.5/);
-  assert.match(runtime, /intersectionRatio >= VIEW_THRESHOLD/);
+  assert.match(runtime, /intersectionRatio\s*>=\s*VIEW_THRESHOLD/);
   assert.match(runtime, /authorId === memberId/);
   assert.match(runtime, /rpc\('record_social_post_view'/);
   assert.match(runtime, /from\('social_post_metrics'\)/);
@@ -65,11 +65,11 @@ test('post view metric is wired through both app builders', async () => {
 test('creator metric reuses the 24px post action scale without becoming an action button', async () => {
   const [runtime, actionCss] = await Promise.all([
     read('src/post-view-metrics.js'),
-    read('app/assets/post-media-carousel.css'),
+    read('app/assets/member-ui.css'),
   ]);
 
   assert.match(runtime, /className = 'sauti-action sauti-view-metric'/);
   assert.match(runtime, /pointerEvents = 'none'/);
   assert.doesNotMatch(runtime, /dataset\.sautiAction\s*=/);
-  assert.match(actionCss, /\.sauti-action svg\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px;/s);
+  assert.match(actionCss, /\.sauti-action svg\s*\{[^}]*width:\s*26px;[^}]*height:\s*26px/s);
 });

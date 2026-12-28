@@ -1,6 +1,7 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export const STREAM_READINESS_AHEAD = 5;
-const MAX_RECORDS = 8;
+export const STREAM_READINESS_AHEAD = 50;
+export const STREAM_CLIP_READINESS_AHEAD = 5;
+const MAX_RECORDS = 64;
 const MAX_BYTES = 12 * 1024 * 1024;
 const MAX_CLIP_BYTES = 2 * 1024 * 1024;
 
@@ -96,6 +97,13 @@ export function createStreamReadiness({ origin, ensureSession, validateDescripto
     for (const [id, record] of records) if (record.expiry <= now()) {
       remove(id); note(id, { state: 'expired', reason: 'expired', hits: 0, misses: 0 });
     }
+    // Keep light authorized descriptors for the full window; release buffered
+    // bytes first. Fifty descriptors do not mean fifty attached decoders.
+    if (bytes > MAX_BYTES) for (const record of records.values()) {
+      if (wanted.slice(0, STREAM_CLIP_READINESS_AHEAD).includes(record.id)) continue;
+      bytes -= record.bytes; record.bytes = 0; record.resources.clear(); record.complete = false;
+      if (bytes <= MAX_BYTES) break;
+    }
     while (records.size > MAX_RECORDS || bytes > MAX_BYTES) {
       const oldest = records.keys().next().value; remove(oldest);
       diagnostics.delete(oldest); emit(oldest, null);
@@ -186,6 +194,10 @@ export function createStreamReadiness({ origin, ensureSession, validateDescripto
       record = { id: job.id, descriptor, expiry: descriptor.expiry, generation, resources: new Map(), bytes: 0, complete: false };
       records.set(job.id, record); trim(); announce(job.id);
     }
+    if (wanted.indexOf(job.id) >= STREAM_CLIP_READINESS_AHEAD) {
+      note(job.id, { state: 'partial', reason: 'none', http: 0, elapsedMs: now() - job.started });
+      return;
+    }
     let url = record.descriptor.url, audioPlaylist = null;
     for (let depth = 0; depth < 2; depth++) {
       const playlist = await retainedRead(job, record, url, true);
@@ -208,7 +220,9 @@ export function createStreamReadiness({ origin, ensureSession, validateDescripto
     for (const id of wanted) {
       if (jobs.size >= 2) break;
       const failure = failed.get(id);
-      if (jobs.has(id) || records.get(id)?.complete || failure?.terminal || failure?.at > now()) continue;
+      if (jobs.has(id) || records.get(id)?.complete
+        || (wanted.indexOf(id) >= STREAM_CLIP_READINESS_AHEAD && records.has(id))
+        || failure?.terminal || failure?.at > now()) continue;
       if (failure) { retries.set(id, 1); failed.delete(id); }
       const job = { id, generation, controller: new AbortController(), started: now() };
       jobs.set(id, job); note(id, { state: 'warming', reason: 'none', http: 0 });

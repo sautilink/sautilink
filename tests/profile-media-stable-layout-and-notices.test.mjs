@@ -5,22 +5,11 @@ import test from 'node:test';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('profile media reserves its frame before protected files arrive', async () => {
-  const [source, css] = await Promise.all([
-    read('src/profile-activity.js'),
-    read('app/assets/profile-activity.css'),
-  ]);
-
-  const createMedia = source.slice(source.indexOf('function createProfileActivityMedia('), source.indexOf('function createProfileActivityCard('));
-  assert.ok(createMedia.indexOf("grid.style.setProperty('--profile-media-ratio'") < createMedia.indexOf('rows.forEach('));
-  assert.match(createMedia, /Number\(rows\[0\]\.width\)[\s\S]*Number\(rows\[0\]\.height\)/);
-  assert.match(css, /\.profile-activity-media\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1/s);
-  assert.match(css, /\.profile-activity-media\.single\s*\{[^}]*aspect-ratio:\s*var\(--profile-media-ratio/s);
-  assert.match(css, /\.profile-activity-media-item (?:img|video)[\s\S]*position:\s*absolute/s);
-
-  const loadMedia = source.slice(source.indexOf('async function loadProtectedProfileActivityMedia('), source.indexOf('function createProfileActivityAvatar('));
-  assert.ok(loadMedia.indexOf('await element.decode()') < loadMedia.indexOf('revealProfileActivityMedia(element, placeholder, requestId)'));
-  assert.ok(loadMedia.indexOf("element.addEventListener('loadeddata'") < loadMedia.indexOf('revealProfileActivityMedia(element, placeholder, requestId)'));
-  assert.match(source, /function revealProfileActivityMedia\([\s\S]*?element\.classList\.add\('is-ready'\)/);
+  const source=await read('src/profile-activity.js'),transform=await read('scripts/post-media-source-transform.mjs'),css=await read('app/assets/member-ui.css');
+  assert.match(source,/const rows=\(Array\.isArray\(mediaRows\)\?mediaRows:\[\]\)\.slice\(0,10\)/);assert.match(source,/window\.SautiLinkPostMedia\?\.hydrate\(postId,gallery,metadata\)/);
+  assert.match(transform,/mediaRows/);assert.match(transform,/--single-media-aspect-ratio/);
+  assert.match(css,/aspect-ratio:var\(--single-media-aspect-ratio,2\/3\)/);
+  assert.match(css,/\.sauti-media-tile>img,\.sauti-media-tile>video\{[^}]*width:100%;height:100%/);
 });
 
 test('success confirmations have no bottom toast while errors remain visible', async () => {

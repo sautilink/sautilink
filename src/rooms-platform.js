@@ -27,6 +27,8 @@ const ROOM_CATEGORIES = [
 const ROOM_CATEGORY_LABELS = new Map(ROOM_CATEGORIES);
 const roomCoverCache = new Map();
 let roomCurrentUserPromise = null;
+let roomAccountEpoch=0;
+let roomAccountOwner='';
 let pendingRoomCreate = null;
 let roomUiTimer = 0;
 let roomDetailKey = '';
@@ -67,9 +69,11 @@ function roomRestUrl(table, params = {}) {
 }
 
 async function roomSelect(table, params) {
+  const epoch=roomAccountEpoch;
   const response = await fetch(roomRestUrl(table, params), { headers: roomHeaders() }).catch(() => null);
   if (!response?.ok) return [];
   const rows = await response.json().catch(() => []);
+  if(epoch!==roomAccountEpoch)throw Error('AUTH_CHANGED');
   return Array.isArray(rows) ? rows : [];
 }
 
@@ -101,6 +105,7 @@ async function roomDelete(table, params) {
 
 async function roomCurrentUser() {
   if (roomCurrentUserPromise) return roomCurrentUserPromise;
+  const epoch=roomAccountEpoch;
   roomCurrentUserPromise = (async () => {
     const accessToken = roomAccessToken();
     if (!accessToken) return null;
@@ -109,7 +114,7 @@ async function roomCurrentUser() {
     }).catch(() => null);
     if (!response?.ok) return null;
     const user = await response.json().catch(() => null);
-    return user?.id ? user : null;
+    return epoch===roomAccountEpoch&&user?.id ? user : null;
   })();
   return roomCurrentUserPromise;
 }
@@ -1019,3 +1024,5 @@ function initRoomsPlatform() {
 
 installRoomRouteBridge();
 initRoomsPlatform();
+
+window.addEventListener('sautilink:member-account',event=>{const id=String(event.detail?.id||'');if(id===roomAccountOwner)return;roomAccountOwner=id;roomAccountEpoch++;roomCurrentUserPromise=null;if(typeof clearRoomCoverCache==='function')clearRoomCoverCache();else{roomCoverCache.forEach(url=>URL.revokeObjectURL(url));roomCoverCache.clear();}roomDetailKey='';});

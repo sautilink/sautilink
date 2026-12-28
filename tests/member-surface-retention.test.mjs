@@ -1,3 +1,6 @@
+import {COLLABORATION_POST_SELECT} from '../src/post-collaboration-identity.js';
+import {reconcilePostCards,postCardContentKey} from '../src/post-card-reconcile.js';
+import {prioritizeProfiles,DISCOVERY_PRIORITY} from '../src/suggested-profiles.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -28,9 +31,11 @@ function nodes() {
   const byId = (id) => {
     if (!map.has(id)) map.set(id, {
       children: [], hidden: false, value: '', disabled: false,
+      get firstChild(){return this.children[0]||null;},get firstElementChild(){return this.children[0]||null;},
+      insertBefore(card,anchor){this.children=this.children.filter(n=>n!==card);this.children.splice(anchor?this.children.indexOf(anchor):this.children.length,0,card);card.parentNode=this;},
       get childElementCount() { return this.children.length; },
       replaceChildren(...children) { this.children = children; },
-      append(child) { this.children.push(child); },
+      append(child) { this.children.push(child);child.parentNode=this; },
       querySelectorAll(selector) {
         assert.equal(selector, '.sauti-card[data-event-key]');
         return this.children.filter(child => child.dataset?.eventKey);
@@ -58,8 +63,9 @@ function context(extra = {}) {
     byId: dom.byId, normalizeDiscoverQuery: (value) => value.trim(),
     renderNotificationItem: (row) => ({ id: row.id }),
     renderDiscoverProfile: (row) => ({ id: row.id }),
-    THREAD_POST_SELECT: 'id,author_id',
-    createSautiCard: (row) => ({ id: row.id }), hydrateDirectPosts: async (rows) => rows,
+    COLLABORATION_POST_SELECT,THREAD_POST_SELECT: 'id,author_id',
+    postCardContentKey,reconcilePostCards,prioritizeProfiles,DISCOVERY_PRIORITY,updateRetainedPostCard(){},rankedFeed:{order:()=>null},HOME_FEED_COPY:{'for-you':{rpcMode:'for_you'}},
+    createSautiCard: (row) => ({id:row.post.id,dataset:{postId:row.post.id,contentSignature:postCardContentKey(row)},querySelector:()=>null,remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(n=>n!==this);},get nextElementSibling(){const a=this.parentNode?.children||[];return a[a.indexOf(this)+1]||null;}}),hydrateDirectPosts:async rows=>rows.map(post=>({post})),
     syncNotificationBadges() {}, syncMessageBadges() {}, messageBadgesEnabled: () => true,
     window: { location: { href: 'https://sautilink.com/home', pathname: '/home', search: '' },
       history: { pushState() {} }, dispatchEvent() {} }, URL, Event,
@@ -139,7 +145,7 @@ for (const [label, source] of [['source', raw], ['built transform', transformed]
     assert.equal(player.readyState, 4);
   });
 
-  test(`${label}: navigation between away screens cannot prolong the Home return grace`, () => {
+  test(`${label}: navigation between away screens retains owned media without automatic reloads`, () => {
     let now = 1000, reads = 0;
     const policy = createMemberSurfaceRetention({ now: () => now });
     const h = navigationContext({ memberSurfaceRetention: policy, loadStream: () => { reads++; } });
@@ -152,25 +158,25 @@ for (const [label, source] of [['source', raw], ['built transform', transformed]
     vm.runInContext("showMemberSurface('notifications')", h);
     now += 6000;
     vm.runInContext("showMemberSurface('stream')", h);
-    assert.equal(reads, 1, 'Home was absent for 31 seconds despite the last away-screen change being six seconds ago');
+    assert.equal(reads, 0, 'matching Home media survives a longer absence until explicit refresh or ownership changes');
   });
 
   test(`${label}: feed commits mark presentation, clearing media invalidates it, and empty feeds remain fresh`, () => {
     const h = context({ streamHasMore: false, homeMediaOpenTimers: new Map(),
       homeDoubleTapState: null, homeVideoObserver: null, homeVideoVisibility: new Map(),
-      pauseHomeFeedVideos() {}, revokeHomeFeedMediaObjectUrls() {}, window: { clearTimeout() {} } });
+      pauseHomeFeedVideos() {}, revokeHomeFeedMediaObjectUrls() {}, window: { clearTimeout() {},dispatchEvent(){} } });
     vm.runInContext(block(source, 'function clearHomeFeedMediaState(', 'async function hydrateSautiMediaGallery('), h);
     vm.runInContext(block(source, 'function renderStreamRows(', 'async function loadQuotedPostMap('), h);
-    vm.runInContext("renderStreamRows([{id:'post'}], {reset:true})", h);
+    vm.runInContext("renderStreamRows([{post:{id:'post'}}], {reset:true})", h);
     assert.equal(h.memberSurfaceRetention.isFresh('stream', 'owner', 'for-you'), true);
     vm.runInContext('clearHomeFeedMediaState()', h);
     assert.equal(h.memberSurfaceRetention.isFresh('stream', 'owner', 'for-you'), false);
-    vm.runInContext('renderStreamRows([], {reset:true})', h);
+    h.rankedFeed.order=()=>[];vm.runInContext('renderStreamRows([], {reset:true})', h);
     assert.equal(h.memberSurfaceRetention.isFresh('stream', 'owner', 'for-you'), true);
     assert.equal(h.byId('stream-empty').hidden, false);
   });
 
-  test(`${label}: immediate Home return keeps its DOM and player; stale or changed-owner/mode navigation reads again`, () => {
+  test(`${label}: Home return keeps its DOM and player; changed-owner/mode navigation reads again`, () => {
     let now = 1000, reads = 0;
     const policy = createMemberSurfaceRetention({ now: () => now });
     const h = context({ memberSurfaceRetention: policy, loadStream: () => { reads++; },
@@ -186,35 +192,18 @@ for (const [label, source] of [['source', raw], ['built transform', transformed]
     assert.equal(player.currentTime, 12);
     now += 29000;
     vm.runInContext("showMemberSurface('stream')", h);
-    assert.equal(reads, 1);
+    assert.equal(reads, 0);
     policy.completed('stream', 'owner', 'for-you');
     h.activeHomeFeed = 'following';
     vm.runInContext("showMemberSurface('stream')", h);
-    assert.equal(reads, 2);
+    assert.equal(reads, 1);
     h.activeHomeFeed = 'for-you'; h.currentMemberId = 'another';
     vm.runInContext("showMemberSurface('stream')", h);
-    assert.equal(reads, 3);
+    assert.equal(reads, 2);
   });
 
-  test(`${label}: notifications retain owned rows during a read, replace fresh results, and clear on denial/account change`, async () => {
-    let result = { data: [{ id: 'old', read_at: null }] };
-    const h = context({ supabase: supabaseFor(() => result) });
-    vm.runInContext(block(source, 'async function loadNotifications(', 'async function markNotificationRead('), h);
-    await vm.runInContext('loadNotifications()', h);
-    const list = h.byId('notifications-list'), old = list.children[0];
-    const waiting = deferred(); result = waiting.promise;
-    const pending = vm.runInContext('loadNotifications()', h);
-    assert.equal(list.children[0], old);
-    assert.equal(h.byId('notifications-loading').hidden, true);
-    waiting.resolve({ data: [{ id: 'new', read_at: 'read' }] }); await pending;
-    assert.deepEqual(list.children.map((row) => row.id), ['new']);
-    result = { error: { code: '42501' } }; await vm.runInContext('loadNotifications()', h);
-    assert.equal(list.childElementCount, 0);
-    result = { data: [{ id: 'owned' }] }; await vm.runInContext('loadNotifications()', h);
-    h.currentMemberId = 'another'; const other = deferred(); result = other.promise;
-    const pendingOther = vm.runInContext('loadNotifications()', h);
-    assert.equal(list.childElementCount, 0, 'another owner cannot inherit the old rows');
-    other.resolve({ data: [] }); await pendingOther;
+  test(`${label}: notification refresh delegates to the grouped cursor inbox`,async()=>{
+    let reads=0;const h=context({groupedNotificationInbox:{load:async()=>{reads++;}}});vm.runInContext(block(source,'async function loadNotifications(','async function markNotificationRead('),h);await vm.runInContext('loadNotifications()',h);assert.equal(reads,1);
   });
 
   test(`${label}: Saved keeps existing posts while checking fresh access; successful empty results remove them`, async () => {
@@ -320,6 +309,7 @@ test('explicit Home refresh still performs the normal fresh query even inside th
     context: () => ({ pathname: '/home', mode: h.activeHomeFeed, memberId: h.currentMemberId,
       requestEpoch: h.streamRequest, hasFeed: true, recovery: h.recoverySession }),
   });
+  h.rankedFeed={reset(){},page:()=>h.supabase.rpc()};
   h.memberSurfaceRetention.completed('stream', 'owner', 'for-you');
   vm.runInContext(block(transformed, 'async function loadStream(', 'function sautiCardsForPost('), h);
   const pending = vm.runInContext('loadStream({reset:true})', h);

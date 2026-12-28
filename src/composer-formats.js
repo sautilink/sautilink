@@ -2,6 +2,9 @@ import { appendFormattedPostText } from './caption-entities.js';
 import { insertPostFormatting } from './post-text-formatting.js';
 import { readPostVideoContainerDuration } from './post-video-metadata.js';
 import { editCreatorMedia } from './creator-media-editor.js';
+import {memberIcon} from './member61-icons.js';
+
+function composerSectionIcon(name){return memberIcon(name);}
 
 const POST_VIDEO_LIMIT_SECONDS = 180;
 const POST_VIDEO_MAX_BYTES = 250 * 1024 * 1024;
@@ -154,119 +157,13 @@ function loadStylesheet() {
     link.dataset.composerFormats = 'true';
     document.head.append(link);
   }
-  if (!document.querySelector('link[data-composer-native-style]')) {
+  if (!document.querySelector('#sautilink-member-ui,link[data-composer-native-style]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = '/app/assets/composer-native.css?v=20261020-v1111';
+    link.href = '/app/assets/member-ui.css';
     link.dataset.composerNativeStyle = 'true';
     document.head.append(link);
   }
-}
-
-function composerSectionIcon(name) {
-  const paths = {
-    globe: 'M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0',
-    'user-group': 'M3 20c.5-4 2-6 6-6s5.5 2 6 6M15 14c4-1 6 1 6 5M9 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8M18 5a3 3 0 1 1-2 5',
-    'text-font': 'M4 5h16M12 5v15M8 20h8',
-    'image-0-1': 'M3 4h18v16H3V4ZM5 17l5-5 4 4 3-3 4 4M7 8h2',
-    'analytics-0-1': 'M6 20V10M12 20V4M18 20v-7',
-    'add-0-1': 'M12 5v14M5 12h14',
-    'cancel-0-1': 'm6 6 12 12M18 6 6 18',
-  };
-  const svg = createSvg([{ attrs: { d: paths[name] || 'M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12Z' } }]);
-  svg.dataset.slIconName = name === 'globe' ? 'globe-0-2' : name === 'comment-01' ? 'message-0-1' : name;
-  return svg;
-}
-
-function composerChoiceOptions(select) {
-  return [...select.options].filter((option) => !option.hidden && !option.parentElement?.hidden).map((option) => ({
-    value: option.value,
-    label: option.label || option.textContent,
-    group: option.parentElement?.tagName === 'OPTGROUP' ? option.parentElement.label : '',
-    disabled: Boolean(select.disabled || select.matches(':disabled') || option.disabled || option.parentElement?.disabled),
-    selected: option.selected,
-  }));
-}
-
-function installComposerChoices(select, title, iconName, host) {
-  if (!select || select.dataset.composerNativeChoices) return null;
-  select.dataset.composerNativeChoices = 'true';
-  const fieldset = document.createElement('fieldset');
-  fieldset.className = 'composer-native-choice';
-  const legend = document.createElement('legend');
-  legend.append(composerSectionIcon(iconName), document.createTextNode(title));
-  const choices = document.createElement('div');
-  choices.className = 'composer-native-chips';
-  choices.setAttribute('role', 'radiogroup');
-  choices.setAttribute('aria-label', title);
-  fieldset.append(legend, choices);
-  host.append(fieldset);
-  const buttons = new Map();
-  let signature = '';
-  function refresh() {
-    const options = composerChoiceOptions(select);
-    const next = JSON.stringify(options);
-    if (next === signature) return;
-    signature = next;
-    const keep = new Set();
-    const selected = options.find((option) => option.selected && !option.disabled) || options.find((option) => !option.disabled);
-    options.forEach((option, index) => {
-      const key = `${index}:${option.value}`;
-      keep.add(key);
-      let button = buttons.get(key);
-      if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'composer-native-chip';
-        button.setAttribute('role', 'radio');
-        button.dataset.composerChoice = option.value;
-        const caption = document.createElement('span');
-        button.append(composerSectionIcon(option.value === 'public' || option.value === 'everyone' ? 'globe' : 'user-group'), caption);
-        button.addEventListener('click', () => {
-          if (button.disabled) return;
-          select.value = button.dataset.composerChoice;
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-          refresh();
-        });
-        buttons.set(key, button);
-      }
-      const caption = button.querySelector('span');
-      const label = option.group ? `${option.group}: ${option.label}` : option.label;
-      if (caption.textContent !== label) caption.textContent = label;
-      button.disabled = option.disabled;
-      button.setAttribute('aria-checked', String(option.selected));
-      button.dataset.active = String(option.selected);
-      button.tabIndex = option === selected ? 0 : -1;
-      if (choices.children[index] !== button) choices.insertBefore(button, choices.children[index] || null);
-    });
-    for (const [key, button] of buttons) if (!keep.has(key)) { button.remove(); buttons.delete(key); }
-  }
-  choices.addEventListener('keydown', (event) => {
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
-    const enabled = [...choices.querySelectorAll('button')].filter((button) => !button.disabled);
-    if (!enabled.length) return;
-    event.preventDefault();
-    const index = enabled.indexOf(document.activeElement);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1
-      : (index + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1) + enabled.length) % enabled.length;
-    enabled[next].click();
-    enabled[next].focus({ preventScroll: true });
-  });
-  // Preserve any existing built-in select adapter while also reflecting silent
-  // draft restoration assignments. Only these two composer fields are wrapped.
-  for (const name of ['value', 'selectedIndex']) {
-    const descriptor = Object.getOwnPropertyDescriptor(select, name) || Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, name);
-    if (!descriptor?.get || !descriptor.set || descriptor.configurable === false) continue;
-    Object.defineProperty(select, name, { configurable: true, enumerable: descriptor.enumerable,
-      get() { return descriptor.get.call(this); },
-      set(value) { descriptor.set.call(this, value); refresh(); },
-    });
-  }
-  select.addEventListener('change', refresh);
-  new MutationObserver(refresh).observe(select, { subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['disabled', 'hidden', 'selected', 'label', 'value'] });
-  refresh();
-  return refresh;
 }
 
 function installComposerViewport(dialog) {
@@ -326,46 +223,15 @@ function installComposerViewport(dialog) {
   return dialog.composerViewportController;
 }
 
+// Layout belongs exclusively to member61-shell. Keep media and keyboard lifecycle hooks.
 function installNativeComposerPresentation() {
-  const dialog = document.getElementById('sauti-composer-dialog');
-  const body = dialog?.querySelector('.composer-body');
-  if (!dialog || !body || dialog.dataset.composerNativeReady) return;
-  const host = document.createElement('div');
-  host.id = 'composer-native-choices';
-  const refreshers = [
-    installComposerChoices(document.getElementById('sauti-audience'), 'Audience', 'globe', host),
-    installComposerChoices(document.getElementById('sauti-reply-access'), 'Who can comment?', 'comment-01', host),
-  ].filter(Boolean);
-  const meta = body.querySelector('.composer-meta');
-  if (meta) meta.before(host); else body.append(host);
-  const avatar = document.getElementById('member-avatar');
-  const author = dialog.querySelector('.composer-author');
-  if (avatar && author) author.prepend(avatar);
-  const styleTitle = dialog.querySelector('.composer-format-bar > span');
-  if (styleTitle) {
-    const icon = composerSectionIcon('text-font');
-    styleTitle.prepend(icon);
-  }
-  const mediaTitle = dialog.querySelector('.composer-media-heading strong');
-  if (mediaTitle) mediaTitle.prepend(composerSectionIcon('image-0-1'));
-  const mediaQueue = document.getElementById('sauti-media-queue');
-  const mediaTools = dialog.querySelector('.composer-tools');
-  if (mediaQueue && mediaTools) mediaQueue.before(mediaTools);
-  const submit = document.getElementById('sauti-submit');
-  if (submit) {
-    const footer = document.createElement('div');
-    footer.className = 'composer-native-publish';
-    footer.append(submit);
-    body.append(footer);
-  }
-  dialog.dataset.composerNativeReady = 'true';
-  const pausePreviews = () => dialog.querySelectorAll('.composer-media-preview video').forEach((video) => video.pause());
-  dialog.addEventListener('close', pausePreviews);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pausePreviews(); });
-  const viewport = installComposerViewport(dialog);
-  const refresh = () => { refreshers.forEach((update) => update()); viewport.refresh(); };
-  new MutationObserver(refresh).observe(dialog, { attributes: true, attributeFilter: ['open'] });
-  window.SautiLinkComposerPresentation = Object.freeze({ refresh });
+ const dialog=document.getElementById('sauti-composer-dialog');if(!dialog||dialog.dataset.composerNativeReady)return;
+ dialog.dataset.composerNativeReady='true';
+ const pausePreviews=()=>dialog.querySelectorAll('.composer-media-preview video').forEach(video=>video.pause());
+ dialog.addEventListener('close',pausePreviews);document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePreviews();});
+ const viewport=installComposerViewport(dialog);const refresh=()=>viewport.refresh();
+ new MutationObserver(refresh).observe(dialog,{attributes:true,attributeFilter:['open']});
+ window.SautiLinkComposerPresentation=Object.freeze({refresh});
 }
 
 function setPickerMode(mode) {
@@ -819,7 +685,7 @@ function updateMediaCopy() {
   const heading = document.querySelector('#sauti-media-queue .composer-media-heading strong');
   if (heading) heading.textContent = 'Photos & videos';
   const note = document.querySelector('#sauti-media-queue .composer-media-note');
-  if (note) note.textContent = 'Photos: up to 10 JPEG, PNG or WebP images, 5 MiB each. Videos: MP4 up to 250 MiB and 3 minutes; trim longer videos before uploading. Add alternative text for accessibility.';
+  if (note) note.textContent = 'Photos: up to 10 JPEG, PNG or WebP images, 5 MiB each. Videos: MP4 up to 250 MiB and 3 minutes; trim longer videos before uploading.';
 }
 
 function buildVideoTool(photoButton, fileInput) {
@@ -1024,12 +890,13 @@ function installComposerTools() {
 
   loadStylesheet();
   updateMediaCopy();
-  replaceToolLabel(photoButton, 'Photo');
-  photoButton.title = 'Add photo';
-  photoButton.addEventListener('click', () => setPickerMode('photo'), true);
+  photoButton.replaceChildren(memberIcon('image'), document.createTextNode('Image or Video'));
+  photoButton.title = 'Add images or video';
+  photoButton.addEventListener('click', () => setPickerMode('all'), true);
   fileInput.addEventListener('change', validateSelectedShortVideo, true);
 
   const videoButton = buildVideoTool(photoButton, fileInput);
+  if(videoButton)videoButton.hidden=true;
   installPostTextTools(textarea);
   installUploadZone(textarea, photoButton, videoButton, fileInput);
   buildPollEditor(textarea);

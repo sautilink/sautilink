@@ -281,7 +281,7 @@ jobs:
               && grep -Fq "app.css?v=$app_css_version" "$app_body" \
               && grep -Fq "app.js?v=$app_js_version" "$app_body" \
               && grep -Fq 'pwa.js?v=20261118-mobile-install1' "$app_body" \
-              && grep -Fq 'sautilink-profile-x-ui' "$app_js_body" \
+              && grep -Fq 'sautilink-member-ui' "$app_body" \
               && ! grep -Fq 'Private preview' "$app_body" \
               && ! grep -Fq 'Phase 31' "$app_body" \
               && grep -Fq 'id="settings-surface"' "$www_app_body" \
@@ -311,7 +311,7 @@ jobs:
             echo "--- health body ---"; cat "$health_body" || true
             echo "--- realtime body ---"; cat "$realtime_body" || true
             echo "--- app head ---"; head -c 1200 "$app_body" || true; echo
-            echo "--- app js marker scan ---"; grep -Fo 'sautilink-profile-x-ui' "$app_js_body" || true
+            echo "--- app js marker scan ---"; grep -Fo 'sautilink-member-ui' "$app_body" || true
             echo "--- menu head ---"; head -c 1200 "$menu_body" || true; echo
             echo "--- root head ---"; head -c 1000 "$root_body" || true; echo
             echo "--- www root head ---"; head -c 1000 "$www_root_body" || true; echo

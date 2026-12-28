@@ -5,17 +5,12 @@ import test from 'node:test';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('post composer keeps SautiLink copy and uses a focused responsive surface', async () => {
-  const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
-
-  assert.match(html, /id="sauti-composer-dialog"/);
-  assert.match(html, /id="sauti-composer-close"/);
-  assert.match(html, /data-open-sauti-composer/);
-  assert.match(html, /placeholder="What’s on your mind\?"/);
-  assert.doesNotMatch(html, /What(?:'|’)s happening\?/i);
-  assert.match(css, /\.composer-dialog::backdrop/);
-  assert.match(css, /\.composer-header #sauti-submit/);
-  assert.match(css, /@media \(max-width: 680px\)[\s\S]*?\.composer-dialog\s*\{[\s\S]*?width: 100vw;[\s\S]*?height: 100dvh;/);
+  const html=await read('app/index.html'),css=await read('app/assets/member-ui.css');
+  for(const id of ['sauti-composer-dialog','sauti-composer-close','sauti-body','sauti-submit'])assert.ok(html.includes(`id="${id}"`));
+  assert.match(css,/\.composer-dialog\{[^}]*max-height:/);
+  assert.match(css,/\.native-publish\{[^}]*width:100%/);
+  assert.match(css,/\.native-composer-tools/);
+  assert.match(css,/\.native-policy-menu/);
 });
 
 test('post composer open and close behavior stays in the browser UI layer', async () => {

@@ -15,14 +15,14 @@ test('Phase 32 production artifact targets production Supabase and removes previ
   }
   assert.match(bundle, /sb_publishable_omJ-5Mem-K4vgm6WLXRzJQ_jeGs65ca/);
   assert.doesNotMatch(bundle, /sb_publishable_oTYKPMJoxN1b8YBmG-a5eQ_M75Kl6VF/);
-  assert.match(bundle, /sautilink-profile-x-ui/);
-  assert.match(bundle, /profile-x-ui\.css\?v=[a-f0-9]{12}/);
-  assert.doesNotMatch(bundle, /profile-x-ui\.css\?v=20260918-profile2/);
+  assert.match(bundle, /profilePresentation = "native"|profilePresentation="native"/);
+  assert.match(html, /member-ui\.css\?v=[a-f0-9]{12}/);
+  assert.doesNotMatch(bundle, /member-ui\.css\?v=20260918-profile2/);
   assert.doesNotMatch(html, /Private preview|Phase 31/);
   assert.doesNotMatch(html, /name="robots"[^>]+noindex/i);
   assert.match(html, /app\.css\?v=[a-f0-9]{12}/);
-  assert.match(html, /id="sautilink-profile-x-ui"[^>]+profile-x-ui\.css\?v=[a-f0-9]{12}/);
-  assert.match(html, /profile-settings-ui\.css\?v=[a-f0-9]{12}/);
+  assert.match(html, /id="sautilink-member-ui"[^>]+member-ui\.css\?v=[a-f0-9]{12}/);
+  assert.match(html, /member-ui\.css\?v=[a-f0-9]{12}/);
   assert.doesNotMatch(html, /profile-(?:x|settings)-ui\.css\?v=20260918-profile2/);
   assert.match(html, /app\.js\?v=[a-f0-9]{12}/);
   assert.match(html, /theme-init\.js\?v=[a-f0-9]{12}/);
@@ -72,9 +72,9 @@ test('Phase 32 production Worker is path-scoped and keeps the account-entry root
   assert.match(config, /"storage": "sqlite"/);
 
   const namespaceIds = [...config.matchAll(/"namespace_id": "(\d+)"/g)].map((match) => match[1]);
-  assert.equal(namespaceIds.length, 16);
+  assert.equal(namespaceIds.length, 17);
   assert.equal(new Set(namespaceIds).size, namespaceIds.length);
-  assert.ok(namespaceIds.every((id) => Number(id) >= 3201 && Number(id) <= 3217));
+  assert.ok(namespaceIds.every((id) => (Number(id) >= 3201 && Number(id) <= 3217) || id === '3281'));
 });
 
 test('Phase 32 production headers use production CSP without staging noindex', async () => {
@@ -128,7 +128,7 @@ test('Phase 32 production build and verifier are permanent repository gates', as
     'id="menu-surface"',
     'app.js?v=$app_js_version',
     'pwa.js?v=20261118-mobile-install1',
-    'sautilink-profile-x-ui',
+    'sautilink-member-ui',
   ]) assert.ok(workflow.includes(marker), `production workflow missing ${marker}`);
 
   assert.match(buildScript, /dist-production-worker/);
@@ -137,11 +137,11 @@ test('Phase 32 production build and verifier are permanent repository gates', as
   assert.match(buildScript, /APP_JS_RELEASE = '20260930-swala-otp2'/);
   assert.match(buildScript, /messages-durable-realtime\.js/);
   assert.match(verifyScript, /staging Supabase identity leaked into production artifact/);
-  assert.match(verifyScript, /production browser bundle missing X-style profile UI loader/);
+  assert.match(verifyScript, /Native member UI must block first paint/);
   assert.match(verifyWithHashesScript, /legacyVerificationView/);
   assert.match(verifyWithHashesScript, /verify-production-ui-asset-hashes\.mjs/);
   assert.match(stampScript, /createHash\('sha256'\)/);
-  assert.match(stampScript, /profile-x-ui\.css/);
+  assert.match(stampScript, /member-ui\.css/);
   assert.match(hashVerifyScript, /content-hashed production UI stylesheets/);
   assert.match(serviceWorker, /sautilink-shell-v96/);
   assert.match(serviceWorker, /20261118-mobile-install1/);
@@ -152,8 +152,8 @@ test('Phase 32 generated production files exist and no source map is emitted', a
     'dist-production-site/app/index.html',
     'dist-production-site/app/assets/app.js',
     'dist-production-site/app/assets/app.css',
-    'dist-production-site/app/assets/profile-x-ui.css',
-    'dist-production-site/app/assets/profile-settings-ui.css',
+    'dist-production-site/app/assets/member-ui.css',
+    'dist-production-site/app/assets/member-ui.css',
     'dist-production-site/app/assets/ui-asset-versions.json',
     'dist-production-site/app/assets/theme-init.js',
     'dist-production-site/_headers',

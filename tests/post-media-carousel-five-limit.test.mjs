@@ -17,7 +17,7 @@ test('post composer and server enforce a ten-media-item limit in built sources',
   assert.match(app, /composerMedia\.length >= 10/);
   assert.match(app, /composerMedia\.length > 10/);
   assert.match(app, /composerMedia\.length < 10/);
-  assert.match(app, /data\.slice\(0, 10\)/);
+  assert.match(app, /window\.SautiLinkPostMedia\.metadata/);
   assert.match(app, /up to ten media items/);
   assert.doesNotMatch(app, /up to four media items/);
 
@@ -30,7 +30,7 @@ test('post composer and server enforce a ten-media-item limit in built sources',
 
 test('multi-media post view uses a swipeable carousel without changing single-media behavior', async () => {
   const source = await read('src/post-media-carousel.js');
-  const css = await read('app/assets/post-media-carousel.css');
+  const css = await Promise.all([read('app/assets/post-media-carousel.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
 
   assert.match(source, /total < 2/);
   assert.match(source, /aria-roledescription', 'carousel'/);

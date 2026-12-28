@@ -27,7 +27,7 @@ export async function stampProductionUiAssets(siteRoot) {
   const assetRoot = resolve(siteRoot, 'app/assets');
   const contents = new Map();
   for (const name of await uiCodeAssetNames(assetRoot)) contents.set(name, await readFile(resolve(assetRoot, name), 'utf8'));
-  for (const required of ['app.js', 'app.css', 'profile-x-ui.css', 'profile-settings-ui.css']) {
+  for (const required of ['app.js', 'app.css', 'member-ui.css']) {
     if (!contents.has(required)) throw new Error(`production UI cache stamping is missing ${required}`);
   }
   const versions = new Map(), visiting = new Set(), finalContents = new Map();

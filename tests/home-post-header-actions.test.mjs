@@ -5,21 +5,15 @@ import test from 'node:test';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Home alone receives compact follow and post-menu header controls', async () => {
-  const [source, css] = await Promise.all([
-    read('src/app.js'),
-    read('app/assets/app.css'),
-  ]);
-
-  assert.match(source, /function createSautiCard\(item, \{ home = false \} = \{\}\)/);
-  assert.match(source, /createSautiCard\(item, \{ home: true \}\)/);
-  assert.match(source, /if \(home\) head\.append\(createHomePostHeadActions/);
-  assert.match(source, /follow\.dataset\.homeFollow = ''/);
-  assert.match(source, /follow\.textContent = following \? 'Following' : 'Follow'/);
-  assert.match(source, /upper\.setAttribute\('d', 'M4 8h16'\)/);
-  assert.match(source, /lower\.setAttribute\('d', 'M8 16h12'\)/);
-  assert.match(css, /\.sauti-card-head-actions[\s\S]*margin-left: auto/);
-  assert.match(css, /\.sauti-head-menu[\s\S]*background: var\(--app-panel\)/);
-  assert.match(css, /\.sauti-head-follow\.following[\s\S]*color: var\(--app-text\)/);
+  const source=await read('src/app.js'), css=await read('app/assets/member-ui.css'), icons=await read('src/member61-icon-data.js');
+  assert.match(source,/showFollow:home,showInterests:home/);
+  assert.match(source,/if \(showFollow && post\.author_id !== currentMemberId\)/);
+  assert.match(source,/follow\.dataset\.homeFollow = ''/);
+  assert.match(source,/following \? 'Following' : 'Follow'/);
+  assert.match(source,/memberIcon\('more'\)/);
+  assert.ok(icons.includes('M4 9H20 M4 15H14'));
+  assert.match(css,/\.sauti-card-head-actions\{[^}]*margin-left:auto/);
+  assert.match(css,/\.sauti-head-more\{[^}]*background:transparent/);
 });
 
 test('follow state hydrates from Supabase and changes optimistically across author cards', async () => {

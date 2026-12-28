@@ -15,36 +15,21 @@ test('verification UI locks rejected reapplications for the server-provided 30-d
   assert.match(transformed, /verificationReapplyLocked/);
   assert.match(transformed, /Reapply in/);
   assert.match(transformed, /30-day reapplication period/);
-  assert.match(transformed, /VERIFICATION_REAPPLY_COOLDOWN/);
+  assert.match(await read('src/verification-application.js'), /VERIFICATION_REAPPLY_COOLDOWN/);
 });
 
 test('verification submission confirmation uses the 14-day review window and durable status guidance', async () => {
-  const source = await read('src/app.js');
-  const transformed = transformVerificationCaseFlowSource('src/app.js', source);
-
-  assert.match(transformed, /We've received your verification request/);
-  assert.match(transformed, /usually completed within 14 days/);
-  assert.match(transformed, /verification requests are usually reviewed within 14 days/);
-  assert.match(transformed, /spam folder/);
-  assert.match(transformed, /Verification request received/);
-  assert.match(transformed, /normalizeVerificationDialogReviewCopy/);
-  assert.match(transformed, /closeVerificationRequestDialog\(\)/);
-  assert.match(transformed, /await loadVerificationCaseStatus\(currentMember\)/);
-  assert.doesNotMatch(transformed, /72 hours/i);
+  const form=await read('src/verification-application.js');
+  assert.match(form,/Request submitted/);assert.match(form,/within 14 calendar days by email and in-app notifications/);
+  assert.match(form,/Application ID:/);assert.match(form,/data\.case_number\|\|data\.case_id/);
+  assert.match(form,/action\('Home'/);assert.match(form,/action\('Okay'/);assert.doesNotMatch(form,/72 hours|spam folder/i);
 });
 
 test('social ownership signal appears only with a supplied social handle and remains optional', async () => {
-  const source = await read('src/app.js');
-  const transformed = transformVerificationCaseFlowSource('src/app.js', source);
-
-  assert.match(transformed, /verification-social-proof-prompt/);
-  assert.match(transformed, /sautilink\.com\/verify/);
-  assert.match(transformed, /Bio, About or Links section/);
-  assert.match(transformed, /does not guarantee approval/);
-  assert.match(transformed, /hasSocialHandle = VERIFICATION_SOCIAL_FIELDS\.some/);
-  assert.match(transformed, /prompt\.hidden = !hasSocialHandle/);
-  assert.match(transformed, /p_social_proof_confirmed: verificationSocialProofSelected\(\)/);
-  assert.doesNotMatch(transformed, /verification-social-proof-confirmed[^\n]*required/);
+  const form=await read('src/verification-application.js'),policy=await read('src/verification-form-policy.js');
+  assert.match(form,/Accounts must be public, with at least 1,000 followers and 3 published posts/);
+  assert.match(policy,/Add at least two public evidence links/);assert.match(policy,/p_social_proof_confirmed:true/);
+  assert.doesNotMatch(form,/verification-social-proof-prompt|verification-social-proof-confirmed/);
 });
 
 test('database migration enforces cooldown, evidence and social-proof priority server-side', async () => {
@@ -84,14 +69,10 @@ test('public verification ownership URL has a real explanatory page', async () =
 });
 
 test('production build publishes the verification ownership page on apex and www routes', async () => {
-  const [build, wrangler] = await Promise.all([
-    read('scripts/build-production-release.mjs'),
-    read('wrangler.production.jsonc'),
-  ]);
-
-  assert.match(build, /cp\(resolve\(projectRoot, 'verify\.html'\), resolve\(siteRoot, 'verify\.html'\)\)/);
-  assert.match(wrangler, /"pattern": "sautilink\.com\/verify"/);
-  assert.match(wrangler, /"pattern": "sautilink\.com\/verify\/\*"/);
-  assert.match(wrangler, /"pattern": "www\.sautilink\.com\/verify"/);
-  assert.match(wrangler, /"pattern": "www\.sautilink\.com\/verify\/\*"/);
+  const build=await read('scripts/build-production-release.mjs'),wrangler=await read('wrangler.production.jsonc');
+  assert.match(build,/cp\(resolve\(projectRoot, 'verify\.html'\), resolve\(siteRoot, 'verify\.html'\)\)/);
+  for(const host of ['sautilink.com','www.sautilink.com']){
+    assert.ok(wrangler.includes(`"pattern": "${host}/verify/*"`));
+    assert.ok(!wrangler.includes(`"pattern": "${host}/verify"`),'exact route remains owned by the dedicated docs Worker');
+  }
 });

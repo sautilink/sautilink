@@ -7,7 +7,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 test('Short Videos reuses the canonical Home feed and social actions', async () => {
   const source = await read('src/short-videos-feed.js');
 
-  assert.match(source, /#stream-feed \.sauti-media-tile\[data-media-kind="video"\]\[data-open-media-id\]/);
+  assert.match(source, /#member-view \.sauti-media-tile\[data-media-kind="video"\]\[data-open-media-id\]/);
   assert.match(source, /stream-more/);
   assert.match(source, /stream-load-more/);
   assert.match(source, /\[data-home-follow\]/);
@@ -85,10 +85,10 @@ test('Short Videos is a vertical snap feed with a professional end state', async
   const css = await read('app/assets/short-videos-feed.css');
   const source = await read('src/short-videos-feed.js');
 
-  assert.match(css, /height: 100dvh/);
-  assert.match(css, /scroll-snap-type: y mandatory/);
-  assert.match(css, /scroll-snap-align: start/);
-  assert.match(css, /touch-action: pan-y/);
+  assert.match(css, /height:\s*100dvh/);
+  assert.match(css, /scroll-snap-type:\s*y mandatory/);
+  assert.match(css, /scroll-snap-align:\s*start/);
+  assert.match(css, /touch-action:\s*pan-y/);
   assert.match(css, /\.sauti-short-actions/);
   assert.match(css, /\.sauti-short-profile/);
   assert.match(source, /streamMore && streamMore\.hidden/);

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 const polish = fs.readFileSync(new URL('../src/email-change-ui-polish.js', import.meta.url), 'utf8');
-const mobileNav = fs.readFileSync(new URL('../src/mobile-nav-icon-style.js', import.meta.url), 'utf8');
+const mobileNav = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../app/assets/auth-flow-hardening.css', import.meta.url), 'utf8');
 const production = fs.readFileSync(new URL('../scripts/build-production-release.mjs', import.meta.url), 'utf8');
 

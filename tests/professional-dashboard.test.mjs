@@ -25,7 +25,7 @@ test('dashboard top-content captions show plain formatted text, retain literal m
     byId: (id) => { assert.equal(id, 'professional-top-content-list'); return list; },
     postTextPlainText,
     stat: (label, value) => { stats.push({ label, value }); return new Element('span'); },
-    Intl, Date, dashboardPreviewRequests: new Set(), dashboardOwnerId: 'owner',
+    Intl, Date, number: (value) => Number(value) || 0, dashboardPreviewRequests: new Set(), dashboardOwnerId: 'owner',
   });
   const cases = [
     [' **A fresh perspective.** *One* __two__ ~~three~~ ***both*** ', 'A fresh perspective. One two three both'],
@@ -45,7 +45,7 @@ test('dashboard top-content captions show plain formatted text, retain literal m
     assert.equal(card.children[0].children[1].children[0].textContent, expected);
     assert.equal(card.children[0].children[1].children[1].textContent,
       new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(post.created_at)));
-    assert.deepEqual(stats.splice(0), [{ label: 'views', value: 12 }, { label: 'engagements', value: 3 }]);
+    assert.deepEqual(stats.splice(0), [{ label: 'Views', value: 12 }, { label: 'Engagement', value: 3 }, { label: 'Likes \u00b7 Comments', value: '0 \u00b7 0' }]);
     assert.equal(post.body, body, 'presentation must not alter the stored caption');
   }
   render([]);

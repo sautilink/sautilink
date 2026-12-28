@@ -190,6 +190,7 @@ async function flowHarness() {
         then(ok, fail) { operation.executions++; return operation.gate.promise.then(ok, fail); } };
     } },
   };
+  scope.rankedFeed = { page: () => scope.supabase.rpc() };
   const reader = createHomeFeedStartupRead({
     request: ({ signal }) => scope.supabase.rpc().abortSignal(signal),
     context: () => ({ pathname: '/home', mode: scope.activeHomeFeed, requestEpoch: scope.streamRequest,

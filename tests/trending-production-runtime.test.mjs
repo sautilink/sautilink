@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { transformMemberBootstrapResilienceSource } from '../scripts/member-bootstrap-resilience-source-transform.mjs';
-import { trendingFeedEvents } from '../src/home57-chrome.js';
+import { trendingFeedEvents } from '../src/home-navigation.js';
 
 const raw = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
 for (const [label, source] of [['source', raw], ['production transform', transformMemberBootstrapResilienceSource('/repo/src/app.js', raw)]]) {

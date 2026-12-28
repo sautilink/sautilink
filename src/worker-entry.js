@@ -4,12 +4,14 @@ import { handleDmRealtimeRequest } from './dm-realtime-api.js';
 import { handleMaintenanceRequest } from './maintenance-premium-surface.js';
 import { handlePublicIndexingRoutes } from './public-indexing-routes.js';
 import { handleStoriesRequest, runStoriesAndStreamMaintenance } from './stories-api.js';
+import { handlePlatformVisit } from './platform-analytics-api.js';
 
 export { DmRealtimeHub } from './dm-realtime-hub.js';
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if(url.pathname==='/api/platform-visit')return handlePlatformVisit(request,env);
 
     const maintenanceResponse = await handleMaintenanceRequest(request, url);
     if (maintenanceResponse) return maintenanceResponse;

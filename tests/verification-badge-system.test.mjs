@@ -12,7 +12,7 @@ const [
   badgeTypes,
 ] = await Promise.all([
   readFile(new URL('../app/index.html', import.meta.url), 'utf8'),
-  readFile(new URL('../app/assets/app.css', import.meta.url), 'utf8'),
+  Promise.all(['app.css','member-ui.css'].map(name=>readFile(new URL(`../app/assets/${name}`, import.meta.url),'utf8'))).then(parts=>parts.join('\n')),
   readFile(new URL('../src/app.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/verification-inline-svg.js', import.meta.url), 'utf8'),
   readFile(new URL('../supabase/migrations/20260903044000_enable_verification_management.sql', import.meta.url), 'utf8'),
@@ -32,7 +32,7 @@ test('original SautiLink badge vector is generated inline without image URLs', (
   assert.match(app, /mountInlineVerificationSvg\(image, normalizedType\)/);
   assert.match(app, /mountInlineVerificationSvg\(byId\('verification-info-badge-image'\), badgeType\)/);
   assert.doesNotMatch(app, /\/app\/assets\/verification\/verified-(?:team|user-primary|user-secondary)\.(?:svg|png)/);
-  assert.match(css, /\.verification-badge svg\s*\{[^}]*width:\s*100%[^}]*height:\s*100%/);
+  assert.match(css, /\.verification-badge svg[^{}]*\{[^}]*width:\s*100%[^}]*height:\s*100%/);
   assert.match(html, /data-verification-badge-image/);
   assert.match(html, /<span id="verification-info-badge-image"/);
 });
@@ -43,20 +43,12 @@ test('inline badge vectors contain no remote assets or executable SVG markup', (
   assert.match(vectorSource, /focusable: 'false'/);
 });
 
-test('verification badge size stays balanced with the local display-name typography', () => {
-  assert.match(css, /\.profile-name-line\s*\{[\s\S]*--verification-badge-size:\s*clamp\(21px, \.9em, 23px\)[\s\S]*gap:\s*\.22em[\s\S]*font-size:\s*25px/);
-  assert.match(css, /\.sauti-card-head\s*\{\s*--verification-badge-size:\s*clamp\(14px, 1\.25em, 16px\)/);
-  assert.match(css, /\.sauti-comment-head\s*\{\s*--verification-badge-size:\s*clamp\(10px, 1\.22em, 12px\)/);
-  assert.match(css, /\.sauti-quote-head\s*\{\s*--verification-badge-size:\s*clamp\(11px, 1\.2em, 13px\)/);
-  assert.match(css, /\.discover-profile-heading\s*\{\s*--verification-badge-size:\s*clamp\(12px, 1\.25em, 15px\)/);
-  assert.match(css, /\.notification-copy\s*\{\s*--verification-badge-size:\s*clamp\(13px, 1\.2em, 15px\)/);
-  assert.match(css, /\.message-inbox-top\s*\{\s*--verification-badge-size:\s*clamp\(12px, 1\.2em, 14px\)/);
-  assert.match(css, /\.message-thread-person\s*\{\s*--verification-badge-size:\s*clamp\(12px, 1\.2em, 14px\)/);
-  assert.match(css, /\.circle-request-person,[\s\S]*\.circle-member-person\s*\{\s*--verification-badge-size:\s*12px/);
-  assert.match(css, /\.sauti-caption-author\s*\{\s*--verification-badge-size:\s*clamp\(14px, \.95em, 15px\)/);
-  assert.match(css, /@media \(max-width: 680px\)[\s\S]*\.profile-name-line\s*\{\s*font-size:\s*22px/);
-  assert.match(css, /\.profile-heading h2\s*\{[^}]*font-size:\s*1em/);
-  assert.doesNotMatch(css, /\.profile-verified-badge\s*\{\s*font-size:\s*\d+px/);
+test('verification badge size stays balanced with the local display-name typography', async () => {
+  assert.match(css,/\.verification-badge,[^{}]+\{[^}]*width:14px;height:14px/);
+  assert.match(css,/\.profile-verified-badge\{width:22px;height:22px/);
+  assert.match(css,/\.story-strip-name \.verification-badge\{width:11px;height:11px/);
+  assert.match(css,/\.native-story-author \.verification-badge\{width:12px;height:12px/);
+  assert.match(css,/\.profile-name-line h2\{font:600 23px\/29px Inter/);
 });
 
 test('verification badge spacing and artwork follow the active theme', () => {
@@ -67,10 +59,11 @@ test('verification badge spacing and artwork follow the active theme', () => {
   assert.match(app, /function applyTheme[\s\S]*syncVerificationBadgeAssets\(\)/);
 });
 
-test('light theme keeps identity and content text readable across social surfaces', () => {
-  assert.match(css, /:root\[data-theme="light"\] \.profile-heading h2,[\s\S]*\.notification-copy \.verified-name,[\s\S]*\.message-inbox-top \.verified-name,[\s\S]*\.circle-request-person strong,[\s\S]*color:\s*var\(--app-text\)/);
-  assert.match(css, /:root\[data-theme="light"\] \.profile-card,[\s\S]*\.circle-detail-card,[\s\S]*\.settings-card,[\s\S]*background:\s*var\(--app-panel\)/);
-  assert.match(css, /:root\[data-theme="light"\] \.profile-social-stats,[\s\S]*\.notification-copy p,[\s\S]*\.message-inbox-preview,[\s\S]*color:\s*var\(--app-muted\)/);
+test('light theme keeps identity and content text readable across social surfaces', async () => {
+  assert.match(css,/:root\{[^}]*--native-bg:#fff;[^}]*--native-ink:#1c1c1e/);
+  assert.match(css,/html\[data-theme=dark\]\{[^}]*--native-bg:#111214;[^}]*--native-ink:#f5f5f7/);
+  assert.match(css,/#member-view\{[^}]*color:var\(--native-ink\)/);
+  assert.match(css,/\.notification-copy\{font-size:13px/);
 });
 
 test('profile verification badge opens owner-aware and viewer-aware information', () => {
@@ -96,15 +89,12 @@ test('verified state and badge type are hydrated on core social name surfaces', 
 });
 
 
-test('official verification badges stay consistent in notifications and messages', () => {
-  assert.match(app, /select\('id, username, display_name, avatar_key, updated_at, is_verified, verification_badge_type'\)\.in\('id', actorIds\)/);
-  assert.match(app, /verifiedNameNode\(actorText, Boolean\(actor\.is_verified\), actor\.verification_badge_type\)/);
-  assert.match(app, /select\('id, username, display_name, avatar_key, updated_at, is_verified, verification_badge_type'\)[\s\S]{0,120}\.in\('id', peerIds\)/);
-  assert.match(app, /Boolean\(peer\?\.is_verified\)[\s\S]{0,100}peer\?\.verification_badge_type/);
-  assert.match(app, /threadName\.append\(createVerificationBadge/);
-  assert.match(css, /\.notification-copy \.verified-name\s*\{[^}]*font-size:\s*12px/);
-  assert.match(css, /\.message-inbox-top \.verified-name\s*\{\s*font-size:\s*11px/);
-  assert.match(css, /#message-thread-name\.verified\s*\{[^}]*display:\s*inline-flex/);
+test('official verification badges stay consistent in notifications and messages', async () => {
+  const inbox=await readFile(new URL('../src/notification-inbox.js',import.meta.url),'utf8');
+  assert.match(app,/threadName\.append\(createVerificationBadge/);
+  assert.match(app,/Boolean\(peer\?\.is_verified\)[\s\S]{0,100}peer\?\.verification_badge_type/);
+  assert.match(inbox,/is_verified/);assert.match(inbox,/verification_badge_type/);
+  assert.match(app,/installNotificationInbox/);assert.match(css,/\.verification-badge,[^{}]+\{[^}]*width:14px;height:14px/);
 });
 
 test('verified identity propagates across reposts, navigation, settings and Sautify', () => {

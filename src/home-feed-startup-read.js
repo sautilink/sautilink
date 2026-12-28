@@ -49,7 +49,7 @@ export function createHomeFeedStartupRead({ request, context, now = Date.now,
         // immediately, including when account admission never consumes it.
         Promise.resolve().then(() => {
           if (item.controller.signal.aborted) throw cancelled();
-          return request({ mode: item.mode, offset: 0, limit: item.pageSize + 1, signal: item.controller.signal });
+          return request({ ownerId: item.ownerId, mode: item.mode, offset: 0, limit: item.pageSize + 1, signal: item.controller.signal });
         }).then((value) => finish({ value }), (error) => finish({ error }));
       });
       return item;

@@ -252,7 +252,8 @@ test('publishing sends authored text and media without a quote and rejects an em
     'sauti-audience': { value: 'followers', selectedOptions: [{ textContent: 'Followers' }] },
     'sauti-reply-access': { value: 'following' },
   };
-  const context = { setEngagementCount, musicComposer: null,
+  const context = { setEngagementCount, musicComposer: null, collaborationComposer: null,
+    roomPublishRequestId: () => 'fixture-request', confirmRoomPublishRequest() {},
     currentMember: { id: 'member' }, currentMemberId: 'member',
     activeComposerQuote: { id: 'legacy-target' },
     composerMedia: [{ id: 'photo', status: 'ready', altText: '  Original photo  ' }],
@@ -268,7 +269,7 @@ test('publishing sends authored text and media without a quote and rejects an em
   assert.deepEqual(requests, [{
     path: '/api/sauti', method: 'POST', body: {
       body: 'My own caption', visibility: 'followers', circle_id: null,
-      reply_access: 'following', media: [{ id: 'photo', alt_text: 'Original photo' }],
+      reply_access: 'following', media: [{ id: 'photo', alt_text: 'Original photo' }], client_request_id: 'fixture-request',
     },
   }]);
   nodes['sauti-body'].value = '';

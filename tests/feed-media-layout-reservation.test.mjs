@@ -87,5 +87,5 @@ test('Windows-style production paths still receive the media reservation transfo
 test('profile activity can display all ten media items supported by production posts', async () => {
   const source = await readFile(profileActivityPath, 'utf8');
   const transformed = transformPostMediaSource(profileActivityPath.pathname, source);
-  assert.match(transformed, /mediaRows\.slice\(0, 10\)/);
+  assert.match(transformed, /window\.SautiLinkPostMedia\?\.hydrate\(postId,gallery,metadata\)/);
 });

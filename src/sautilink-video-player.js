@@ -1,3 +1,4 @@
+import {memberIcon} from './member61-icons.js';
 import { rememberHomeVideoAudio } from './home-video-audio-session.js';
 import { enhanceSautiStreamPlayback, streamQualityState, setSautiStreamBuffering } from './sauti-stream-web-player.js';
 import { bindVideoBuffering } from './video-buffering-state.js';
@@ -8,7 +9,7 @@ const SAUTILINK_VIDEO_SELECTOR = '.sauti-media-tile video, #sauti-media-viewer-c
 const VIDEO_CONTROLS_IDLE_MS = 4000;
 const VIDEO_DOUBLE_TAP_WINDOW_MS = 320;
 const VIDEO_SEEK_SECONDS = 5;
-const VIDEO_RATES = Object.freeze([0.5, 1, 1.5, 2]);
+const VIDEO_RATES = Object.freeze([0.5, 1, 1.25, 1.5, 2]);
 const MAX_VIDEO_METADATA_DURATION_MS = 180000;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -23,39 +24,7 @@ function ensureSautiLinkVideoPlayerStylesheet() {
 }
 
 function videoIcon(name) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-
-  const path = (d, className = '') => {
-    const node = document.createElementNS(SVG_NS, 'path');
-    node.setAttribute('d', d);
-    if (className) node.setAttribute('class', className);
-    return node;
-  };
-
-  if (name === 'play') {
-    svg.append(path('M8 5v14l11-7Z', 'sauti-video-icon-fill'));
-  } else if (name === 'pause') {
-    svg.append(path('M8 5v14M16 5v14'));
-  } else if (name === 'replay') {
-    svg.append(path('M7.5 8H3.8V4.3'));
-    svg.append(path('M4 8a8 8 0 1 1-.4 7'));
-  } else if (name === 'volume-muted') {
-    svg.append(path('M5 10v4h3l4 3V7l-4 3H5Z'));
-    svg.append(path('m16 9 5 6M21 9l-5 6'));
-  } else if (name === 'volume') {
-    svg.append(path('M5 10v4h3l4 3V7l-4 3H5Z'));
-    svg.append(path('M15.5 9.5a3.6 3.6 0 0 1 0 5M18.3 7a7 7 0 0 1 0 10'));
-  } else if (name === 'fullscreen') {
-    svg.append(path('M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4'));
-  } else if (name === 'pip') {
-    svg.append(path('M4 6h16v12H4Z'));
-    svg.append(path('M12.5 11.5h6v4.5h-6Z'));
-  } else {
-    svg.append(path('M12 5v14'));
-  }
-  return svg;
+  return memberIcon(({replay:'refresh-0-1','volume-muted':'volume-off',volume:'volume-high',fullscreen:'full-screen',pip:'lucide:picture-in-picture'})[name]||name);
 }
 
 function makeVideoControl(className, label, iconName) {
@@ -435,7 +404,7 @@ function enhanceSautiLinkVideo(video) {
     setVideoControlAttribute(timeline, 'aria-disabled', duration > 0 ? 'false' : 'true');
     // Authorized row metadata decorates the label only. Seeking, buffers and
     // playback readiness continue to use the actual media element metadata.
-    setVideoControlText(time, `${formatVideoTime(current)} / ${formatVideoTime(displayVideoDuration(video, host))}`);
+    setVideoControlText(time, qualityContext==='short' ? `-${formatVideoTime(Math.max(0,displayVideoDuration(video, host)-current))}` : `${formatVideoTime(current)} / ${formatVideoTime(displayVideoDuration(video, host))}`);
   };
 
   const syncBuffered = () => {

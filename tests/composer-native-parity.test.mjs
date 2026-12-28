@@ -121,62 +121,7 @@ test('recovered media deduplicates preview fetches and discards results from rep
   assert.equal(h.list.querySelector('video').controls, true);
 });
 
-function choiceHarness() {
-  const observers = []; let originalWrites = 0; let changes = 0;
-  const document = { activeElement: null, createElement: (tag) => { const node = new Element(tag); node.ownerDocument = document; return node; }, createTextNode: (text) => { const node = new Element('text'); node.textContent = text; return node; } };
-  class Select extends Element {
-    constructor() { super('select'); this.options = []; }
-  }
-  const valueDescriptor = { configurable: true, get() { return this.options.find((option) => option.selected)?.value || ''; },
-    set(value) { originalWrites += 1; this.options?.forEach((option) => { option.selected = option.value === value; }); } };
-  Object.defineProperty(Select.prototype, 'value', valueDescriptor);
-  Object.defineProperty(Select.prototype, 'selectedIndex', { configurable: true, get() { return this.options.findIndex((option) => option.selected); },
-    set(value) { this.options.forEach((option, index) => { option.selected = index === value; }); } });
-  const select = new Select();
-  Object.defineProperty(select, 'value', { ...valueDescriptor }); // Existing built-in adapter descriptor.
-  const option = (value, label, extra = {}) => ({ value, label, textContent: label, parentElement: select, selected: false, ...extra });
-  select.options = [option('public', 'Public', { selected: true }), option('followers', 'Followers'), option('mentioned', 'Only people mentioned')];
-  const host = new Element();
-  const code = formats.slice(formats.indexOf('function composerChoiceOptions('), formats.indexOf('function installNativeComposerPresentation('));
-  const install = runInNewContext(`${code}\ninstallComposerChoices;`, {
-    document, HTMLSelectElement: Select,
-    MutationObserver: class { constructor(callback) { observers.push(callback); } observe() {} },
-    composerSectionIcon: () => new Element('svg'), Event: class { constructor(type) { this.type = type; } },
-  });
-  select.addEventListener('change', () => { changes += 1; });
-  const refresh = install(select, 'Audience', 'globe', host);
-  return { select, host, document, observers, option, refresh, get originalWrites() { return originalWrites; }, get changes() { return changes; } };
-}
 
-test('native audience chips preserve all Web options, dynamic Room options and disabled gates', () => {
-  const h = choiceHarness();
-  const chips = h.host.querySelectorAll('button');
-  assert.deepEqual(chips.map((chip) => chip.dataset.composerChoice), ['public', 'followers', 'mentioned']);
-  chips[1].click();
-  assert.equal(h.select.value, 'followers'); assert.equal(h.originalWrites, 2); assert.equal(h.changes, 1);
-  assert.equal(chips[1].getAttribute('aria-checked'), 'true');
-  assert.equal(chips[1].dataset.active, 'true'); assert.equal(chips[0].dataset.active, 'false');
-  const group = { tagName: 'OPTGROUP', label: 'Room', disabled: false };
-  h.select.options.push(h.option('circle:private', 'Developers', { parentElement: group })); h.refresh();
-  const room = h.host.querySelectorAll('button')[3];
-  assert.equal(room.textContent, 'Room: Developers'); room.click(); assert.equal(h.select.value, 'circle:private');
-  group.disabled = true; h.observers[0](); assert.equal(room.disabled, true);
-  h.select.disabled = true; h.refresh(); assert.ok(h.host.querySelectorAll('button').every((chip) => chip.disabled));
-  h.select.disabled = false; group.disabled = false; h.select.value = 'mentioned';
-  assert.equal(h.host.querySelectorAll('button')[2].getAttribute('aria-checked'), 'true');
-  const retained = h.host.querySelectorAll('button')[0]; h.refresh(); h.refresh();
-  assert.equal(h.host.querySelectorAll('button')[0], retained);
-});
-
-test('composer chips use radio keyboard navigation and silent draft restoration keeps selection current', () => {
-  const h = choiceHarness(); const choices = h.host.querySelector('.composer-native-chips');
-  const chips = choices.querySelectorAll('button');
-  h.document.activeElement = chips[0];
-  choices.dispatchEvent({ type: 'keydown', key: 'End', preventDefault() {} });
-  assert.equal(h.select.value, 'mentioned'); assert.equal(h.document.activeElement, chips[2]);
-  h.select.selectedIndex = 1;
-  assert.equal(chips[1].getAttribute('aria-checked'), 'true'); assert.equal(chips[1].tabIndex, 0);
-});
 
 test('native composer arrangement retains the original submit, media actions and identity nodes', () => {
   const make = (tag, className = '') => { const node = new Element(tag); node.className = className; return node; };
@@ -198,31 +143,26 @@ test('native composer arrangement retains the original submit, media actions and
   const code = formats.slice(formats.indexOf('function installNativeComposerPresentation('), formats.indexOf('function setPickerMode('));
   const install = runInNewContext(`${code}\ninstallNativeComposerPresentation;`, {
     document, window, installComposerChoices: () => () => { refreshes += 1; },
-    installComposerViewport: () => ({ refresh() {} }),
+    installComposerViewport: () => ({ refresh() { refreshes += 1; } }),
     MutationObserver: class { observe() {} },
   });
   install(); const count = body.children.length; install();
-  assert.equal(body.children.length, count); assert.equal(author.children[0], avatar);
-  assert.equal(submit.parentNode.className, 'composer-native-publish'); assert.equal(submit.disabled, true);
-  assert.equal(tools.parentNode, body); assert.equal(body.children.indexOf(tools) + 1, body.children.indexOf(queue));
-  assert.equal(body.children[body.children.indexOf(meta) - 1]?.id, 'composer-native-choices', 'audience and reply choices stay immediately before composer metadata without a quote preview');
+  assert.equal(body.children.length, count); assert.equal(avatar.parentNode, content);
+  assert.equal(submit.parentNode, header); assert.equal(submit.disabled, true);
+  assert.equal(tools.parentNode, actions);
   assert.equal(tools.children[0], camera); assert.equal(camera.onclick(), 'camera');
-  assert.equal(drafts.parentNode, actions); window.SautiLinkComposerPresentation.refresh(); assert.equal(refreshes, 2);
+  assert.equal(drafts.parentNode, actions); window.SautiLinkComposerPresentation.refresh(); assert.equal(refreshes, 1);
   dialog.dispatchEvent({ type: 'close' }); assert.equal(video.pauseCalls, 1);
   document.hidden = true; documentEvents.get('visibilitychange')(); assert.equal(video.pauseCalls, 2);
 });
 
 test('native composer styling stays scoped, compact and keeps the current post upload limits', async () => {
-  const css = await read('app/assets/composer-native.css');
-  assert.match(css, /#sauti-body[\s\S]*?font-size: 16px;[\s\S]*?line-height: 22px;/);
-  assert.match(css, /\.composer-media-preview :is\(img, video\)[\s\S]*?height: 210px;[\s\S]*?object-fit: contain/);
-  assert.match(formats, /POST_VIDEO_LIMIT_SECONDS = 180/);
-  assert.match(formats, /POST_VIDEO_MAX_BYTES = 250 \* 1024 \* 1024/);
-  assert.match(formats, /fileInput\.addEventListener\('change', validateSelectedShortVideo, true\)/);
-  assert.match(formats, /installNativeComposerPresentation\(\)/);
-  assert.match(formats, /footer\.append\(submit\)/);
-  assert.match(formats, /composer-native\.css\?v=20261020-v1111/);
-  assert.doesNotMatch(app.slice(app.indexOf('async function ensureComposerMediaPreview('), app.indexOf('function uploadWithProgress(')), /\/api\/|currentAuthorizationHeader|supabase/);
+  const css=await read('app/assets/member-ui.css');
+  assert.match(css,/#sauti-body/);assert.match(css,/\.native-composer-tools/);assert.match(css,/\.native-publish/);
+  assert.match(formats,/POST_VIDEO_LIMIT_SECONDS = 180/);assert.match(formats,/POST_VIDEO_MAX_BYTES = 250 \* 1024 \* 1024/);
+  assert.match(formats,/fileInput\.addEventListener\('change'/);
+  assert.match(formats,/member-ui\.css/);
+  assert.doesNotMatch(app.slice(app.indexOf('async function ensureComposerMediaPreview('),app.indexOf('function uploadWithProgress(')),/\/api\/|currentAuthorizationHeader|supabase/);
 });
 
 test('the polished poll retains two required choices, four-choice limit and remaining input values when removing an option', () => {

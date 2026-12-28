@@ -119,6 +119,7 @@ function renderDirectMessage(message) {
 
   const body = document.createElement('p');
   body.textContent = deleted ? 'Message deleted.' : String(message.body || '');
+  if(!deleted)renderStoryReplyContent(row,body,message.body);
 
   const meta = document.createElement('span');
   meta.className = 'dm-message-meta';

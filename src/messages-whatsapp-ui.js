@@ -1,3 +1,4 @@
+import {memberIcon} from './member61-icons.js';
 const messagesSurface = document.getElementById('messages-surface');
 let messagesWhatsAppUiInitialized = false;
 let messagesReturnView = 'stream';
@@ -306,81 +307,15 @@ function navigateFromMessagesMenu(view) {
   button?.click();
 }
 
-function createMessagesMainMenu(searchInput) {
-  const wrapper = document.createElement('div');
-  wrapper.className = 'messages-wa-main-menu';
-  const trigger = document.createElement('button');
-  trigger.type = 'button';
-  trigger.className = 'messages-wa-menu-button';
-  trigger.setAttribute('aria-label', 'Messages menu');
-  trigger.setAttribute('aria-expanded', 'false');
-  trigger.setAttribute('aria-controls', 'messages-wa-menu-items');
-  trigger.title = 'Messages menu';
-  for (let index = 0; index < 3; index += 1) {
-    const line = document.createElement('span');
-    line.setAttribute('aria-hidden', 'true');
-    trigger.append(line);
-  }
-
-  const panel = document.createElement('div');
-  panel.id = 'messages-wa-menu-items';
-  panel.className = 'messages-wa-menu-items';
-  panel.setAttribute('aria-label', 'Messages options');
-  panel.hidden = true;
-  const closeMenu = () => {
-    panel.hidden = true;
-    trigger.setAttribute('aria-expanded', 'false');
-  };
-  const addItem = (label, action) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.addEventListener('click', () => { closeMenu(); action(); });
-    panel.append(button);
-  };
-  addItem('New chat', () => { searchInput?.focus(); searchInput?.select?.(); });
-  addItem('Chat appearance', openMessagesAppearance);
-  const divider = document.createElement('hr');
-  panel.append(divider);
-  addItem('Profile', () => navigateFromMessagesMenu('profile'));
-  addItem('Settings', () => navigateFromMessagesMenu('settings'));
-  addItem('Notifications', () => navigateFromMessagesMenu('notifications'));
-  addItem('Home', () => navigateFromMessagesMenu('stream'));
-  trigger.addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    trigger.setAttribute('aria-expanded', String(!panel.hidden));
-    if (!panel.hidden) panel.querySelector('button')?.focus();
-  });
-  document.addEventListener('click', (event) => { if (!wrapper.contains(event.target)) closeMenu(); });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !panel.hidden) { closeMenu(); trigger.focus(); }
-  });
-  wrapper.append(trigger, panel);
-  return wrapper;
-}
-
-function createMessagesBrandLogo() {
-  const logo = document.createElement('img');
-  logo.className = 'messages-wa-brand-logo';
-  logo.src = '/assets/brand/logo-compact.webp';
-  logo.alt = '';
-  logo.width = 30;
-  logo.height = 22;
-  logo.setAttribute('aria-hidden', 'true');
-  return logo;
-}
-
 function configureMessagesTitle(toolbar) {
   const toolbarTitle = toolbar?.querySelector('h2');
   if (!toolbarTitle) return;
 
-  toolbarTitle.textContent = 'Messages';
+  toolbarTitle.textContent = 'Chats';
   const titleRow = toolbarTitle.parentElement;
   if (!titleRow) return;
   titleRow.classList.add('messages-wa-title-row');
-  if (!titleRow.querySelector('.messages-wa-brand-logo')) {
-    toolbarTitle.before(createMessagesBrandLogo());
-  }
+  titleRow.querySelector('.messages-wa-brand-logo')?.remove();
 }
 
 function messageUnreadCount() {
@@ -498,7 +433,7 @@ function createConversationMenu(controls) {
   const summary = document.createElement('summary');
   summary.setAttribute('aria-label', 'Conversation options');
   summary.title = 'Conversation options';
-  summary.textContent = '⋮';
+  summary.append(memberIcon('more'));
 
   const appearanceButton = document.createElement('button');
   appearanceButton.type = 'button';
@@ -551,14 +486,25 @@ function buildMessagesWhatsAppShell() {
   newForm.setAttribute('aria-hidden', 'true');
 
   const searchInput = document.getElementById('messages-search');
-  if (searchInput) searchInput.placeholder = 'Search or start new chat';
+  if (searchInput) searchInput.placeholder = 'Search conversations';
 
   const toolbarActions = document.createElement('div');
   toolbarActions.className = 'messages-wa-toolbar-actions';
-  toolbarActions.append(createMessagesMainMenu(searchInput));
+  const appearance=document.createElement('button');appearance.type='button';appearance.className='member-icon-button';appearance.setAttribute('aria-label','Chat settings');appearance.append(memberIcon('settings'));appearance.onclick=openMessagesAppearance;
+  const compose=document.createElement('button');compose.type='button';compose.className='member-icon-button';compose.setAttribute('aria-label','New chat');compose.append(memberIcon('edit'));
+  compose.onclick=()=>{
+   const dialog=document.createElement('dialog');dialog.className='sauti-glass new-chat-dialog';const heading=document.createElement('h2');heading.textContent='New chat';const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
+   newForm.hidden=false;newForm.removeAttribute('aria-hidden');dialog.append(heading,newForm,close);document.body.append(dialog);dialog.addEventListener('close',()=>{newForm.hidden=true;newForm.setAttribute('aria-hidden','true');sidebar.append(newForm);dialog.remove();},{once:true});dialog.showModal();
+   const observer=new MutationObserver(()=>{if(!thread.hidden){observer.disconnect();dialog.close();}});observer.observe(thread,{attributes:true,attributeFilter:['hidden']});dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
+  };
+  toolbarActions.append(appearance,compose);
   toolbar.append(toolbarActions);
 
   sidebar.append(toolbar, newForm, search);
+  const filters=document.createElement('div');filters.className='native-chat-filters native-filter-bar';filters.setAttribute('role','tablist');filters.setAttribute('aria-label','Chats');let selected='all';
+  const applyFilter=()=>{for(const row of document.querySelectorAll('#messages-inbox-list .message-inbox-item'))row.hidden=selected==='unread'&&!row.classList.contains('unread');};
+  for(const [key,label]of [['all','All'],['unread','Unread']]){const button=document.createElement('button');button.type='button';button.setAttribute('role','tab');button.setAttribute('aria-selected',String(key===selected));button.textContent=label;button.onclick=()=>{selected=key;for(const b of filters.children)b.setAttribute('aria-selected',String(b===button));applyFilter();};filters.append(button);}sidebar.append(filters);
+  new MutationObserver(applyFilter).observe(document.getElementById('messages-inbox-list'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   if (loading) sidebar.append(loading);
   if (error) sidebar.append(error);
   sidebar.append(inbox);

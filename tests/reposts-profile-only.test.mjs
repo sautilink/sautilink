@@ -40,7 +40,7 @@ test('profile activity exposes a dedicated Reposts tab backed by canonical repos
 test('reposts remain separate from profile pinning and activity privacy controls', async () => {
   const source = await read('src/profile-activity.js');
 
-  assert.match(source, /allowPin: tab === 'posts' \|\| tab === 'replies'/);
+  assert.match(source, /allowPin:\s*tab\s*===\s*'posts'\s*\|\|\s*tab\s*===\s*'replies'/);
   assert.doesNotMatch(source, /repostsVisibility|reposts_visibility/i);
   assert.match(source, /Choose who can see your Likes, Saves and Hashtags/);
 });

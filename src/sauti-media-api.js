@@ -16,7 +16,7 @@ const VIDEO_LIMIT = POST_VIDEO_LIMIT;
 const MAX_VIDEO_DURATION_MS = POST_VIDEO_DURATION_MS;
 const MAX_DIMENSION = 8192;
 const UPLOAD_TTL_MS = 60 * 60 * 1000;
-const IMAGE_VARIANT_VERSION = 'v1';
+const IMAGE_VARIANT_VERSION = 'v2';
 const IMAGE_VARIANT_WIDTHS = Object.freeze([480, 960, 1440]);
 const IMAGE_VARIANT_EDGE_TTL_SECONDS = 30 * 24 * 60 * 60;
 const VIDEO_VARIANT_VERSION = 'v2';
@@ -168,6 +168,11 @@ function uuid(value) {
 export function normalizeSautiMediaVariantWidth(value) {
   const width = Number(value || 0);
   return IMAGE_VARIANT_WIDTHS.includes(width) ? width : 0;
+}
+
+// Small previews prioritize transfer size; full feed renditions retain fine detail.
+export function sautiMediaImageVariantQuality(width) {
+  return normalizeSautiMediaVariantWidth(width) === 480 ? 80 : 92;
 }
 
 export function normalizeSautiVideoQuality(value) {
@@ -450,8 +455,18 @@ export function inspectMp4Bytes(bytes) {
     const data = base + 4;
     const dimensionOffset = tkVersion === 1 ? data + 84 : data + 72;
     if (dimensionOffset + 8 > tkhd.offset + tkhd.size) return null;
-    const w = fixed16(view.getUint32(dimensionOffset, false));
-    const h = fixed16(view.getUint32(dimensionOffset + 4, false));
+    let w = fixed16(view.getUint32(dimensionOffset, false));
+    let h = fixed16(view.getUint32(dimensionOffset + 4, false));
+    // tkhd dimensions describe the encoded track; a quarter-turn display matrix
+    // swaps the displayed axes. Store display dimensions before any feed reads it.
+    const matrix = dimensionOffset - 36;
+    const a = view.getInt32(matrix, false);
+    const b = view.getInt32(matrix + 4, false);
+    const c = view.getInt32(matrix + 12, false);
+    const d = view.getInt32(matrix + 16, false);
+    const quarterTurn = Math.abs(a) <= 1 && Math.abs(d) <= 1
+      && Math.abs(Math.abs(b) - 65536) <= 1 && Math.abs(Math.abs(c) - 65536) <= 1;
+    if (quarterTurn) [w, h] = [h, w];
     const mdia = trackBoxes.find((box) => box.type === 'mdia');
     const mediaBoxes = mdia
       ? findBoxes(bytes, mdia.offset + mdia.header, mdia.offset + mdia.size, new Set(['mdhd', 'hdlr']))
@@ -1140,7 +1155,7 @@ async function serveImageVariant(request, env, row, id, width) {
     const output = await env.IMAGES
       .input(original.body)
       .transform({ width: targetWidth, fit: 'scale-down' })
-      .output({ format: 'image/webp', quality: 85, anim: true });
+      .output({ format: 'image/webp', quality: sautiMediaImageVariantQuality(width), anim: true });
     const transformed = output.response();
     if (!transformed.ok) return serveOriginalMedia(request, env, row, id);
 

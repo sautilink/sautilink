@@ -36,7 +36,7 @@ function rpcFetch(row) {
   return async (input) => {
     const url = String(input);
     assert.match(url, /\/rest\/v1\/rpc\//);
-    if (!url.includes('public_share_post_v1')) return Response.json([]);
+    if (!url.includes('public_share_post_v2')) return Response.json([]);
     return Response.json(row ? [row] : []);
   };
 }

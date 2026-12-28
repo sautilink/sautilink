@@ -95,9 +95,9 @@ async function harness({ posts = ['a', 'b'], pathname = '/home', more = false } 
           if (tag && node.localName !== tag.toLowerCase()) return false;
           for (const id of pattern.matchAll(/#([\w-]+)/g)) if (node.id !== id[1]) return false;
           for (const cls of pattern.matchAll(/\.([\w-]+)/g)) if (!node.classList.contains(cls[1])) return false;
-          for (const attr of pattern.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)) {
+          for (const attr of pattern.matchAll(/\[([\w-]+)(?:(\$?=)"([^"]*)")?\]/g)) {
             const value = node.getAttribute(attr[1]);
-            if (value === null || (attr[2] !== undefined && value !== attr[2])) return false;
+            if (value === null || (attr[2] === '=' && value !== attr[3]) || (attr[2] === '$=' && !value?.endsWith(attr[3]))) return false;
           }
           return true;
         };
@@ -195,6 +195,7 @@ async function harness({ posts = ['a', 'b'], pathname = '/home', more = false } 
       observe(target, options) { observers.push({ target, options, callback: this.callback }); }
       disconnect() {} takeRecords() { return []; }
     } };
+  scope.memberIcon=()=>({outerHTML:'<svg viewBox="0 0 24 24"></svg>'});
   vm.runInNewContext(source + '\ninstallShortVideosFeed();', scope);
   const root = document.getElementById('sauti-short-videos');
   function notify(target, changes) { for (const observer of observers.filter(item => item.target === target)) observer.callback(changes); }

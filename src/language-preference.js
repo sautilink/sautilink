@@ -640,8 +640,9 @@ function showLanguagePanel(button, panel) {
     else item.removeAttribute('aria-current');
   });
   document.querySelectorAll('[data-settings-panel]').forEach((item) => {
-    item.hidden = item !== panel;
+    item.hidden = false;
   });
+  panel.scrollIntoView({block:'start',behavior:'smooth'});
 }
 
 function installLanguageSettings() {

@@ -5,9 +5,11 @@ function transformAppSource(source) {
   }
 
   const importLine = "import { installProfessionalDashboard } from './professional-dashboard.js';\n";
-  const withImport = source.includes(importLine)
+  let withImport = source.includes(importLine)
     ? source
     : `${importLine}${source}`;
+  const metricsImport="import { installPostViewMetrics } from './post-view-metrics.js';\n";
+  if(!withImport.includes(metricsImport))withImport=metricsImport+withImport;
 
   const withInstall = withImport.replace(
     anchor,

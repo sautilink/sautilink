@@ -1,5 +1,5 @@
 import { updateSautiStreamReadiness, sautiStreamReadinessState, forgetSautiStreamReadinessState } from './sauti-stream-web-player.js';
-import { STREAM_READINESS_AHEAD } from './sauti-stream-readiness.js';
+import { STREAM_READINESS_AHEAD, STREAM_CLIP_READINESS_AHEAD } from './sauti-stream-readiness.js';
 import { wakeMediaPreviewRequests } from './media-preview-queue.js';
 
 let preparedTiles = new Set();
@@ -59,21 +59,21 @@ export function updateShortsMediaReadiness(slides, index) {
   const ahead = nextMediaReadinessItems(slides, index);
   updateSautiStreamReadiness(ahead.map((slide) => slide.dataset.mediaId));
   const ids = new Set(ahead.map((slide) => slide.dataset.mediaId));
-  const tiles = [...document.querySelectorAll('#stream-feed .sauti-media-tile[data-open-media-id]')]
+  const tiles = [...document.querySelectorAll('.sauti-media-tile[data-open-media-id]')]
     .filter((tile) => ids.has(tile.dataset.openMediaId));
-  markPreparedTiles(tiles);
-  for (const tile of tiles) tile.dispatchEvent(new CustomEvent('sautilink:request-media-poster'));
+  markPreparedTiles(tiles.slice(0, STREAM_CLIP_READINESS_AHEAD));
+  for (const tile of tiles.slice(0, STREAM_CLIP_READINESS_AHEAD)) tile.dispatchEvent(new CustomEvent('sautilink:request-media-poster'));
 }
 
 function installHomeMediaReadiness() {
-  const feed = document.getElementById('stream-feed');
+  const feed = document.getElementById('member-view');
   if (!feed || typeof IntersectionObserver !== 'function') return;
   const visible = new Map(), observed = new Set();
-  let items = [], scheduled = false;
-  const refresh = () => {
-    scheduled = false;
+  let items = [], scheduled = false, epoch = 0;
+  const refresh = async () => {
+    scheduled = false; const request=++epoch;
     if (document.documentElement.classList.contains('sauti-short-videos-open')) return;
-    const active = !document.getElementById('member-view')?.hidden && !document.getElementById('stream-surface')?.hidden
+    const active = !document.getElementById('member-view')?.hidden
       && document.visibilityState !== 'hidden' && !document.querySelector('dialog[open]');
     const connection = globalThis.navigator?.connection;
     if (!active || connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)) {
@@ -83,10 +83,20 @@ function installHomeMediaReadiness() {
     const current = [...visible.entries()].filter(([tile, entry]) => tile.isConnected && entry.isIntersecting)
       .sort((a, b) => Math.abs(a[1].boundingClientRect.top + a[1].boundingClientRect.height / 2 - viewportMiddle)
         - Math.abs(b[1].boundingClientRect.top + b[1].boundingClientRect.height / 2 - viewportMiddle))[0]?.[0];
-    const ahead = nextMediaReadinessItems(items, items.indexOf(current));
-    markPreparedTiles(ahead);
+    const surface = current?.closest('section[id$="-surface"],.profile-activity-feed') || document.getElementById('stream-surface');
+    const surfaceItems = items.filter(tile => surface?.contains(tile) && !tile.closest('[hidden]'));
+    const ahead = nextMediaReadinessItems(surfaceItems, surfaceItems.indexOf(current));
+    markPreparedTiles(ahead.slice(0, STREAM_CLIP_READINESS_AHEAD));
     updateSautiStreamReadiness(ahead.filter((tile) => tile.dataset.mediaKind === 'video').map((tile) => tile.dataset.openMediaId));
-    for (const tile of ahead) {
+    if (surface?.id==='stream-surface' && current) {
+      const owner=window.SautiLinkPostMedia?.owner(),post=current.closest('.sauti-card')?.dataset.postId;
+      if(post)void window.SautiLinkPostMedia.ahead(post).then(rows=>{
+        if(request!==epoch||owner!==window.SautiLinkPostMedia?.owner()||document.hidden||surface.hidden||document.documentElement.classList.contains('sauti-short-videos-open'))return;
+        const near=ahead.filter(tile=>tile.dataset.mediaKind==='video').map(tile=>tile.dataset.openMediaId);
+        updateSautiStreamReadiness([...new Set([...near,...rows.filter(row=>row.media_kind==='video').map(row=>row.id)])].slice(0,STREAM_READINESS_AHEAD));
+      }).catch(()=>{});
+    }
+    for (const tile of ahead.slice(0, STREAM_CLIP_READINESS_AHEAD)) {
       // Poster/image readiness never attaches another video decoder.
       tile.dispatchEvent(new CustomEvent(tile.dataset.mediaKind === 'video' ? 'sautilink:request-media-poster' : 'sautilink:request-media-load'));
     }
@@ -104,7 +114,8 @@ function installHomeMediaReadiness() {
     for (const tile of observed) if (!present.has(tile)) {
       observer.unobserve(tile); observed.delete(tile); visible.delete(tile);
       diagnoseTile(tile, null);
-      if (tile.dataset.openMediaId) forgetSautiStreamReadinessState(tile.dataset.openMediaId);
+      // A route may temporarily detach a card while another view still uses its
+      // media. Expiry/account invalidation, not DOM removal, owns the lease.
     }
     for (const tile of items) if (!observed.has(tile)) { observed.add(tile); observer.observe(tile); diagnoseTile(tile); }
     schedule();
@@ -115,7 +126,7 @@ function installHomeMediaReadiness() {
   new MutationObserver((changes) => {
     if (changes.some((change) => change.target.tagName === 'DIALOG' || change.target === document.body)) schedule();
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open', 'class'] });
-  for (const id of ['member-view', 'stream-surface']) {
+  for (const id of ['member-view', 'stream-surface', 'profile-surface', 'conversation-surface', 'saved-surface', 'discover-surface']) {
     const surface = document.getElementById(id);
     if (surface) new MutationObserver(schedule).observe(surface, { attributes: true, attributeFilter: ['hidden'] });
   }

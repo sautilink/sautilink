@@ -1,3 +1,4 @@
+import {postCardContentKey} from '../src/post-card-reconcile.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
@@ -25,11 +26,11 @@ function harness({ mode = 'for-you', rows = events(30), source = transformed, re
     STREAM_PAGE_SIZE: 20, STREAM_INITIAL_PAGE_SIZE: 5,
     READ_RETRY_ATTEMPTS: 3, READ_RETRY_TIMEOUT_MS: 1000, READ_RETRY_DELAYS_MS: [0, 1, 1],
     HOME_FEED_COPY: { 'for-you': { rpcMode: 'for_you' }, following: { rpcMode: 'following' }, 'short-videos': { rpcMode: 'short_videos' } },
-    window: { location: { pathname: '/home' }, setTimeout, clearTimeout }, createHomeFeedStartupRead,
+    window: { location: { pathname: '/home' }, setTimeout, clearTimeout,dispatchEvent(){} },Event, createHomeFeedStartupRead,
     syncHomeFeedModeUi() {}, clearHomeFeedMediaState() {},
     byId(id) { if (id === 'stream-feed') return feed; if (!nodes.has(id)) nodes.set(id, { hidden: true, disabled: false }); return nodes.get(id); },
     hydrateStreamEvents(page) { hydrated.push([...page]); return hydrate(page); },
-    createSautiCard(item) { return item.post ? { dataset: { eventKey: item.event_key || item.post.id } } : null; },
+    postCardContentKey,updateRetainedPostCard(){},createSautiCard(item) { return item.post ? { dataset: {postId:item.post.id, contentSignature:postCardContentKey(item),eventKey: item.event_key || item.post.id },querySelector(){return null;},remove(){feed.children=feed.children.filter(n=>n!==this);},replaceWith(next){feed.children.splice(feed.children.indexOf(this),1,next);} } : null; },
     memberSurfaceRetention: { completed(...args) { completions.push(args); } },
     supabase: { rpc(name, params) {
       assert.equal(name, 'social_home_feed');
@@ -39,6 +40,7 @@ function harness({ mode = 'for-you', rows = events(30), source = transformed, re
         then(ok, fail) { operation.executions++; return Promise.resolve(result).then(ok, fail); } };
     } },
   };
+  scope.rankedFeed={reset(){},order:()=>null,page:({ownerId,mode,offset,limit})=>scope.supabase.rpc('social_home_feed',{p_mode:mode,p_offset:offset,p_limit:limit})};
   vm.createContext(scope);
   const initializer = block(transformed, 'const initialHomeFeedRead = createHomeFeedStartupRead(', "window.addEventListener('popstate'");
   vm.runInContext(initializer + '\nthis.reader = initialHomeFeedRead;', scope);
@@ -125,7 +127,7 @@ test('hydration failure does not consume offsets; a retry uses the same range an
   } finally { h.close(); }
 });
 
-test('refresh replaces stale records while pagination deduplicates repeated event keys without changing raw offsets', async () => {
+test('refresh preserves unchanged media while pagination deduplicates repeated post IDs without changing raw offsets', async () => {
   const dataset = events(30);
   const h = harness({ read(operation) {
     if (operation.p_offset === 5) return { data: [dataset[4], ...dataset.slice(5, 25)] };
@@ -137,7 +139,7 @@ test('refresh replaces stale records while pagination deduplicates repeated even
     assert.deepEqual(h.keys(), events(24).map(row => row.event_key));
     const previous = h.feed.children[0]; await h.load({ reset: true });
     assert.equal(h.operations.at(-1).p_offset, 0); assert.equal(h.scope.streamOffset, 5);
-    assert.equal(h.feed.children.length, 5); assert.notEqual(h.feed.children[0], previous);
+    assert.equal(h.feed.children[0], previous,'a refreshed rank pointer retains unchanged media');
   } finally { h.close(); }
 });
 

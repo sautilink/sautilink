@@ -100,7 +100,6 @@ function username(value) {
 async function resolveProfile(session, handle) {
   const params = new URLSearchParams({
     username: `eq.${handle}`,
-    is_discoverable: 'eq.true',
     select: 'id,username,display_name',
     limit: '1',
   });

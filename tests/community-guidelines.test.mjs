@@ -77,13 +77,13 @@ test('Terms and app navigation expose the Community Guidelines', async () => {
   const [terms, app, drawer, sitemap] = await Promise.all([
     read('terms.html'),
     read('app/index.html'),
-    read('src/mobile-more-drawer.js'),
+    read('src/member-menu.js'),
     read('sitemap-static.xml'),
   ]);
 
   assert.match(terms, /href="\/community-guidelines"/);
   assert.match(app, /href="\/community-guidelines"/);
-  assert.match(drawer, /href="\/community-guidelines"/);
+  assert.match(drawer, /'Community Guidelines','shield-check','\/community-guidelines'/);
   assert.match(sitemap, /https:\/\/sautilink\.com\/community-guidelines/);
   assert.match(sitemap, /https:\/\/sautilink\.com\/verify/);
 });

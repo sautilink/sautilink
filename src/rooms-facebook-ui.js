@@ -1,3 +1,4 @@
+import {memberIcon} from './member61-icons.js';
 const ROOMS_FACEBOOK_UI_CSS = '/app/assets/rooms-chat.css?v=20261117-chat2';
 let roomsFacebookTimer = 0;
 let roomsFacebookFilter = 'joined';
@@ -20,14 +21,7 @@ function roomFbIcon(path) {
   return svg;
 }
 
-function roomFbNamedIcon(iconName, path) {
-  const svg = roomFbIcon(path);
-  svg.dataset.slIconName = iconName;
-  svg.setAttribute('width', '24');
-  svg.setAttribute('height', '24');
-  svg.setAttribute('focusable', 'false');
-  return svg;
-}
+function roomFbNamedIcon(iconName) { return memberIcon(iconName==='help-circle'?'information-circle':iconName); }
 
 function ensureRoomsFacebookStyles() {
   if (!document.querySelector(`link[href^="/app/assets/rooms-chat.css"]`)) {
@@ -61,7 +55,7 @@ function syncRoomRouteFeedback() {
   const routeActive = !routeState.hidden;
   const state = routeActive ? String(routeState.dataset.state || '') : '';
   const loadingCopy = loading.querySelector('.sr-only');
-  if (loadingCopy) loadingCopy.textContent = routeActive ? 'Loading Room…' : 'Loading Rooms…';
+  const loadingLabel=routeActive?'Loading Room…':'Loading Rooms…';if(loadingCopy&&loadingCopy.textContent!==loadingLabel)loadingCopy.textContent=loadingLabel;
 
   const errorTitle = error.querySelector('h2');
   const errorCopy = error.querySelector('p');
@@ -126,104 +120,19 @@ function handleRoomRouteFeedbackAction(event) {
 }
 
 function ensureRoomLandingSidebar() {
-  const surface = roomFbById('circles-surface');
-  if (!surface) return null;
-  let sidebar = roomFbById('room-fb-landing-sidebar');
-  if (!sidebar) {
-    sidebar = document.createElement('aside');
-    sidebar.id = 'room-fb-landing-sidebar';
-    sidebar.className = 'room-fb-landing-sidebar';
-    sidebar.setAttribute('aria-label', 'Rooms navigation');
-
-    const heading = document.createElement('div');
-    heading.className = 'room-fb-sidebar-heading';
-    const title = document.createElement('h2');
-    title.textContent = 'Rooms';
-    const siteMenu = document.createElement('button');
-    siteMenu.type = 'button';
-    siteMenu.className = 'room-chat-site-menu';
-    siteMenu.setAttribute('aria-label', 'SautiLink menu');
-    siteMenu.setAttribute('aria-expanded', 'false');
-    siteMenu.append(roomFbIcon('<path d="M4 6h16M4 12h16M4 18h16"/>'));
-    siteMenu.addEventListener('click', () => {
-      const open = document.body.classList.toggle('rooms-site-menu-open');
-      siteMenu.setAttribute('aria-expanded', String(open));
-    });
-    heading.append(siteMenu);
-    heading.append(title);
-    const rail = document.querySelector('.primary-rail');
-    if (rail && !rail.querySelector('.room-chat-site-close')) {
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'room-chat-site-close';
-      close.textContent = 'Close menu';
-      const closeMenu = () => {
-        document.body.classList.remove('rooms-site-menu-open');
-        siteMenu.setAttribute('aria-expanded', 'false');
-      };
-      close.addEventListener('click', () => { closeMenu(); siteMenu.focus(); });
-      rail.prepend(close);
-      document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && document.body.classList.contains('rooms-site-menu-open')) { closeMenu(); siteMenu.focus(); }
-      });
-      document.addEventListener('click', event => {
-        if (!rail.contains(event.target) && !siteMenu.contains(event.target)) closeMenu();
-      });
-      rail.addEventListener('click', event => { if (event.target.closest('[data-member-view], a')) closeMenu(); });
-    }
-
-    const nav = document.createElement('nav');
-    nav.className = 'room-fb-sidebar-nav';
-
-    const discover = document.createElement('button');
-    discover.type = 'button';
-    discover.dataset.roomFbFilter = 'discover';
-    discover.append(
-      roomFbIcon('<path d="M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9Z"></path><path d="m14.8 9.2-2 5.6-5.6 2 2-5.6 5.6-2Z"></path>'),
-      document.createTextNode('Discover'),
-    );
-
-    const joined = document.createElement('button');
-    joined.type = 'button';
-    joined.dataset.roomFbFilter = 'joined';
-    joined.append(
-      roomFbIcon('<circle cx="9" cy="9" r="3"></circle><circle cx="17" cy="10" r="2.5"></circle><path d="M3.5 20c.5-4 2.3-6 5.5-6s5 2 5.5 6M14 15c3.4-.7 5.5.9 6 4"></path>'),
-      document.createTextNode('Your Rooms'),
-    );
-
-    const create = document.createElement('button');
-    create.type = 'button';
-    create.className = 'room-fb-create-shortcut';
-    create.append(
-      roomFbIcon('<path d="M12 5v14M5 12h14"></path>'),
-      document.createTextNode('New'),
-    );
-    create.setAttribute('aria-label', 'Create Room');
-    create.addEventListener('click', () => roomFbById('circles-create-toggle')?.click());
-
-    const empty = document.createElement('p');
-    empty.id = 'room-directory-empty';
-    empty.className = 'room-directory-empty';
-    empty.setAttribute('role', 'status');
-    empty.hidden = true;
-    heading.append(create);
-    nav.append(joined, discover);
-    sidebar.append(heading, nav, roomFbById('circles-list'), empty);
-    surface.prepend(sidebar);
-
-    sidebar.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-room-fb-filter]');
-      if (!button) return;
-      roomsFacebookFilter = button.dataset.roomFbFilter || 'discover';
-      syncRoomLandingFilter();
-    });
-  }
-
-  const controls = roomFbById('room-discovery-controls');
-  if (controls && controls.parentElement !== sidebar) {
-    sidebar.querySelector('.room-fb-sidebar-heading')?.insertAdjacentElement('afterend', controls);
-  }
-  return sidebar;
+ const surface=roomFbById('circles-surface');if(!surface)return null;
+ let sidebar=roomFbById('room-fb-landing-sidebar');
+ if(!sidebar){sidebar=document.createElement('section');sidebar.id='room-fb-landing-sidebar';sidebar.className='room-member-directory';sidebar.setAttribute('aria-label','Rooms');
+  const heading=document.createElement('header');heading.className='room-fb-sidebar-heading';const back=document.createElement('button');back.type='button';back.setAttribute('aria-label','Back');back.append(memberIcon('arrow-left-0-2'));back.onclick=()=>window.SautiLinkPostMedia?.navigate('/home');
+  const title=document.createElement('h2');title.textContent='Rooms';const refresh=document.createElement('button');refresh.type='button';refresh.setAttribute('aria-label','Refresh Rooms');refresh.append(memberIcon('refresh-0-1'));refresh.onclick=()=>window.dispatchEvent(new Event('sautilink:refresh-rooms'));
+  const create=document.createElement('button');create.type='button';create.setAttribute('aria-label','Create Room');create.append(memberIcon('add-0-1'));create.onclick=()=>roomFbById('circles-create-toggle')?.click();heading.append(back,title,refresh,create);
+  const nav=document.createElement('nav');nav.className='room-fb-sidebar-nav';nav.setAttribute('aria-label','Room category');
+  for(const [key,label]of [['joined','My Rooms'],['discover','Discover'],['invites','Invites']]){const b=document.createElement('button');b.type='button';b.dataset.roomFbFilter=key;b.textContent=label;b.onclick=()=>{roomsFacebookFilter=key;syncRoomLandingFilter();};nav.append(b);}
+  const empty=document.createElement('p');empty.id='room-directory-empty';empty.className='room-directory-empty';empty.setAttribute('role','status');empty.hidden=true;
+  sidebar.append(heading,nav,roomFbById('circles-list'),empty);surface.prepend(sidebar);
+ }
+ const controls=roomFbById('room-discovery-controls');if(controls&&controls.parentElement!==sidebar)sidebar.querySelector('.room-fb-sidebar-nav').after(controls);
+ return sidebar;
 }
 
 function syncRoomLandingFilter() {
@@ -234,6 +143,10 @@ function syncRoomLandingFilter() {
     button.setAttribute('aria-current', active ? 'page' : 'false');
   });
 
+  sidebar?.classList.toggle('show-invites',roomsFacebookFilter==='invites');
+  const directory=roomFbById('circles-list');if(directory&&directory.hidden!==(roomsFacebookFilter==='invites'))directory.hidden=roomsFacebookFilter==='invites';
+  const invitations=roomFbById('room-incoming-invitations');if(invitations&&invitations.hidden!==(roomsFacebookFilter!=='invites'))invitations.hidden=roomsFacebookFilter!=='invites';
+  const controls=roomFbById('room-discovery-controls');if(controls&&controls.hidden!==(roomsFacebookFilter==='invites'))controls.hidden=roomsFacebookFilter==='invites';
   const query = String(roomFbById('room-search')?.value || '').trim().toLowerCase();
   const category = String(roomFbById('room-category-filter')?.value || 'all');
   const activeSlug = roomFbDetailOpen() ? String(roomFbById('circle-detail-slug')?.textContent || '').split('/').at(-1) : '';
@@ -257,7 +170,8 @@ function syncRoomLandingFilter() {
     const copy = query || category !== 'all' ? 'No matching Rooms.'
       : roomsFacebookFilter === 'joined' ? 'Your Rooms will appear here. Use Discover to find one.' : 'No Rooms to show yet.';
     if (empty.textContent !== copy) empty.textContent = copy;
-    const hideEmpty = visibleCount > 0 || Boolean(roomFbById('circles-list')?.hidden);
+    const hideEmpty = roomsFacebookFilter==='invites'?Boolean(invitations?.childElementCount):visibleCount>0||Boolean(directory?.hidden);
+    if(roomsFacebookFilter==='invites'&&empty.textContent!=='No pending Room invitations.')empty.textContent='No pending Room invitations.';
     if (empty.hidden !== hideEmpty) empty.hidden = hideEmpty;
   }
 }
@@ -415,7 +329,7 @@ function ensureRoomDetailToolbar(detail, card) {
   menuButton.setAttribute('aria-label', 'Room options');
   menuButton.setAttribute('aria-controls', 'room-detail-menu');
   menuButton.setAttribute('aria-expanded', 'false');
-  menuButton.append(roomFbIcon('<circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle>'));
+  menuButton.append(memberIcon('more'));
   const info = document.createElement('button');
   info.type = 'button';
   info.className = 'room-detail-icon-button room-info-toggle';
@@ -649,7 +563,7 @@ function enhanceRoomChatControls() {
     menu.className = 'room-chat-message-menu';
     const summary = document.createElement('summary');
     summary.setAttribute('aria-label', 'Message actions');
-    summary.append(roomFbIcon('<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>'));
+    summary.append(memberIcon('more'));
     menu.append(summary, footer);
     if (meta) menu.append(meta);
     (card.querySelector('.sauti-card-main') || card).append(menu);

@@ -9,7 +9,7 @@ test('Room deep-route feedback uses the normal loading state instead of the lega
 
   assert.match(source, /routeState\.style\.display = 'none'/);
   assert.match(source, /routeState\.setAttribute\('aria-hidden', 'true'\)/);
-  assert.match(source, /loadingCopy\.textContent = routeActive \? 'Loading Room…' : 'Loading Rooms…'/);
+  assert.match(source, /const loadingLabel=routeActive\?'Loading Room…':'Loading Rooms…'/);
   assert.match(source, /Room unavailable/);
   assert.match(source, /This Room does not exist, is private, or is unavailable to your account\./);
   assert.match(source, /Room could not be opened/);

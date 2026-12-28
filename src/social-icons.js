@@ -1,25 +1,19 @@
-import { SOCIAL_ICON_PATHS } from './social-icon-paths.js';
+import { memberIcon } from './member61-icons.js';
 const NS = 'http://www.w3.org/2000/svg';
 const names = { like: 'heart', heart: 'heart', comments: 'chat-circle', comment: 'chat-circle',
   share: 'paper-plane-tilt', notifications: 'bell', profile: 'user' };
 
 export function createPostActionIcon(action) {
-  const name = names[action] || action;
-  const svg = document.createElementNS(NS, 'svg');
-  svg.classList.add('sauti-canonical-icon'); svg.dataset.icon = name;
-  svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
-  svg.setAttribute('viewBox', SOCIAL_ICON_PATHS[name] ? '0 0 256 256' : '0 0 24 24');
-  const path = (d, cls = '') => {
-    const node = document.createElementNS(NS, 'path'); node.setAttribute('d', d);
-    if (cls) node.setAttribute('class', cls); svg.append(node);
-  };
-  if (SOCIAL_ICON_PATHS[name]) {
-    path(SOCIAL_ICON_PATHS[name], name === 'heart' ? 'icon-outline' : '');
-    if (name === 'heart') path(SOCIAL_ICON_PATHS['heart-fill'], 'icon-filled');
-  } else if (name === 'repost') {
-    for (const d of ['m2 9 3-3 3 3', 'M13 18H7a2 2 0 0 1-2-2V6',
-      'm22 15-3 3-3-3', 'M11 6h6a2 2 0 0 1 2 2v10']) path(d);
-  } else if (name === 'save') path('M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z');
+  const svg = memberIcon(action === 'comments' ? 'comment' : action);
+  svg.dataset.icon = action;
+  if (['heart', 'like', 'save'].includes(action)) {
+    const outline = document.createElementNS(NS, 'g'); outline.classList.add('icon-outline');
+    outline.append(...svg.childNodes);
+    const filled = memberIcon(action, { filled: true });
+    const group = document.createElementNS(NS, 'g'); group.classList.add('icon-filled');
+    if (action === 'save') group.setAttribute('fill', 'currentColor');
+    group.append(...filled.childNodes); svg.append(outline, group);
+  }
   return svg;
 }
 

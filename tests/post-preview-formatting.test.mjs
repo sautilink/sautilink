@@ -27,7 +27,7 @@ function post(body) {
 async function withPost(body, run) {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
-    assert.match(String(input), /\/rest\/v1\/rpc\/public_share_post_v1$/);
+    assert.match(String(input), /\/rest\/v1\/rpc\/public_share_post_v2$/);
     return Response.json([post(body)]);
   };
   try { return await run(); } finally { globalThis.fetch = originalFetch; }

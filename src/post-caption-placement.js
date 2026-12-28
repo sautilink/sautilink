@@ -1,7 +1,7 @@
 export function placeMediaCaptionAboveGallery(article, caption) {
   const gallery = article.querySelector('.sauti-media-gallery');
   if (!gallery) return;
-  const mediaContainer = gallery.closest?.('.sauti-media-carousel-shell') || gallery;
+  const mediaContainer = gallery.closest?.('.post-media-frame') || gallery.closest?.('.sauti-media-carousel-shell') || gallery;
   if (caption.nextElementSibling === mediaContainer) return;
   mediaContainer.before(caption);
 }

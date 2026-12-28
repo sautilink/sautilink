@@ -109,6 +109,8 @@ function safeNotificationRoute(value) {
 self.addEventListener("push", (event) => {
   let payload = {};
   try { payload = event.data?.json() || {}; } catch { payload = {}; }
+  const announcement=payload.type==='announcement';
+  if(announcement&&(!Number.isFinite(Date.parse(payload.expires_at))||Date.parse(payload.expires_at)<=Date.now()))return;
   const title = String(payload.title || "SautiLink").slice(0, 80);
   const body = String(payload.body || "You have a new notification.").slice(0, 240);
   const route = safeNotificationRoute(payload.route);
@@ -122,9 +124,10 @@ self.addEventListener("push", (event) => {
       body,
       icon: "/assets/icon-192.png",
       badge: "/assets/icon-192.png",
-      tag: `sautilink-${String(payload.type || "update")}-${String(payload.source_id || "new")}`,
-      data: { route },
+      tag: announcement?`sautilink-announcement-${String(payload.announcement_id)}`:`sautilink-${String(payload.type || "update")}-${String(payload.source_id || "new")}`,
+      data: { route, ...(announcement?{announcement_source:payload.source_id,announcement_expires:payload.expires_at}:{}) },
     }),
+    announcement?Promise.all([saveAnnouncementEvent(payload.source_id,'received',payload.expires_at),self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>clients.forEach(client=>client.postMessage({type:'sautilink:announcements-refresh'})))]):Promise.resolve(),
     typeof self.navigator?.setAppBadge === "function"
       ? self.navigator.setAppBadge().catch(() => {})
       : Promise.resolve(),
@@ -136,6 +139,10 @@ self.addEventListener("notificationclick", (event) => {
   const route = safeNotificationRoute(event.notification.data?.route);
   const destination = new URL(route, self.location.origin);
   event.waitUntil((async () => {
+    if(event.notification.data?.announcement_source){
+      if(Date.parse(event.notification.data.announcement_expires)<=Date.now())return;
+      await saveAnnouncementEvent(event.notification.data.announcement_source,'opened',event.notification.data.announcement_expires);
+    }
     const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     let fallbackClient = null;
     for (const client of clients) {
@@ -157,6 +164,15 @@ self.addEventListener("notificationclick", (event) => {
     return null;
   })());
 });
+
+// No auth tokens or announcement content are kept in the worker. The signed-in app
+// submits these observations later through the caller-scoped receipt API.
+async function saveAnnouncementEvent(id,event,expires){
+  if(!/^[a-f0-9-]{36}$/i.test(String(id))||!['received','opened'].includes(event))return;
+  try{const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('sautilink-announcement-events',1);r.onupgradeneeded=()=>r.result.createObjectStore('events',{keyPath:'key'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+    try{await new Promise((resolve,reject)=>{const t=db.transaction('events','readwrite');t.objectStore('events').put({key:`${id}:${event}`,id,event,expires});t.oncomplete=resolve;t.onerror=()=>reject(t.error);});}finally{db.close();}
+  }catch{/* Analytics persistence never blocks opening the destination. */}
+}
 
 // A share must stay on this device until the member reviews it in the composer.
 function openShareInbox() {
