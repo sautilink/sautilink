@@ -13,9 +13,9 @@ test('platform aggregates deduplicate accounts across platforms, preserve missin
  insert into auth.users values('${id(1)}'),('${id(2)}'),('${id(3)}');insert into staff_members values('${id(1)}','admin',true),('${id(2)}','support',true);
  insert into social_profiles values('${id(1)}',now()),('${id(2)}',now()-interval '2 days'),('${id(3)}',now()-interval '40 days');
  insert into social_posts values(now(),null,1),(now(),'${id(1)}',0);`);
- await db.exec(await readFile(new URL('../../sautilink-staff-console/supabase/migrations/20261226123000_platform_analytics.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('./fixtures/staff-analytics/20261226123000_platform_analytics.sql',import.meta.url),'utf8'));
  await db.exec("create table public.staff_case_queue(category text,status text,priority text);insert into public.staff_case_queue values('report','open','high'),('support','new','normal');");
- await db.exec(await readFile(new URL('../../sautilink-staff-console/supabase/migrations/20261226130000_console_dashboard_breakdown.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('./fixtures/staff-analytics/20261226130000_console_dashboard_breakdown.sql',import.meta.url),'utf8'));
  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id(1)]);
  for(const platform of ['android','web','android'])await db.query('select platform_activity_ping_v1($1)',[platform]);
  const today=(await db.query("select (now() at time zone 'Africa/Dar_es_Salaam')::date::text as metric_day")).rows[0].metric_day;
