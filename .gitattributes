@@ -1,0 +1,2 @@
+# Preserve audited sticker bytes across Windows and Linux checkouts.
+app/assets/stickers/** -text

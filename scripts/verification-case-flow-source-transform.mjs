@@ -318,7 +318,7 @@ function updateVerificationRequestState`;
 export function transformVerificationCaseFlowSource(sourcePath, source) {
   // Android 61 parity includes the caller-scoped case flow directly and uses
   // the v2 application module. Never inject the retired v1 form into that UI.
-  if (source.includes("from './verification-application.js'")
+  if ((source.includes("from './verification-application.js'") || source.includes("from './app-only-features.js'"))
     && source.includes('async function loadVerificationCaseStatus(')) return source;
   if (source.includes(FLOW_MARKER)) return source;
   if (!source.includes(STATUS_ANCHOR)) {

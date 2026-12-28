@@ -25,3 +25,6 @@ preview/settings/
 !.env.example
 supabase/.branches/
 supabase/.temp/
+
+# Audited image bytes are restored from a pinned SautiLink artwork commit during builds.
+app/assets/stickers/assets/**/*.webp

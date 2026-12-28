@@ -6,7 +6,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Phase 19 activates notifications without redesigning the app shell', async () => {
   const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
+  const css = await read('app/assets/app.css') + await read('app/assets/member-ui.css');
 
   for (const marker of [
     'data-member-view="notifications"',
@@ -26,7 +26,7 @@ test('Phase 19 activates notifications without redesigning the app shell', async
 
 test('Notifications keeps one title and places Mark all read in the top header', async () => {
   const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
+  const css = await read('app/assets/app.css') + await read('app/assets/member-ui.css');
   const streamHeader = html.match(/<header class="stream-header">([\s\S]*?)<\/header>/)?.[1] || '';
   const notificationsSurface = html.match(/<section class="notifications-surface"[\s\S]*?<\/section>\s*<\/section>/)?.[0] || '';
 

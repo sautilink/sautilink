@@ -9,7 +9,7 @@ test('sticker picker installed on the canonical Web app',async()=>{
  const html=await source('app/index.html');
  assert.match(html,/\/app\/assets\/sticker-engine\.css/);
  assert.match(html,/\/app\/assets\/sticker-engine\.js/);
- assert.match(html,/https:\/\/stickers\.sautilink\.com/);
+ assert.doesNotMatch(html,/https:\/\/stickers\.sautilink\.com/);
  assert.match(html,/<textarea id="message-body"/);
  assert.match(html,/<textarea id="conversation-reply-body"/);
  assert.match(html,/<textarea id="circle-sauti-body"/);
@@ -26,14 +26,14 @@ test('all five conversation surfaces retain their existing submission transport'
  assert.ok(!ui.includes('.innerHTML'),'Sticker UI must not inject HTML');
  assert.ok(!ui.includes('.insert({') && !ui.includes('supabase.from('),'Sticker picker must not write to messaging backend');
 });
-test('CSP allows only the first-party sticker API and CDN in all Web artifact variants',async()=>{
+test('CSP no longer allows the blocked external sticker dependency',async()=>{
  const html=await source('app/index.html');
  const headers=await source('_headers');
  const builder=await source('scripts/build-production-release.mjs');
  const policy='https://stickers.sautilink.com';
  for(const [name,text] of [['HTML CSP',html],['static headers',headers],['production builder',builder]]){
-  assert.ok(text.includes("connect-src 'self' "+policy),name+' must allow API');
-  assert.ok(text.includes("img-src 'self' "+policy),name+' must allow sticker images');
+  assert.ok(!text.includes(policy),name+' must use audited same-origin stickers');
+  assert.ok(text.includes("img-src 'self'"),name+' must allow same-origin images');
  }
  const player=await source('app/assets/vendor/lottie_light_canvas.min.js');
  assert.ok(player.length>50000 && player.length<350000);
@@ -44,6 +44,6 @@ test('picker remains opt-in and safe for readonly or disabled forms',async()=>{
  const ui=await source('app/assets/sticker-engine.js');
  assert.match(ui,/input\.disabled\|\|input\.readOnly/);
  assert.match(ui,/makeStickerToken\(s\.id,mode\)/);
- assert.match(ui,/trustedStickerAsset\(s,API\)/);
+ assert.match(ui,/trustedStickerAsset\(s,API,ASSET_PREFIX\)/);
  assert.match(ui,/prefers-reduced-motion/);
 });

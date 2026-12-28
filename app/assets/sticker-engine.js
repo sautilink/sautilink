@@ -1,9 +1,12 @@
-import {makeStickerToken,splitStickerTokens,stickerIds,insertStickerToken,trustedStickerAsset} from './sticker-token-codec.js';
+import {createStickerCatalog} from '/app/assets/sticker-catalog.js';
+import {makeStickerToken,splitStickerTokens,stickerIds,insertStickerToken,trustedStickerAsset} from '/app/assets/sticker-token-codec.js';
 import {installStickerDraftEditor} from './sticker-draft-editor.js';
 
 // The existing SautiLink text transport is intentionally preserved.
 // Old clients see readable tokens; upgraded Web clients render approved media.
-const API='https://stickers.sautilink.com';
+const API=location.origin;
+const ASSET_PREFIX='/app/assets/stickers';
+const api=createStickerCatalog({origin:API});
 const scopes=[
  ['message-thread-feed','.dm-message:not(.deleted) > p'],
  ['conversation-thread','.comment-body,.sauti-comment-body'],
@@ -29,15 +32,11 @@ function el(tag,cls='',text=''){
  if(text)node.textContent=text;
  return node;
 }
-const safeSticker=s=>trustedStickerAsset(s,API);
+const safeSticker=s=>trustedStickerAsset(s,API,ASSET_PREFIX);
 function stickerPreview(s){
- try { const u=new URL(s.preview_url);return u.origin===API&&!u.search&&!u.hash&&/^\/assets\/[a-z0-9/_-]+\.webp$/.test(u.pathname)?u.href:null; } catch {return null;}
+ try { const u=new URL(s.preview_url);return u.origin===API&&!u.search&&!u.hash&&/^\/assets\/[a-z0-9/_-]+\.webp$/.test(u.pathname.slice(ASSET_PREFIX.length))&&u.pathname.startsWith(ASSET_PREFIX+'/assets/')?u.href:null; } catch {return null;}
 }
-async function api(path,signal){
- const response=await fetch(API+path,{method:'GET',mode:'cors',credentials:'omit',headers:{accept:'application/json'},signal});
- if(!response.ok)throw Error('Sticker service unavailable');
- return response.json();
-}
+
 async function resolveIds(ids){
  const missing=[...new Set(ids)].filter(id=>!cache.has(id)).slice(0,80);
  for(let i=0;i<missing.length;i+=60){
