@@ -158,9 +158,9 @@ async function fixture() {
   await mkdir(join(assets, 'huge-icons'));
   const files = {
     'app.css': 'body{color:black}',
-    'profile-x-ui.css': '.profile{color:blue}',
+    'member-ui.css': '.profile{color:blue}',
     'profile-settings-ui.css': '.settings{color:red}',
-    'post-edit.js': 'const css="/app/assets/profile-x-ui.css?v=legacy";',
+    'post-edit.js': 'const css="/app/assets/member-ui.css?v=legacy";',
     'theme-init.js': 'document.documentElement.dataset.theme="light";',
     'app.js': 'import("/app/assets/post-edit.js"); const css="/app/assets/profile-settings-ui.css?v=legacy"; const hls="/app/assets/vendor/hls-1.7.3.min.js";',
     'vendor/hls-1.7.3.min.js': 'window.Hls={};',
@@ -168,7 +168,7 @@ async function fixture() {
     'icons.js': 'const release="legacy"; const runtime=`/app/assets/huge-icons/runtime.js?v=${release}`;',
   };
   await Promise.all(Object.entries(files).map(([name, content]) => writeFile(join(assets, name), content)));
-  await writeFile(join(root, 'app/index.html'), '<link href="/app/assets/app.css?v=legacy&amp;menu=old"><script src="/app/assets/app.js?v=legacy&feature=kept"></script><script src="/app/assets/theme-init.js?v=legacy"></script><link href="/app/assets/profile-x-ui.css?v=legacy">');
+  await writeFile(join(root, 'app/index.html'), '<link href="/app/assets/app.css?v=legacy&amp;menu=old"><script src="/app/assets/app.js?v=legacy&feature=kept"></script><script src="/app/assets/theme-init.js?v=legacy"></script><link href="/app/assets/member-ui.css?v=legacy">');
   return { root, assets, files };
 }
 
@@ -188,7 +188,7 @@ test('hashes describe final dependency bytes and retain feature queries without 
     assert.match(icons, new RegExp(`huge-icons/runtime\\.js\\?v=${first['huge-icons/runtime.js']}`));
     assert.doesNotMatch(icons, /\?v=\$\{/);
     assert.ok(Object.keys(first).every((name) => !name.includes('..') && !name.startsWith('/')));
-    await writeFile(join(f.assets, 'profile-x-ui.css'), '.profile{color:green}');
+    await writeFile(join(f.assets, 'member-ui.css'), '.profile{color:green}');
     const second = await stampProductionUiAssets(f.root);
     assert.notEqual(second['post-edit.js'], first['post-edit.js']);
     assert.notEqual(second['app.js'], first['app.js'], 'dependency content change invalidates importing main bundle');

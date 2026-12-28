@@ -5,6 +5,8 @@ import { maybeQueueRoomPost, heldRoomMedia, roomPostSubmissionRoute } from './ro
 import { deleteSautiStreamVideo, prepareSautiStreamVideo } from './sauti-stream-lifecycle.js';
 import { cleanupMediaChunks } from './sauti-media-chunks.js';
 import { POST_IMAGE_LIMIT, POST_VIDEO_LIMIT, POST_VIDEO_DURATION_MS } from './post-media-policy.js';
+import { recoverCollaborativePost, publishCollaborativePost } from './post-collaborations-api.js';
+import { recoverOriginalMediaPost, publishOriginalMediaPost } from './original-media-post-publication.js';
 
 const SUPABASE_URL = 'https://rggpyiterdbbugluejcs.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_omJ-5Mem-K4vgm6WLXRzJQ_jeGs65ca';
@@ -102,6 +104,9 @@ async function createSauti(request, env, ctx = null) {
   const requestedVisibility = requestedCircle ? 'circle' : audienceVisibility(payload?.visibility);
   const requestedMedia = Array.isArray(payload?.media) ? payload.media : [];
   const suppliedRequestId = payload?.client_request_id == null ? '' : uuid(payload.client_request_id);
+  const collaboratorId = payload?.collaborator_id == null ? '' : uuid(payload.collaborator_id);
+  if (payload?.collaborator_id != null && (!collaboratorId || !suppliedRequestId || requestedCircle || requestedQuote || roomReply))
+    return apiError(400, 'INVALID_COLLABORATION', 'Invite one collaborator to an original feed post with a stable request identifier.');
   if (payload?.client_request_id != null && !suppliedRequestId) return apiError(400, 'INVALID_REQUEST_ID', 'Retry this draft with a valid request identifier.');
 
   if (payload?.circle_id && !requestedCircle) return apiError(400, 'INVALID_CIRCLE', 'This Sautify is unavailable.');
@@ -137,7 +142,27 @@ async function createSauti(request, env, ctx = null) {
     }
   }
 
-  const clientRequestId = suppliedRequestId || crypto.randomUUID();
+  // Older native clients do not send a draft key for ordinary posts. The first
+  // owned upload has one publication lifetime and supplies a stable retry key.
+  const atomicOriginalMedia = request.headers.get('X-SautiLink-Publish-Protocol') === 'atomic-media-v1'
+    && !requestedCircle && !requestedQuote && !collaboratorId && requestedMedia.length > 0;
+  const clientRequestId = suppliedRequestId || (atomicOriginalMedia ? uuid(requestedMedia[0]?.id) : '') || crypto.randomUUID();
+  if (atomicOriginalMedia) {
+    const retryIds = requestedMedia.map((item) => uuid(item?.id));
+    if (retryIds.some((id) => !id) || new Set(retryIds).size !== retryIds.length
+      || requestedMedia.some((item) => String(item?.alt_text || '').trim().length > 1000))
+      return apiError(400, 'INVALID_MEDIA', 'One or more media items are invalid.');
+    const recovered = await recoverOriginalMediaPost(session, { requestId: clientRequestId, body,
+      visibility: requestedVisibility, replyAccess: requestedReplyAccess, media: requestedMedia, audio });
+    if (recovered.error) return recovered.error;
+    if (recovered.post) return json(201, { ok: true, data: { post: recovered.post } });
+  }
+  if (collaboratorId) {
+    const recovered = await recoverCollaborativePost(session, { requestId: clientRequestId, collaboratorId,
+      body, visibility: requestedVisibility, replyAccess: requestedReplyAccess, media: requestedMedia, audio });
+    if (recovered.error) return recovered.error;
+    if (recovered.post) return json(201, { ok: true, data: { post: recovered.post } });
+  }
   const roomRoute = requestedCircle ? await roomPostSubmissionRoute(session, requestedCircle, clientRequestId) : null;
   if (roomReply && !roomRoute.missing && (!roomRoute.ok || roomRoute.value?.requires_review || roomRoute.value?.existing_submission)) {
     return apiError(409, 'ROOM_REPLY_REVIEW_REQUIRED', 'This Room reviews new posts. Clear the quote to submit your message for review.');
@@ -211,6 +236,25 @@ async function createSauti(request, env, ctx = null) {
     const held = await heldRoomMedia(session, media.map((item) => item.id));
     if (held.response) return held.response;
     if (held.ids.length) return apiError(409, 'MEDIA_HELD_FOR_ROOM_REVIEW', 'This media belongs to a Room post awaiting review.');
+  }
+  if (collaboratorId) {
+    const published = await publishCollaborativePost(session, env, { requestId: clientRequestId, collaboratorId,
+      body, visibility: requestedVisibility, replyAccess: requestedReplyAccess, media, audio });
+    if (published.error) return published.error;
+    const preparation = Promise.all(media.filter((item) => item.media_kind === 'video').map((item) =>
+      prepareSautiStreamVideo(env, { ...item, post_id: published.post.id, upload_status: 'attached' }).catch(() => null)));
+    if (ctx?.waitUntil) ctx.waitUntil(preparation);
+    else await preparation;
+    return json(201, { ok: true, data: { post: published.post, media: media.map((item) => item.id) } });
+  }
+  if (atomicOriginalMedia) {
+    const published = await publishOriginalMediaPost(session, env, { requestId: clientRequestId, body,
+      visibility: requestedVisibility, replyAccess: requestedReplyAccess, media, audio });
+    if (published.error) return published.error;
+    const preparation = Promise.all(media.filter((item) => item.media_kind === 'video').map((item) =>
+      prepareSautiStreamVideo(env, { ...item, post_id: published.post.id, upload_status: 'attached' }).catch(() => null)));
+    if (ctx?.waitUntil) ctx.waitUntil(preparation); else await preparation;
+    return json(201, { ok: true, data: { post: published.post, media: media.map((item) => item.id) } });
   }
   if (roomReply) {
     const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/publish_room_message_v1`, {

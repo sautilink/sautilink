@@ -6,7 +6,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Phase 25 activates the advanced Sauti composer inside the accepted app shell', async () => {
   const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
+  const css = await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
 
   for (const marker of [
     'id="sauti-audience"',
@@ -26,8 +26,8 @@ test('Phase 25 activates the advanced Sauti composer inside the accepted app she
   const jsVersion = Number(html.match(/app\.js\?v=([0-9]+)/)?.[1] || 0);
   assert.ok(cssVersion >= 25, `app CSS version regressed below Phase 25: ${cssVersion}`);
   assert.ok(jsVersion >= 25, `app JS version regressed below Phase 25: ${jsVersion}`);
-  assert.match(css, /\.composer-settings/);
-  assert.match(css, /\.composer-drafts/);
+  assert.match(css, /\.composer-options/);
+  assert.match(html, /id="composer-drafts"/);
   assert.match(css, /\.sauti-quote-card/);
   assert.match(css, /\.circle-sauti-controls/);
   assert.doesNotMatch(html, /id="sauti-quote-(?:preview|remove|author|body)"/);

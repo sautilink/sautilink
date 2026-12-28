@@ -65,7 +65,7 @@ async function hud({ metadata = '8000' } = {}) {
     getBoundingClientRect: () => ({ left: 0, width: 100 }) };
   let timeText = '';
   const time = { get textContent() { return timeText; }, set textContent(value) { state.textWrites++; timeText = value; } };
-  const scope = vm.createContext({ video, host, timeline, time,
+  const scope = vm.createContext({ qualityContext: 'home', video, host, timeline, time,
     played: { style: {} }, thumb: { style: {} }, VIDEO_SEEK_SECONDS: 5, showControls() {} });
   const constant = source.match(/const MAX_VIDEO_METADATA_DURATION_MS = \d+;/)?.[0];
   assert.ok(constant);

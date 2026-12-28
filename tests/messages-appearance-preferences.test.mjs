@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 
 const source = await readFile(new URL('../src/messages-whatsapp-ui.js', import.meta.url), 'utf8');
-const preferencesSource = source.slice(0, source.indexOf('function ensureMessagesWhatsAppStyles()'));
+const preferencesSource = source.slice(0, source.indexOf('function ensureMessagesWhatsAppStyles()')).replace(/^import .*;\r?\n/gm, '');
 
 test('Messages appearance stays with the current account and rejects invalid saved values', () => {
   const values = new Map();

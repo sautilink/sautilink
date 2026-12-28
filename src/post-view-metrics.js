@@ -1,23 +1,13 @@
-const POST_CARD_SELECTOR = '.sauti-card[data-post-id][data-author-id]';
-const ACTION_ROW_SELECTOR = '.sauti-actions';
+import {memberIcon} from './member61-icons.js';
+const POST_CARD_SELECTOR = '.sauti-card[data-post-id][data-author-id], .profile-activity-card[data-post-id][data-author-id], .sauti-short-video-slide[data-post-id][data-author-id]';
+const ACTION_ROW_SELECTOR = '.sauti-actions,.profile-activity-metrics';
 const VIEW_METRIC_SELECTOR = '[data-sauti-metric="views"]';
 const THREAD_REPLY_SELECTOR = '.thread-sauti';
 const THREAD_CONTAINER_SELECTOR = '#conversation-thread';
 const MEANINGFUL_VIEW_MS = 1000;
 const VIEW_THRESHOLD = 0.5;
 
-function metricIcon() {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('stroke-width', '1.85');
-  svg.innerHTML = '<path d="M5 19V11"/><path d="M9.7 19V5"/><path d="M14.3 19v-7"/><path d="M19 19V8"/>';
-  return svg;
-}
+function metricIcon() {return memberIcon('analytics-0-1');}
 
 function compactCount(value) {
   const count = Math.max(0, Number(value) || 0);
@@ -61,7 +51,7 @@ function updateMetricNode(metric, value) {
 
 function isConversationReply(card) {
   if (!(card instanceof Element)) return false;
-  return card.matches(THREAD_REPLY_SELECTOR) || Boolean(card.closest(THREAD_CONTAINER_SELECTOR));
+  return card.dataset.profileReply==='true' || card.matches(THREAD_REPLY_SELECTOR) || Boolean(card.closest(THREAD_CONTAINER_SELECTOR));
 }
 
 export function installPostViewMetrics({ supabase, getCurrentMemberId }) {
@@ -72,6 +62,7 @@ export function installPostViewMetrics({ supabase, getCurrentMemberId }) {
   const attemptedPostIds = new Set();
   const observedCards = new WeakSet();
   const viewTimers = new WeakMap();
+  const visibleCards = new WeakSet();
   const pendingCreatorPostIds = new Set();
   let metricsFlushTimer = 0;
 
@@ -79,33 +70,35 @@ export function installPostViewMetrics({ supabase, getCurrentMemberId }) {
     const postId = String(card?.dataset?.postId || '').trim();
     const authorId = String(card?.dataset?.authorId || '').trim();
     const memberId = String(getCurrentMemberId() || '').trim();
-    if (!postId || !memberId || !authorId || authorId === memberId || attemptedPostIds.has(postId)) return;
+    const key = `${memberId}:${postId}`;
+    if (!postId || !memberId || !authorId || authorId === memberId || attemptedPostIds.has(key)) return;
 
-    attemptedPostIds.add(postId);
+    attemptedPostIds.add(key);
     const { error } = await supabase.rpc('record_social_post_view', { target_post_id: postId });
-    if (error) attemptedPostIds.delete(postId);
+    if (error) attemptedPostIds.delete(key);
   }
 
+  function scheduleView(card) {
+    if(viewTimers.has(card)||!visibleCards.has(card))return;
+    const owner=getCurrentMemberId();
+    const timer=setTimeout(()=>{
+      viewTimers.delete(card);
+      if(!card.isConnected||!visibleCards.has(card)||document.visibilityState!=='visible'||owner!==getCurrentMemberId()||document.querySelector('dialog[open]'))return;
+      const video=card.querySelector('video');if(video&&(video.paused||video.readyState<2))return;
+      void recordView(card);
+    },MEANINGFUL_VIEW_MS);viewTimers.set(card,timer);
+  }
   const intersectionObserver = typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const card = entry.target;
-        const existingTimer = viewTimers.get(card);
-        if (entry.isIntersecting && entry.intersectionRatio >= VIEW_THRESHOLD && document.visibilityState === 'visible') {
-          if (existingTimer) continue;
-          const timer = setTimeout(() => {
-            viewTimers.delete(card);
-            if (!card.isConnected || document.visibilityState !== 'visible') return;
-            void recordView(card);
-          }, MEANINGFUL_VIEW_MS);
-          viewTimers.set(card, timer);
-        } else if (existingTimer) {
-          clearTimeout(existingTimer);
-          viewTimers.delete(card);
-        }
+    ? new IntersectionObserver(entries=>{
+      for(const entry of entries){const card=entry.target;
+        if(entry.isIntersecting&&entry.intersectionRatio>=VIEW_THRESHOLD&&document.visibilityState==='visible'){
+          visibleCards.add(card);scheduleView(card);
+        }else{visibleCards.delete(card);clearTimeout(viewTimers.get(card));viewTimers.delete(card);}
       }
-    }, { threshold: [0, VIEW_THRESHOLD, 1] })
-    : null;
+    },{threshold:[0,VIEW_THRESHOLD,1]}) : null;
+  document.addEventListener('playing',event=>{
+    const card=event.target.closest?.(POST_CARD_SELECTOR);if(card&&visibleCards.has(card))scheduleView(card);
+  },true);
 
   async function flushCreatorMetrics() {
     metricsFlushTimer = 0;

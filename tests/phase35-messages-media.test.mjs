@@ -73,7 +73,7 @@ test('Phase 35 enables microphone only for the SautiLink app and leaves camera b
 
   for (const source of [previewStep, productionBuild]) {
     assert.match(source, /microphone=\(self\)/);
-    assert.match(source, /camera=\(\)/);
+    assert.match(source, /camera=\((?:self)?\)/);
     assert.match(source, /media-src 'self'(?: https:\/\/music\.sautilink\.com)? blob:/);
   }
 

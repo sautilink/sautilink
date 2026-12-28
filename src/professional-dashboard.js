@@ -207,6 +207,7 @@ function createMetricCard(key, label, help, iconPaths) {
       item.setAttribute('aria-pressed', String(item.dataset.metric === activeMetric));
     });
     renderChart(lastSeries);
+    openDashboardAnalytics();
   });
   return card;
 }
@@ -292,7 +293,7 @@ function createDashboardSurface() {
   const back = button('', 'professional-dashboard-back');
   back.setAttribute('aria-label', 'Back to profile');
   back.append(icon(['m15 18-6-6 6-6']));
-  back.addEventListener('click', closeDashboard);
+  back.addEventListener('click', () => { const money=surface.querySelector('[data-dashboard-panel=monetisation]'); if(money&&!money.hidden){money.hidden=true;surface.querySelector('[data-dashboard-panel=insights]').hidden=false;}else closeDashboard(); });
   const heading = document.createElement('div');
   const eyebrow = document.createElement('span');
   eyebrow.className = 'professional-dashboard-eyebrow';
@@ -300,7 +301,7 @@ function createDashboardSurface() {
   const title = document.createElement('h2');
   title.textContent = 'Dashboard';
   heading.append(eyebrow, title);
-  header.append(back, heading);
+  const refresh=button('', 'professional-dashboard-back');refresh.setAttribute('aria-label','Refresh dashboard');refresh.append(icon(['M20 11a8 8 0 1 0-2.3 6M20 4v7h-7']));refresh.onclick=()=>void refreshDashboard();header.append(back, heading,refresh);
 
   const tabs = document.createElement('div');
   tabs.className = 'professional-dashboard-tabs';
@@ -374,10 +375,11 @@ function createDashboardSurface() {
     createMetricCard('content_views', 'Views', 'Unique meaningful views of your posts.', ['M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z', 'M9.5 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0Z']),
     createMetricCard('engagements', 'Engagement', 'Reactions, reposts and replies to your content.', ['M4 5h16v11H8l-4 3V5Z', 'M8 9h8M8 12h5']),
     createMetricCard('net_follows', 'Net followers', 'Follows gained minus follows lost.', ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M19 8v6M16 11h6']),
-    createMetricCard('profile_views', 'Profile visits', 'Unique signed-in visitors per day.', ['M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z', 'M9.5 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0Z']),
+
   );
 
-  const chartCard = document.createElement('section');
+  const earnings=button('', 'professional-metric-card professional-earnings-tile');earnings.append(Object.assign(document.createElement('span'),{textContent:'Approximate earnings'}),Object.assign(document.createElement('strong'),{textContent:'—'}),Object.assign(document.createElement('small'),{textContent:'Coming soon'}));earnings.onclick=()=>moneyTab.click();cards.insertBefore(earnings,cards.children[1]);
+  const chartCard = document.createElement('section');chartCard.hidden=true;chartCard.id='professional-analytics-panel';
   chartCard.className = 'professional-chart-card';
   const chartHead = document.createElement('div');
   chartHead.className = 'professional-chart-heading';
@@ -397,7 +399,7 @@ function createDashboardSurface() {
   content.className = 'professional-top-content';
   const contentHead = document.createElement('div');
   const contentTitle = document.createElement('h3');
-  contentTitle.textContent = 'Top content';
+  contentTitle.textContent = 'Content';
   const contentHelp = document.createElement('p');
   contentHelp.textContent = 'Your posts ranked by genuine view and engagement totals.';
   contentHead.append(contentTitle, contentHelp);
@@ -411,7 +413,8 @@ function createDashboardSurface() {
   status.className = 'professional-dashboard-status';
   status.hidden = true;
 
-  insights.append(createActivityRings(), summaryHead, ranges, cards, createEarningsBlock(), chartCard, content, status);
+  const analytics=button('Analytics ›','professional-analytics-heading');analytics.onclick=()=>{activeMetric='content_views';renderChart(lastSeries);openDashboardAnalytics();};
+  insights.append(createActivityRings(), analytics, ranges, cards, chartCard, content, status);
 
   const monetisation = document.createElement('div');
   monetisation.className = 'professional-dashboard-panel professional-monetisation-panel';
@@ -466,9 +469,15 @@ function createDashboardSurface() {
   loading.className = 'professional-dashboard-loading';
   loading.hidden = true;
   loading.append(createLoadingSkeleton({ label: 'Loading dashboard…', heading: true, rows: 2 }));
-  surface.append(header, tabs, loading, insights, monetisation);
+  surface.append(header, loading, insights, monetisation);
   profileSurface.parentNode.insertBefore(surface, profileSurface.nextSibling);
   return surface;
+}
+
+function openDashboardAnalytics(){
+ const panel=byId('professional-analytics-panel');if(!panel||!dashboardOpen||!lastSeries.length)return;
+ const dialog=document.createElement('dialog');dialog.className='sauti-glass professional-analytics-dialog';dialog.setAttribute('aria-label','Analytics');
+ const home=panel.parentNode,next=panel.nextSibling;const close=button('Close','professional-analytics-close');close.onclick=()=>dialog.close();dialog.append(panel,close);panel.hidden=false;document.body.append(dialog);dialog.addEventListener('close',()=>{panel.hidden=true;home.insertBefore(panel,next?.parentNode===home?next:null);dialog.remove();},{once:true});dialog.showModal();
 }
 
 function aggregate(rows, startIndex, endIndex) {
@@ -558,7 +567,7 @@ function renderChart(series) {
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.setAttribute('role', 'img');
+  svg.setAttribute('role', 'group');
   svg.setAttribute('aria-label', activeWindow === 1 ? `${metricLabel(activeMetric)} today` : `${metricLabel(activeMetric)} over the last ${activeWindow} days`);
 
   for (let index = 0; index <= 4; index += 1) {
@@ -600,6 +609,12 @@ function renderChart(series) {
     svg.append(path);
   }
 
+  const readout=document.createElement('output');readout.className='professional-chart-readout';readout.setAttribute('aria-live','polite');readout.textContent='Select a point to see its totals.';
+  for(const point of points){
+    const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');dot.setAttribute('cx',String(point.x));dot.setAttribute('cy',String(point.y));dot.setAttribute('r','7');dot.setAttribute('class','professional-chart-point');dot.setAttribute('tabindex','0');dot.setAttribute('role','button');dot.setAttribute('aria-label',`${point.date}: ${point.value} ${metricLabel(activeMetric)}`);
+    const select=()=>{readout.textContent=`${point.date} · ${metricLabel(activeMetric)}: ${point.value.toLocaleString()}`;};dot.addEventListener('click',select);dot.addEventListener('focus',select);dot.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select();}});svg.append(dot);
+  }
+  container.append(readout);
   const labelCount = Math.min(6, values.length);
   for (let index = 0; index < labelCount; index += 1) {
     const sourceIndex = labelCount === 1 ? 0 : Math.round(index * (values.length - 1) / (labelCount - 1));
@@ -620,8 +635,8 @@ function renderChart(series) {
 function stat(label, value) {
   const node = document.createElement('span');
   const strong = document.createElement('b');
-  strong.textContent = compact(value);
-  node.append(strong, document.createTextNode(` ${label}`));
+  strong.textContent = typeof value==='string'?value:compact(value);
+  const caption=document.createElement('small');caption.className='professional-content-stat-label';caption.textContent=label;node.append(caption,strong);
   return node;
 }
 
@@ -700,7 +715,7 @@ function renderTopPosts(posts) {
 
     const stats = document.createElement('div');
     stats.className = 'professional-top-post-stats';
-    stats.append(stat('views', post.views), stat('engagements', post.engagement));
+    stats.append(stat('Views',post.views),stat('Engagement',post.engagement),stat('Likes \u00b7 Comments',`${number(post.like_count)} \u00b7 ${number(post.comment_count)}`));
     card.append(content, stats);
     list.append(card);
     if (post.media) void hydrateDashboardPreview(post.media, preview, dashboardOwnerId);
@@ -805,7 +820,7 @@ async function refreshDashboard() {
   }
   renderTopPosts(posts);
   const updated = byId('professional-dashboard-updated');
-  if (updated) updated.textContent = `Live · updated ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date())}`;
+  if (updated) updated.textContent = `Live · updated ${new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date())}`;
   if (surface && loading) { delete surface.dataset.loading; loading.hidden = true; }
   subscribeRealtime(userId);
 }
@@ -935,6 +950,7 @@ export function installProfessionalDashboard(options = {}) {
     createDashboardSurface();
     observeProfile();
     installNavigationGuard();
+    window.addEventListener('sautilink:member-account',()=>{const owner=String(getCurrentMemberId()||'');if(dashboardOwnerId&&dashboardOwnerId!==owner){dashboardRequest++;dashboardOpen=false;stopLiveUpdates();clearDashboardPreviews();lastSeries=[];dashboardOwnerId='';byId(DASHBOARD_ID)?.querySelector('#professional-top-content-list')?.replaceChildren();const surface=byId(DASHBOARD_ID);if(surface)surface.hidden=true;for(const dialog of document.querySelectorAll('.professional-analytics-dialog[open]'))dialog.close();}});
     document.addEventListener('visibilitychange', () => {
       if (dashboardOpen && document.visibilityState === 'visible') scheduleRefresh(80);
     });

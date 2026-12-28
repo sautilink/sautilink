@@ -95,6 +95,6 @@ test('account result activation uses the existing conversation opener and keeps 
   const html = await readFile(new URL('../app/index.html', import.meta.url), 'utf8');
   const whatsapp = await readFile(new URL('../src/messages-whatsapp-ui.js', import.meta.url), 'utf8');
   assert.match(source, /openDirectConversation\(account\.dataset\.messageAccountId, account\.dataset\.username\)/);
-  assert.match(whatsapp, /searchInput\.placeholder = 'Search or start new chat'/);
+  assert.match(whatsapp, /searchInput\.placeholder = 'Search conversations'/);
   assert.match(html, /id="messages-inbox-list"/);
 });

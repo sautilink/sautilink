@@ -115,7 +115,7 @@ test('clearing reply twice never changes hidden state twice or observes its own 
   class MutationObserver {
     observe(element, options) { observed.push({ element, options }); }
   }
-  runInNewContext(await read('src/messages-reply-ui.js'), { document, window, Element, MutationObserver });
+  runInNewContext((await read('src/messages-reply-ui.js')).replace(/^import .*;\r?\n/gm, ''), { document, window, Element, MutationObserver });
   const preview = ids.get('message-reply-preview');
   assert.ok(preview);
   assert.equal(preview.hiddenWrites, 1);
@@ -153,9 +153,12 @@ test('message actions open on hold while scrolling cancels the hold and swipe st
   const timers = new Map();
   let nextTimer = 0;
   let replies = 0;
+  const dialogs = [];
   class Element {
     constructor() {
       this.dataset = {};
+      this.children = [];
+      this.listeners = {};
       this.isConnected = true;
       this.classList = { contains: () => false, add() {} };
       this.style = { setProperty() {} };
@@ -163,6 +166,12 @@ test('message actions open on hold while scrolling cancels the hold and swipe st
     closest() { return this; }
     querySelector() { return {}; }
     removeAttribute(name) { if (name === 'data-dm-actions-open') delete this.dataset.dmActionsOpen; }
+    append(...children) { this.children.push(...children); }
+    setAttribute() {}
+    addEventListener(type, fn) { this.listeners[type] = fn; }
+    showModal() { this.open = true; dialogs.push(this); }
+    close() { this.open = false; this.listeners.close?.(); }
+    remove() {}
   }
   const window = {
     setTimeout(callback) { timers.set(++nextTimer, callback); return nextTimer; },
@@ -173,6 +182,7 @@ test('message actions open on hold while scrolling cancels the hold and swipe st
     let messageActionHoldTimer = 0;
     let messageActionsOpenCard = null;
     let messageActionsOpenedAt = 0;
+    let messageContextDialog = null;
     const MESSAGE_ACTION_HOLD_MS = 500;
     const MESSAGE_REPLY_SWIPE_TRIGGER = 52;
     const MESSAGE_REPLY_SWIPE_MAX = 76;
@@ -183,7 +193,7 @@ test('message actions open on hold while scrolling cancels the hold and swipe st
     const setMessageReply = () => { replies(); };
     ${helper}
     ({ startReplySwipe, moveReplySwipe, finishReplySwipe });
-  `, { Element, window, replies: () => { replies++; }, Date });
+  `, { Element, window, memberIcon: () => new Element(), document: {createElement: () => new Element(), createTextNode: (text) => ({textContent:text}), body: {append() {}}}, replies: () => { replies++; }, Date });
   const first = new Element();
   const down = (target, pointerId) => ({ target, pointerId, pointerType: 'touch', button: 0, clientX: 100, clientY: 100 });
 
@@ -192,7 +202,8 @@ test('message actions open on hold while scrolling cancels the hold and swipe st
   const hold = timers.get(nextTimer);
   timers.delete(nextTimer);
   hold();
-  assert.equal(first.dataset.dmActionsOpen, 'true');
+  assert.equal(dialogs.length, 1);
+  assert.equal(dialogs[0].open, true, 'hold opens the contextual card instead of inline actions');
   actions.finishReplySwipe({ pointerId: 1 });
   assert.equal(replies, 0);
 
@@ -201,13 +212,13 @@ test('message actions open on hold while scrolling cancels the hold and swipe st
   actions.moveReplySwipe({ pointerId: 2, clientX: 98, clientY: 120 });
   assert.equal(timers.size, 0, 'vertical scroll must cancel the hold');
   actions.finishReplySwipe({ pointerId: 2 });
-  assert.equal(second.dataset.dmActionsOpen, undefined);
+  assert.equal(dialogs.length, 1, 'scrolling does not open a second contextual card');
 
   actions.startReplySwipe(down(second, 3));
   actions.moveReplySwipe({ pointerId: 3, clientX: 42, clientY: 100, preventDefault() {} });
   actions.finishReplySwipe({ pointerId: 3 });
   assert.equal(replies, 1);
-  assert.equal(first.dataset.dmActionsOpen, undefined);
+  assert.equal(dialogs[0].open, false, 'reply closes the contextual card');
   assert.match(css, /\.dm-message \.dm-message-action\s*\{\s*display: none;/);
   assert.match(css, /\[data-dm-actions-open="true"\] \.dm-message-action\s*\{\s*display: inline-flex;/);
   assert.match(source, /addEventListener\('contextmenu'/);
@@ -227,6 +238,7 @@ test('Edit is offered only for the author of an active text message', async () =
   const render = runInNewContext(`${renderer}\nrenderDirectMessage`, {
     document: { createElement: () => new Element() },
     currentMemberId: 'me',
+    renderStoryReplyContent: () => null,
     formatSautiTime: () => '10:00',
   });
   const actions = (message) => {

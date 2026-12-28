@@ -3,6 +3,8 @@ const ROOM_INVITE_KEY = 'sb_publishable_omJ-5Mem-K4vgm6WLXRzJQ_jeGs65ca';
 const ROOM_INVITE_AUTH_KEY = 'sautilink.auth.session';
 let roomInviteTimer = 0;
 let roomInviteUserPromise = null;
+let inviteAccountEpoch=0;
+let inviteAccountOwner='';
 let roomInviteListKey = '';
 let roomInvitePanelKey = '';
 
@@ -33,10 +35,11 @@ function inviteUrl(table, params = {}) {
 }
 
 async function inviteSelect(table, params) {
+  const epoch=inviteAccountEpoch;
   const response = await fetch(inviteUrl(table, params), { headers: inviteHeaders() }).catch(() => null);
   if (!response?.ok) return [];
   const rows = await response.json().catch(() => []);
-  return Array.isArray(rows) ? rows : [];
+  return epoch===inviteAccountEpoch&&Array.isArray(rows) ? rows : [];
 }
 
 async function inviteWrite(table, method, params, body) {
@@ -54,6 +57,7 @@ async function inviteWrite(table, method, params, body) {
 
 async function inviteUser() {
   if (roomInviteUserPromise) return roomInviteUserPromise;
+  const epoch=inviteAccountEpoch;
   roomInviteUserPromise = (async () => {
     const token = inviteToken();
     if (!token) return null;
@@ -62,7 +66,7 @@ async function inviteUser() {
     }).catch(() => null);
     if (!response?.ok) return null;
     const user = await response.json().catch(() => null);
-    return user?.id ? user : null;
+    return epoch===inviteAccountEpoch&&user?.id ? user : null;
   })();
   return roomInviteUserPromise;
 }
@@ -306,7 +310,7 @@ async function renderIncomingRoomInvitations() {
         row.remove();
         roomInviteListKey = '';
         inviteToast(status === 'accepted' ? `You joined ${room.name}.` : 'Invitation declined.');
-        if (status === 'accepted') window.setTimeout(() => location.assign(`/rooms/${encodeURIComponent(room.slug)}`), 150);
+        if (status === 'accepted') window.SautiLinkPostMedia?.navigate(`/rooms/${encodeURIComponent(room.slug)}`);
         else scheduleRoomInvitations();
       } catch (error) {
         accept.disabled = false;
@@ -335,3 +339,5 @@ const roomInviteObserver = new MutationObserver(scheduleRoomInvitations);
 roomInviteObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 window.addEventListener('popstate', scheduleRoomInvitations);
 scheduleRoomInvitations();
+
+window.addEventListener('sautilink:member-account',event=>{const id=String(event.detail?.id||'');if(id===inviteAccountOwner)return;inviteAccountOwner=id;inviteAccountEpoch++;roomInviteUserPromise=null;roomInviteListKey='';roomInvitePanelKey='';document.getElementById('room-incoming-invitations')?.remove();document.getElementById('room-invite-panel')?.remove();scheduleRoomInvitations();});

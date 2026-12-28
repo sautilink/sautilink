@@ -1,3 +1,4 @@
+import {COLLABORATION_POST_SELECT} from '../src/post-collaboration-identity.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -42,7 +43,7 @@ async function harness(overrides = {}) {
     return { social_post_reactions: 'reactions', social_reposts: 'reposts', social_saved_posts: 'saves',
       social_feed_author_interests: 'interest', social_post_media: 'media' }[query.table];
   }
-  const context = vm.createContext({ currentMemberId: 'viewer', supabase: { from(table) {
+  const context = vm.createContext({ COLLABORATION_POST_SELECT, currentMemberId: 'viewer', supabase: { from(table) {
     const query = { table, filters: [], executions: 0,
       select(selection) { this.selection = selection; return this; },
       eq(name, value) { this.filters.push(['eq', name, value]); return this; },
@@ -57,6 +58,10 @@ async function harness(overrides = {}) {
     };
     builders.push(query); return query;
   } } });
+  context.window={SautiLinkPostMedia:{metadata:async ids=>{
+    const result=await context.supabase.from('social_post_media').select('post_id,id,media_kind,content_type,width,height,duration_ms,alt_text,position').in('post_id',ids).eq('upload_status','attached').order('position',{ascending:true});
+    if(result.error)throw result.error;const map=new Map(ids.map(id=>[id,[]]));for(const row of result.data||[])map.get(row.post_id)?.push(row);return map;
+  }}};
   vm.runInContext(transformed.slice(start, end) + '\nthis.hydrate = hydrateStreamEvents;', context);
   return { context, started, builders, hydrate: (rows = events) => context.hydrate(rows) };
 }

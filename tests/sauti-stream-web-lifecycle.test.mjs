@@ -145,6 +145,21 @@ test('adaptive preparation finishes before native play and a valid replay keeps 
   } finally { h.close(); }
 });
 
+test('long scrolling bounds distant paused HLS decoders and restores their position without another grant',async()=>{
+ const h=harness();try{
+  const videos=[];
+  for(let i=0;i<10;i++){
+   h.responses.push(descriptorResponse());const video=new h.FakeVideo();video.paused=true;
+   assert.equal(await prepareSautiStreamPlayback(video),true);const player=h.instances.at(-1);player.manifest();video.emit('loadedmetadata');
+   video.currentTime=12+i;video.bounds={top:4000,bottom:4400,height:400};video.pause();videos.push(video);
+  }
+  assert.equal(h.instances.filter(p=>!p.destroyed).length,8);assert.equal(h.instances[0].destroyed,1);assert.equal(h.instances.at(-1).destroyed,0);
+  const first=videos[0];assert.equal(first.__sautiStreamState.suspendedPosition,12);first.bounds={top:0,bottom:400,height:400};
+  assert.equal(await prepareSautiStreamPlayback(first),true);const restored=h.instances.at(-1);assert.equal(restored.config.startPosition,12);restored.manifest();first.emit('loadedmetadata');assert.equal(first.currentTime,12);
+  assert.equal(h.requests.length,10,'an unexpired descriptor is reused after decoder eviction');assert.equal(h.instances.filter(p=>!p.destroyed).length,8);
+ }finally{h.close();}
+});
+
 test('disposing an owner clears readiness attributes from its video even while that node is detached', async () => {
   const h = harness();
   try {

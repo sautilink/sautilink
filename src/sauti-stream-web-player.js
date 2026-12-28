@@ -5,6 +5,8 @@ import { createStreamReadiness, readinessLoader } from './sauti-stream-readiness
 import { setMediaPreviewPlaybackWaiting } from './media-preview-queue.js';
 
 const states = new Set();
+const RETAINED_ADAPTIVE_PLAYERS = 8;
+let playerUseSequence = 0;
 const mediaLevels = new Map();
 let runtimePromise;
 let readinessRuntimeAttempted = false;
@@ -80,7 +82,7 @@ export function hlsLevelForPreference(levels, preference) {
   return Number.isFinite(target) ? (valid.filter((level) => level.edge <= target).at(-1) || valid[0]).index : -1;
 }
 
-function loadHlsRuntime() {
+export function loadHlsRuntime() {
   if (window.Hls) return Promise.resolve(window.Hls);
   if (!runtimePromise) runtimePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
@@ -116,6 +118,28 @@ export function streamPlaybackEligible(video) {
 }
 function validDescriptor(state) {
   return state.descriptor?.expiry > Date.now() + 15000 ? state.descriptor : null;
+}
+function playbackPosition(state) {
+  return state.suspendedPosition ?? (Number(state.video.currentTime) || 0);
+}
+/** Keep recent replay buffers; distant paused decoders cannot grow with the feed. */
+function trimRetainedPlayers(incoming) {
+  const attached = [...states].filter(state => !state.destroyed && state.hls && state !== incoming);
+  const candidates = attached.filter(state => state.video.paused && !state.resolving
+    && !state.prepareConsumers && !streamPlaybackEligible(state.video))
+    .sort((a,b) => (a.lastUse || 0) - (b.lastUse || 0));
+  let count = attached.length;
+  while (count >= RETAINED_ADAPTIVE_PLAYERS && candidates.length) {
+    const state = candidates.shift();
+    state.suspendedPosition = state.restoreIntent?.position ?? (Number(state.video.currentTime) || 0);
+    state.hls.destroy(); state.hls = null; state.ready = false;
+    if (state.restoreListener) state.video.removeEventListener('loadedmetadata', state.restoreListener);
+    state.restoreListener = null; state.restoreIntent = null;
+    window.clearTimeout(state.renewTimer);
+    delete state.video.dataset.sautiStreamManaged;
+    state.video.removeAttribute('src'); state.video.load();
+    count--;
+  }
 }
 function notify(video) { video.dispatchEvent(new CustomEvent('sautilink:video-quality-applied')); }
 function selectedPreference(video, levels = []) {
@@ -249,7 +273,7 @@ async function resolvePlaybackAttempt(state, force = false) {
       && !window.MediaSource && !window.ManagedMediaSource;
     const Hls = nativeOnly ? null : await loadHlsRuntime();
     if (state.destroyed || controller.signal.aborted || !streamPlaybackEligible(video)) return false;
-    const position = Number(video.currentTime) || 0;
+    const position = playbackPosition(state);
     const wasPlaying = !video.paused;
     const rate = video.playbackRate;
     state.position = position; state.wasPlaying = wasPlaying;
@@ -257,6 +281,7 @@ async function resolvePlaybackAttempt(state, force = false) {
     video.dataset.sautiStreamManaged = 'true';
     restorePlayback(state, position, wasPlaying, rate);
     if (Hls?.isSupported()) {
+      trimRetainedPlayers(state);
       const previous = state.hls;
       const initialAuto = selectedPreference(video) === 'auto';
       const preserveInitialAuto = !force && !previous && !state.nativeHls && initialAuto;
@@ -274,6 +299,8 @@ async function resolvePlaybackAttempt(state, force = false) {
           xhr.withCredentials = true;
         } });
       state.hls = hls;
+      state.lastUse = ++playerUseSequence;
+      state.suspendedPosition = null;
       state.nativeHls = false;
       state.refreshAttempted = false;
       state.lastFatal = null;
@@ -363,6 +390,7 @@ export function enhanceSautiStreamPlayback(video) {
   state.onPlay = () => {
     if (!streamPlaybackEligible(video)) { video.pause(); return; }
     state.firstFrameOnly = false;
+    state.lastUse = ++playerUseSequence;
     if ((state.hls || state.nativeHls) && state.expiresAt > Date.now() + 30000) {
       // startLoad restarts the pinned SDK's active fragment/init/transmux work.
       // Manifest preparation may already be loading when native play fires.
@@ -385,6 +413,7 @@ export async function prepareSautiStreamPlayback(video) {
   enhanceSautiStreamPlayback(video);
   const state = video?.__sautiStreamState;
   if (!state || state.destroyed || !streamPlaybackEligible(video)) return false;
+  state.lastUse = ++playerUseSequence;
   if ((state.hls || state.nativeHls) && state.expiresAt > Date.now() + 30000) return true;
   state.prepareConsumers = (state.prepareConsumers || 0) + 1;
   video.dataset.sautiPreparing = 'true';
@@ -470,7 +499,10 @@ export function installSautiStreamAuthLifecycle(client) {
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.SautiLinkStreamPlayback = Object.freeze({ prepare: prepareSautiStreamPlayback,
-    enhance: enhanceSautiStreamPlayback, eligible: streamPlaybackEligible });
+    enhance: enhanceSautiStreamPlayback, eligible: streamPlaybackEligible,
+    position: video => video?.__sautiStreamState ? playbackPosition(video.__sautiStreamState) : Number(video?.currentTime) || 0,
+    setPosition: (video, position) => { const state=video?.__sautiStreamState;
+      if(state?.suspendedPosition != null) state.suspendedPosition=Math.max(0,Number(position)||0); } });
   document.addEventListener('sautilink:video-quality-preference', () => states.forEach(applyPreference));
   document.addEventListener('visibilitychange', () => {
     syncReadiness();

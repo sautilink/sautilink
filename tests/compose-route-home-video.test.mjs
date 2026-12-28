@@ -79,7 +79,7 @@ test('readable and legacy single-post surfaces retain manual playback with autop
     const state = playbackHarness();
     state.location.pathname = path; state.location.search = '?view=post';
     state.setAutoplayEnabled(false);
-    state.observeHomeFeedVideo(state.video, { closest: (selector) => selector === '#stream-feed' ? {} : null });
+    state.observeHomeFeedVideo(state.video, { closest: (selector) => selector === '#member-view' ? {} : null });
     state.setVisibleRatio(0.9);
     state.video.dataset.sautiManualPlay = 'true';
     const playing = state.video.play();

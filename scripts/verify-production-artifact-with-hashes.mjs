@@ -15,8 +15,6 @@ function legacyVerificationView(input) {
     .replace(/\/app\/assets\/app\.css\?v=[a-f0-9]{12}/gi, '/app/assets/app.css?v=20260927-page-headers1')
     .replace(/\/app\/assets\/app\.js\?v=[a-f0-9]{12}/gi, '/app/assets/app.js?v=20260930-swala-otp2')
     .replace(/\/app\/assets\/theme-init\.js\?v=[a-f0-9]{12}/gi, '/app/assets/theme-init.js?v=20260904-account2')
-    .replace(/profile-x-ui\.css\?v=[a-f0-9]{12}/gi, 'profile-x-ui.css?v=20260918-profile2')
-    .replace(/profile-settings-ui\.css\?v=[a-f0-9]{12}/gi, 'profile-settings-ui.css?v=20260927-page-headers1')
     .replace(/messages-whatsapp\.css\?v=[a-f0-9]{12}/gi, 'messages-whatsapp.css?v=20260914-messagesui1')
     .replace(/messages-composer\.css\?v=[a-f0-9]{12}/gi, 'messages-composer.css?v=20260914-messagesui1');
 }

@@ -61,7 +61,7 @@ test('authentication surface includes all required account flows', async () => {
 
 test('standalone account entry uses SautiLink split login hierarchy without social chrome', async () => {
   const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
+  const css = await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
   const source = await read('src/app.js');
 
   for (const marker of [
@@ -83,7 +83,7 @@ test('standalone account entry uses SautiLink split login hierarchy without soci
 
 test('member UI contains no development-phase or preview presentation copy', async () => {
   const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
+  const css = await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
   const productionBuild = await read('scripts/build-production-release.mjs');
 
   for (const phrase of [
@@ -124,17 +124,12 @@ test('browser bundle contains a publishable key and never a service secret', asy
 });
 
 test('app uses a compact valid WebP brand asset for small rendered logos', async () => {
-  const logo = await readBinary('assets/brand/logo-compact.webp');
-  assert.ok(logo.length < 12_000, `compact logo exceeds 12 kB: ${logo.length} bytes`);
-  assert.equal(logo.subarray(0, 4).toString('ascii'), 'RIFF');
-  assert.equal(logo.subarray(8, 12).toString('ascii'), 'WEBP');
-
-  const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
-  assert.match(html, /logo-compact\.webp" alt="" width="44" height="23"/);
-  assert.match(html, /logo-compact\.webp" alt="" width="50" height="26"/);
-  assert.match(css, /\.app-brand img\s*\{[^}]*display:\s*block;[^}]*width:\s*50px/s);
-  assert.match(css, /\.mobile-header \.app-brand img\s*\{[^}]*width:\s*44px/s);
+  const logo=await readBinary('assets/brand/logo-compact.webp');
+  assert.ok(logo.length<12000);assert.equal(logo.subarray(0,4).toString('ascii'),'RIFF');assert.equal(logo.subarray(8,12).toString('ascii'),'WEBP');
+  const css=await read('app/assets/member-ui.css'),shell=await read('src/member61-shell.js');
+  assert.match(css,/\.app-brand>img\{width:31px;height:20px/);
+  assert.match(css,/\.native-wordmark\{[^}]*width:110px/);
+  assert.match(shell,/native-wordmark/);
 });
 
 test('service worker keeps the social app fallback inside the app', async () => {
@@ -146,7 +141,7 @@ test('service worker keeps the social app fallback inside the app', async () => 
 
 
 test('app footer keeps readable WCAG AA text contrast', async () => {
-  const css = await read('app/assets/app.css');
+  const css = await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
   const backgroundMatch = css.match(/--app-bg:\s*(#[0-9a-f]{6})/i);
   const footerMatch = css.match(/--app-footer-text:\s*(#[0-9a-f]{6})/i);
   assert.ok(backgroundMatch, 'expected the app background color token');
@@ -166,12 +161,12 @@ test('app footer keeps readable WCAG AA text contrast', async () => {
 
 
 test('verification badge uses original SautiLink inline vector and profile disclosure', async () => {
-  const css = await read('app/assets/app.css');
+  const css = await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
   const html = await read('app/index.html');
   const source = await read('src/app.js');
 
-  assert.match(css, /\.verification-badge svg\s*\{[^}]*width:\s*100%/);
-  assert.match(css, /\.verification-badge\s*\{[\s\S]*width:\s*var\(--verification-badge-size, 1em\)[\s\S]*height:\s*var\(--verification-badge-size, 1em\)/);
+  assert.match(css, /\.verification-badge svg[^{}]*\{[^}]*width:\s*100%/);
+  assert.match(css, /\.verification-badge,[^{}]+\{[^}]*width:14px;height:14px/);
   assert.doesNotMatch(css, /\.verification-badge::after|--verification-badge-fill/);
   assert.match(source, /verification-inline-svg/);
   assert.match(html, /id="verification-info-dialog"/);

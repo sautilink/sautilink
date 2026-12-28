@@ -10,7 +10,7 @@
   <meta name="description" content="Sign in or create your SautiLink account.">
   <meta name="theme-color" content="#0b0c0f">
   <link rel="manifest" href="/manifest.json?v=20261007-sharetarget1">
-  <meta name="sautilink-release-generation" content="36">
+  <meta name="sautilink-release-generation" content="61">
   <link rel="icon" href="/assets/favicon.png" type="image/png" sizes="512x512">
   <link rel="preload" href="/assets/fonts/inter/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/brand/logo-compact.webp" as="image">
@@ -24,13 +24,9 @@
   <link id="auth-entry-polish-styles" rel="stylesheet" href="/app/assets/auth-entry-polish.css?v=20261017-ios1">
   <link rel="stylesheet" href="/app/assets/mfa-totp.css?v=20261115-1">
   <link id="username-prefix-fix-styles" rel="stylesheet" href="/app/assets/username-prefix-fix.css?v=20260920-authui3">
-  <link id="sautilink-mobile-nav-style" rel="stylesheet" href="/app/assets/mobile-nav-icon-style.css?v=20260907-nav1">
-  <link id="sautilink-mobile-more-drawer-style" rel="stylesheet" href="/app/assets/mobile-more-drawer.css?v=20260921-sidebar-systems1">
   <link id="sautilink-caption-entities-style" rel="stylesheet" href="/app/assets/caption-entities.css?v=20260909-theme1">
   <link id="sautilink-post-media-carousel-style" rel="stylesheet" href="/app/assets/post-media-carousel.css?v=20260914-instagram2">
   <link id="sautilink-video-player-style" rel="stylesheet" href="/app/assets/sautilink-video-player.css">
-  <link id="sautilink-profile-x-ui" rel="stylesheet" href="/app/assets/profile-x-ui.css?v=20260918-profile2">
-  <link rel="stylesheet" href="/app/assets/profile-settings-ui.css?v=20260927-page-headers1">
   <link rel="stylesheet" href="/app/assets/non-home-loading.css?v=20261010-home-logo1">
   <link id="sautilink-motion-foundation" rel="stylesheet" href="/app/assets/motion-foundation.css?v=20261012-motion1">
   <!-- Messages uses its final layout from the first paint, including cold navigation. -->
@@ -41,33 +37,23 @@
   <link data-messages-media-style="true" rel="stylesheet" href="/app/assets/messages-media.css?v=20261009-skeleton1">
   <link data-messages-reply-style="true" rel="stylesheet" href="/app/assets/messages-reply.css?v=20261003-edit1">
   <!-- Member-only presentation: auth UI remains isolated by the member visibility gate. -->
-  <link rel="stylesheet" href="/app/assets/member-ios.css?v=20261019-ios1">
-  <link rel="stylesheet" href="/app/assets/member-ios-surfaces.css?v=20261019-ios1">
-  <link rel="stylesheet" href="/app/assets/member-ios-icons.css?v=20261019-ios1">
-  <link rel="stylesheet" href="/app/assets/member-profile-tabs.css?v=20261019-profiletabs1">
-  <link rel="stylesheet" href="/app/assets/member-animated-icons.css?v=20261019-huge1">
   <link rel="stylesheet" href="/app/assets/member-builtin-controls.css?v=20261019-controls1">
   <link rel="stylesheet" href="/app/assets/member-builtin-dialogs.css?v=20261019-controls1">
   <link rel="stylesheet" href="/app/assets/member-builtin-color.css?v=20261019-controls1">
   <link rel="stylesheet" href="/app/assets/member-builtin-files.css?v=20261019-controls1">
   <link rel="stylesheet" href="/app/assets/member-builtin-media.css?v=20261019-controls1">
   <link rel="stylesheet" href="/app/assets/member-comment-sheet.css?v=20261019-sheet1">
-  <link data-member-native-parity-style="true" rel="stylesheet" href="/app/assets/member-native-parity.css?v=20261020-v1111">
-  <link data-messages-native-style="true" rel="stylesheet" href="/app/assets/messages-native.css?v=20261020-native1">
   <link rel="stylesheet" href="/app/assets/rooms-chat.css?v=20261117-chat2">
-  <link data-menu-native-style="true" rel="stylesheet" href="/app/assets/menu-native.css?v=20261020-native1">
-  <link data-composer-native-style="true" rel="stylesheet" href="/app/assets/composer-native.css?v=20261020-v1111-repost1">
-  <script src="/app/assets/member-animated-icons.js?v=20261019-huge4-postpreview1" defer></script>
   <script src="/app/assets/member-builtin-controls.js?v=20261019-controls1" defer></script>
   <script src="/app/assets/member-builtin-dialogs.js?v=20261019-controls1" defer></script>
   <script src="/app/assets/member-builtin-color.js?v=20261019-controls1" defer></script>
   <script src="/app/assets/member-builtin-files.js?v=20261019-controls1" defer></script>
   <script src="/app/assets/member-builtin-media.js?v=20261019-controls1" defer></script>
-  <script src="/app/assets/member-native-parity.js?v=20261020-v1111" defer></script>
   <script src="/assets/lottie-loader.js?v=20260917-lottie1" defer></script>
   <link rel="stylesheet" href="/app/assets/sticker-engine.css?v=20261124-stickers1">
-  <link rel="stylesheet" href="/app/assets/app54.css">
-  <link rel="stylesheet" href="/app/assets/app57.css">
+  <link id="sautilink-professional-dashboard-css" rel="stylesheet" href="/app/assets/professional-dashboard.css">
+  <link id="sautilink-member-ui" rel="stylesheet" href="/app/assets/member-ui.css">
+  <link rel="stylesheet" href="/app/assets/announcements.css">
 </head>
 <body>
   <a class="skip-link" href="#stream">Skip to main content</a>
@@ -84,9 +70,7 @@
       <button class="mobile-compose-button" type="button" data-open-sauti-composer aria-label="Create Post" title="Create Post" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h4l10-10-4-4L5 15v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
       </button>
-      <button class="sauti-mobile-more-trigger" id="sauti-mobile-more-trigger" type="button" hidden aria-label="Open more menu" aria-controls="sauti-mobile-more-drawer" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h12M4 17h16"></path></svg>
-      </button>
+
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to light theme" title="Switch to light theme">
         <svg class="theme-toggle-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"></path></svg>
         <svg class="theme-toggle-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.2A8.4 8.4 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z"></path></svg>
@@ -612,6 +596,12 @@
           </div>
         </div>
 
+        <section class="shared-post-surface" id="post-surface" aria-label="Post" hidden>
+          <div id="shared-post-loading" class="post-loading" role="status" hidden><span class="brand-media-loader" aria-hidden="true"></span><span class="sr-only">Loading post</span></div>
+          <div id="shared-post-error" class="form-message" role="alert" hidden><p id="shared-post-error-copy"></p><button type="button" id="shared-post-retry">Try again</button></div>
+          <div id="shared-post-feed"></div>
+        </section>
+
         <section class="conversation-surface" id="conversation-surface" aria-label="Comments" hidden>
           <header class="conversation-toolbar">
             <div class="conversation-toolbar-title" id="conversation-toolbar-title">
@@ -1114,10 +1104,10 @@
 
             <form class="message-composer" id="message-composer" novalidate>
               <label class="sr-only" for="message-body">Write a message</label>
-              <textarea id="message-body" name="body" rows="1" maxlength="4000" placeholder="Message"></textarea>
+              <textarea id="message-body" name="body" rows="1" maxlength="500" placeholder="Message"></textarea>
               <div class="message-composer-meta">
                 <span id="message-delivery-note">Only this conversation can read these messages.</span>
-                <span><b id="message-body-count">0</b> / 4000</span>
+                <span><b id="message-body-count">0</b> / 500</span>
               </div>
               <div class="message-composer-actions">
                 <span>Text only</span>
@@ -1201,7 +1191,7 @@
                 </span>
                 <button class="secondary-action settings-verification-request" id="settings-verification-request" type="button" hidden>Request</button>
               </div>
-              <p class="settings-card-copy" id="settings-verification-note">We review verification requests and return feedback within 72 hours.</p>
+              <p class="settings-card-copy" id="settings-verification-note">We review verification requests and return feedback within 14 calendar days.</p>
               <div id="settings-verification-removal" hidden>
                 <p class="settings-card-copy" id="settings-verification-removal-note">Remove your checkmark to manage your username under the normal change limits. Verification can only return through a new application and review.</p>
                 <button class="secondary-action settings-danger" id="settings-verification-remove" type="button" aria-describedby="settings-verification-removal-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-sl-icon-name="id-verified"><path d="M12 3 5.5 5.7v5.5c0 4.2 2.7 7.2 6.5 8.8 3.8-1.6 6.5-4.6 6.5-8.8V5.7L12 3Z"></path><circle cx="12" cy="10" r="2"></circle><path d="M8.8 15.5c.9-1.5 2-2.2 3.2-2.2s2.3.7 3.2 2.2"></path></svg><span>Remove verification</span></button>
@@ -1311,9 +1301,12 @@
                   </button>
                   <div class="profile-more-menu" id="profile-more-menu" hidden>
                     <button class="profile-more-button" id="profile-more-button" type="button" aria-label="More profile actions" title="More" aria-expanded="false" aria-controls="profile-more-popover">
-                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 9H20 M4 15H14"></path></svg>
                     </button>
                     <div class="profile-more-popover" id="profile-more-popover" role="menu" hidden>
+                      <button class="profile-safety-button" id="profile-share-button" type="button" role="menuitem">Share profile</button>
+                      <button class="profile-safety-button" id="profile-copy-button" type="button" role="menuitem">Copy profile link</button>
+                      <button class="profile-safety-button" id="profile-about-button" type="button" role="menuitem">About this account</button>
                       <button class="profile-safety-button" id="profile-report-button" type="button" role="menuitem" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 3v18"></path><path d="M5 4h12l-2 4 2 4H5"></path></svg><span class="profile-safety-label" data-profile-safety-label>Report profile</span></button>
                       <button class="profile-safety-button" id="profile-mute-button" type="button" role="menuitem" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M11 5 6.5 9H3v6h3.5L11 19V5Z"></path><path d="m17 9 4 4M21 9l-4 4"></path></svg><span class="profile-safety-label" data-profile-safety-label>Mute account</span></button>
                       <button class="profile-safety-button danger" id="profile-block-button" type="button" role="menuitem" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m5.6 5.6 12.8 12.8"></path></svg><span class="profile-safety-label" data-profile-safety-label>Block account</span></button>
@@ -1495,26 +1488,7 @@
       </section>
     </main>
 
-    <aside class="context-rail" aria-label="SautiLink shortcuts">
-      <button class="context-card search-preview" type="button" data-member-view="discover" aria-label="Search SautiLink"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><span>Search SautiLink</span><kbd aria-hidden="true">/</kbd></button>
-      <section class="context-card ios-space-card" aria-labelledby="ios-space-title">
-        <h2 id="ios-space-title">Your space</h2>
-        <p>A little closer to your people.</p>
-        <button class="ios-space-link" type="button" data-member-view="circles">
-          <span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"></rect><circle cx="9" cy="10" r="2"></circle><path d="M5.5 17c.4-2.3 1.5-3.5 3.5-3.5s3.1 1.2 3.5 3.5M15 8a2 2 0 0 1 0 4m0 2c2.1 0 3.1 1 3.5 3"></path></svg></span>
-          <span><strong>Find your Rooms</strong><small>Conversations around your interests</small></span>
-        </button>
-        <button class="ios-space-link" type="button" data-member-view="saved">
-          <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4-6 4Z"></path></svg></span>
-          <span><strong>Saved for later</strong><small>Good things worth coming back to</small></span>
-        </button>
-        <button class="ios-space-link" type="button" data-member-view="profile">
-          <span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M5 21v-2a7 7 0 0 1 14 0v2"></path></svg></span>
-          <span><strong>Your profile</strong><small>Make your space feel like you</small></span>
-        </button>
-      </section>
-      <footer class="app-footer"><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/help">Help</a><span>© 2026 SautiLink</span></footer>
-    </aside>
+
   </div>
 
   <nav class="mobile-nav" aria-label="Mobile social navigation" data-icon-style="bold-outline">
@@ -1541,127 +1515,6 @@
       <p>Business registration and every registration step on SautiLink will be free.</p>
     </section>
     <form method="dialog"><button type="submit" class="secondary-action">Close</button></form>
-  </dialog>
-
-  <dialog class="verification-request-dialog" id="verification-request-dialog" aria-labelledby="verification-request-title">
-    <form class="verification-request-form" id="verification-request-form" novalidate>
-      <header>
-        <div>
-          <p class="section-label">Verification</p>
-          <h2 id="verification-request-title">Request a verification badge</h2>
-          <p>Complete the details below. Our team reviews requests and returns feedback within 72 hours.</p>
-        </div>
-        <button class="icon-control" id="verification-request-close" type="button" aria-label="Close verification request" title="Close">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
-        </button>
-      </header>
-
-      <div class="verification-request-grid two-columns">
-        <label>
-          <span>Account type</span>
-          <small>Choose the identity this profile represents.</small>
-          <select id="verification-account-type" name="account_type" required>
-            <option value="individual">Individual</option>
-            <option value="business">Business</option>
-            <option value="brand">Brand</option>
-            <option value="entity">Entity or government body</option>
-            <option value="organisation">Organisation</option>
-          </select>
-        </label>
-        <label>
-          <span id="verification-name-label">Full legal name</span>
-          <small id="verification-name-help">Your full name, matching your public identity.</small>
-          <input id="verification-legal-name" name="legal_name" type="text" autocomplete="name" maxlength="100" required>
-        </label>
-        <label>
-          <span>Artist or famous name <i>Optional</i></span>
-          <small>The public name people know you by.</small>
-          <input id="verification-famous-name" name="famous_name" type="text" autocomplete="nickname" maxlength="100">
-        </label>
-        <label>
-          <span>Email</span>
-          <small>Your signed-in SautiLink email.</small>
-          <input id="verification-email" name="email" type="email" autocomplete="email" readonly required>
-        </label>
-        <label>
-          <span>Username</span>
-          <small>The SautiLink account being reviewed.</small>
-          <input id="verification-username" name="username" type="text" readonly required>
-        </label>
-        <label>
-          <span>Account category</span>
-          <select id="verification-category" name="category" required>
-            <option value="">Choose a category</option>
-            <option>Artist or musician</option>
-            <option>Creator or influencer</option>
-            <option>Journalist or media professional</option>
-            <option>Public figure</option>
-            <option>Business or organisation</option>
-            <option>Government or public service</option>
-            <option>Other notable person</option>
-          </select>
-        </label>
-        <label>
-          <span>Country of residence</span>
-          <input id="verification-country" name="country" type="text" autocomplete="country-name" maxlength="80" required>
-        </label>
-      </div>
-
-      <fieldset class="verification-social-fieldset">
-        <legend>Public accounts and references</legend>
-        <p id="verification-evidence-help">Add at least one social profile or a full news/blog article URL that helps us confirm your public presence.</p>
-        <div class="verification-social-grid">
-          <label class="verification-social-input">
-            <span class="verification-social-icon facebook" aria-hidden="true">f</span>
-            <b>facebook.com/</b>
-            <input id="verification-facebook" name="facebook" type="text" inputmode="url" autocomplete="off" maxlength="80" placeholder="username" aria-label="Facebook username">
-          </label>
-          <label class="verification-social-input">
-            <span class="verification-social-icon instagram" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17.5" cy="6.5" r="1"></circle></svg></span>
-            <b>instagram.com/</b>
-            <input id="verification-instagram" name="instagram" type="text" inputmode="url" autocomplete="off" maxlength="80" placeholder="username" aria-label="Instagram username">
-          </label>
-          <label class="verification-social-input">
-            <span class="verification-social-icon tiktok" aria-hidden="true">♪</span>
-            <b>tiktok.com/@</b>
-            <input id="verification-tiktok" name="tiktok" type="text" inputmode="url" autocomplete="off" maxlength="80" placeholder="username" aria-label="TikTok username">
-          </label>
-          <label class="verification-social-input">
-            <span class="verification-social-icon youtube" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12c0 2.7-.3 4.5-.8 5.2-.6.8-1.5 1-3.2 1.2-1.5.2-3.1.2-5 .2s-3.5 0-5-.2c-1.7-.2-2.6-.4-3.2-1.2C3.3 16.5 3 14.7 3 12s.3-4.5.8-5.2C4.4 6 5.3 5.8 7 5.6c1.5-.2 3.1-.2 5-.2s3.5 0 5 .2c1.7.2 2.6.4 3.2 1.2.5.7.8 2.5.8 5.2Z"></path><path d="m10 9 5 3-5 3V9Z"></path></svg></span>
-            <b>youtube.com/@</b>
-            <input id="verification-youtube" name="youtube" type="text" inputmode="url" autocomplete="off" maxlength="80" placeholder="username" aria-label="YouTube username">
-          </label>
-        </div>
-        <label class="verification-articles-label">
-          <span>News or blog articles <i id="verification-articles-required" hidden>Required</i></span>
-          <small>Use full links, one per line. You can add up to five.</small>
-          <textarea id="verification-articles" name="articles" rows="3" maxlength="1500" placeholder="https://example.com/article-about-you"></textarea>
-        </label>
-        <p class="verification-evidence-message" id="verification-evidence-message" role="alert" hidden>Add at least one social profile or article link.</p>
-      </fieldset>
-
-      <label class="verification-reason-label">
-        <span>Why should this account be verified?</span>
-        <small>Briefly describe your public role, audience and risk of impersonation.</small>
-        <textarea id="verification-reason" name="reason" rows="4" maxlength="1000" required></textarea>
-      </label>
-
-      <aside class="verification-id-note">
-        <strong>Do not send or upload your ID or business licence.</strong>
-        <span>This profile-verification form uses the name and public references you provide. Marketplace merchant certification is a separate process.</span>
-      </aside>
-
-      <label class="verification-consent">
-        <input id="verification-consent" name="consent" type="checkbox" required>
-        <span>I agree to the SautiLink <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="/terms" target="_blank" rel="noopener">Terms</a>.</span>
-      </label>
-
-      <p class="form-message" id="verification-request-message" role="alert" hidden></p>
-      <footer>
-        <button class="secondary-action" id="verification-request-cancel" type="button">Cancel</button>
-        <button class="form-submit" id="verification-request-send" type="submit" disabled><span>Send</span></button>
-      </footer>
-    </form>
   </dialog>
 
   <dialog class="settings-delete-dialog" id="settings-delete-dialog" aria-labelledby="settings-delete-title">

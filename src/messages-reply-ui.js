@@ -1,3 +1,5 @@
+import {memberIcon} from './member61-icons.js';
+import {storyReplyBody} from './stories-client.js';
 const messagesReplySurface = document.getElementById('messages-surface');
 const messagesReplyThread = document.getElementById('message-thread');
 const messagesReplyFeed = document.getElementById('message-thread-feed');
@@ -12,6 +14,7 @@ let messageReplyPreview = null;
 let messageReplyMutationTimer = 0;
 let messageActionHoldTimer = 0;
 let messageActionsOpenCard = null;
+let messageContextDialog=null;
 let messageActionsOpenedAt = 0;
 let messageEditForm = null;
 
@@ -114,7 +117,9 @@ function resetReplySwipe(card) {
 }
 
 function pointerTargetIsInteractive(target) {
-  return target instanceof Element && Boolean(target.closest('button, a, input, textarea, audio, video, select, [contenteditable="true"]'));
+  if(!(target instanceof Element))return false;
+  const control=target.closest('button, a, input, textarea, audio, video, select, [contenteditable="true"]');
+  return Boolean(control && !control.matches('.dm-media-photo,.dm-media-photo button,.dm-media-file'));
 }
 
 function cancelMessageActionHold() {
@@ -123,6 +128,7 @@ function cancelMessageActionHold() {
 }
 
 function closeMessageActions() {
+  const dialog=messageContextDialog;messageContextDialog=null;dialog?.close();dialog?.remove();
   messageActionsOpenCard?.removeAttribute('data-dm-actions-open');
   messageActionsOpenCard = null;
 }
@@ -147,7 +153,7 @@ function openMessageEdit(card) {
   form.className = 'dm-message-edit-form';
   form.dataset.editMessageId = messageId;
   const input = document.createElement('textarea');
-  input.maxLength = 4000;
+  input.maxLength = Math.max(500,String(body.textContent||'').length);
   input.rows = 3;
   input.required = true;
   input.value = body.textContent || '';
@@ -184,18 +190,15 @@ async function saveMessageEdit(event) {
   const body = card.querySelector(':scope > p');
   const input = form.querySelector('textarea');
   const text = String(input?.value || '').trim();
-  if (!text || text.length > 4000) {
-    form.querySelector('.dm-message-edit-error').textContent = 'Enter 1 to 4000 characters.';
-    return;
-  }
-  if (text === body?.textContent) {
-    closeMessageEdit({ focus: true });
+  if(text===body?.textContent){closeMessageEdit({focus:true});return;}
+  if (!text || Array.from(text).length > 500) {
+    form.querySelector('.dm-message-edit-error').textContent = 'Enter 1 to 500 characters.';
     return;
   }
   form.dataset.saving = 'true';
   form.querySelectorAll('button, textarea').forEach((control) => { control.disabled = true; });
   try {
-    const updated = await window.__sautilinkEditDirectMessage(card.dataset.messageId, text);
+    const updated = await window.__sautilinkEditDirectMessage(card.dataset.messageId,card.dataset.storyReplyId?storyReplyBody(card.dataset.storyReplyId,text):text);
     if (card.isConnected && messageEditForm === form) {
       body.textContent = updated.body;
       const meta = card.querySelector('.dm-message-meta');
@@ -220,11 +223,22 @@ async function saveMessageEdit(event) {
 }
 
 function openMessageActions(card) {
-  if (!(card instanceof Element) || card.classList.contains('deleted') || !card.querySelector('.dm-message-action')) return;
-  closeMessageActions();
-  card.dataset.dmActionsOpen = 'true';
-  messageActionsOpenCard = card;
-  messageActionsOpenedAt = Date.now();
+ if(!(card instanceof Element)||card.classList.contains('deleted')||!card.querySelector('.dm-message-action'))return;
+ closeMessageActions();messageActionsOpenCard=card;messageActionsOpenedAt=Date.now();
+ const dialog=document.createElement('dialog');dialog.className='dm-context-dialog';dialog.setAttribute('aria-label','Message actions');messageContextDialog=dialog;
+ const preview=document.createElement('article');preview.className='dm-context-preview '+(card.dataset.ownMessage==='true'?'own':'incoming');
+ for(const node of card.children){if(node.matches('.dm-message-meta,.dm-message-edit-form'))continue;const copy=node.cloneNode(true);copy.querySelectorAll?.('button,input,textarea,audio,video').forEach(n=>n.remove());copy.removeAttribute?.('id');preview.append(copy);}
+ const actions=document.createElement('div');actions.className='dm-context-actions';
+ function add(label,icon,run,danger=false){const button=document.createElement('button');button.type='button';button.className=danger?'danger':'';button.append(document.createTextNode(label),memberIcon(icon));button.onclick=()=>{closeMessageActions();run();};actions.append(button);}
+ const reply=card.querySelector('[data-reply-dm-message]'),edit=card.querySelector('[data-edit-dm-message]'),remove=card.querySelector('[data-delete-dm-message]'),report=card.querySelector('[data-report-dm-message]');
+ if(reply)add('Reply','corner-up-left',()=>reply.click());
+ if(card.dataset.messageKind==='text'){
+  add('Forward','forward',()=>window.__sautilinkForwardDirectMessage?.(card.dataset.messageId));
+  add('Copy','copy',()=>navigator.clipboard.writeText(card.querySelector(':scope>p')?.textContent||'').catch(()=>{}));
+  if(edit)add('Edit','edit',()=>edit.click());
+ }
+ if(remove)add('Delete','delete-0-2',()=>remove.click(),true);if(report)add('Report','flag-0-1',()=>report.click());
+ dialog.append(preview,actions);dialog.addEventListener('click',event=>{if(event.target===dialog)closeMessageActions();});dialog.addEventListener('close',()=>{if(messageContextDialog===dialog){messageContextDialog=null;messageActionsOpenCard=null;}dialog.remove();},{once:true});document.body.append(dialog);dialog.showModal();
 }
 
 function startReplySwipe(event) {
@@ -388,7 +402,7 @@ function initializeMessagesReplyUi() {
   });
   messagesReplyFeed.addEventListener('scroll', closeMessageActions, { passive: true });
   document.addEventListener('pointerdown', (event) => {
-    if (messageActionsOpenCard && !messageActionsOpenCard.contains(event.target)) closeMessageActions();
+    if (messageActionsOpenCard && !messageActionsOpenCard.contains(event.target) && !messageContextDialog?.contains(event.target)) closeMessageActions();
   });
 
   new MutationObserver(reconcileReplyAfterThreadRender).observe(messagesReplyFeed, {

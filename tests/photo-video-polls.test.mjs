@@ -9,7 +9,8 @@ test('composer presents Photo, reels-style Video and a live Poll control', async
   const source = await read('src/composer-formats.js');
   const build = JSON.parse(await read('package.json'));
 
-  assert.match(source, /replaceToolLabel\(photoButton, 'Photo'\)/);
+  assert.match(source, /photoButton\.replaceChildren\(memberIcon\('image'\), document\.createTextNode\('Image or Video'\)\)/);
+  assert.match(source, /if\(videoButton\)videoButton\.hidden=true/);
   assert.match(source, /document\.createTextNode\('Video'\)/);
   assert.match(source, /M4 9h16M7 4l3 5M13 4l3 5/);
   assert.match(source, /document\.createTextNode\('Poll'\)/);

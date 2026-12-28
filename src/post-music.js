@@ -1,3 +1,5 @@
+import {createSoundControlClock,setSoundControlIcon} from './media-sound-control.js';
+import {homeVideoAudioPreference,rememberHomeVideoAudio} from './home-video-audio-session.js';
 import { audioClipUrl } from './social-presentation.js';
 import { getActivePlaybackVideo } from './video-playback-coordinator.js';
 import { createAudioClipCache, soundtrackClock } from './audio-clip-cache.js';
@@ -8,7 +10,7 @@ const records = new Map();
 const ratios = new Map();
 
 function stop() {
-  generation++; audio?.pause();
+  generation++; active?.soundClock?.pause(); audio?.pause();
   if (audio) { audio.removeAttribute('src'); audio.load(); }
   audioLease?.release(); audioLease = null;
   audio = null; active = null;
@@ -39,16 +41,15 @@ function sourceVideo(record) {
 function needsGesture(record) {
   if (active !== record) return;
   record.button.dataset.needsPlay = 'true';
-  if (record.muteButton) { record.muteButton.textContent = '▶'; record.muteButton.setAttribute('aria-label', 'Play sound'); }
+  if(record.muteButton)setSoundControlIcon(record.muteButton,true,{needsPlay:true});
 }
 function soundStarted(record) {
   if (active !== record) return;
   delete record.button.dataset.needsPlay;
   if (!record.muteButton) return;
   const muted = sourceVideo(record)?.muted ?? record.muted;
-  record.muteButton.textContent = muted ? '♫̸' : '♪';
-  record.muteButton.setAttribute('aria-label', muted ? 'Unmute music' : 'Mute music');
-  record.muteButton.setAttribute('aria-pressed', String(muted));
+  setSoundControlIcon(record.muteButton,muted);record.soundClock?.start();
+
 }
 function afterVideoFrame(record, callback) {
   const video = sourceVideo(record), epoch = (record.frameEpoch || 0) + 1;
@@ -86,7 +87,7 @@ function begin(record, { gesture = false } = {}) {
   stop(); const own = generation; active = record;
   audio = new Audio(); audio.preload = 'auto'; audio.loop = true;
   audio.volume = record.selection.musicVolume ?? 1;
-  audio.muted = record.muted || video?.muted || false;
+  audio.muted = video?video.muted:record.muted;
   audio.addEventListener('loadedmetadata', () => { if (own === generation && video) syncVideo(record, true); }, { once: true });
   audio.addEventListener('error', () => { if (active === record) { record.button.dataset.unavailable = 'true'; stop(); } });
   const play = () => {
@@ -183,25 +184,20 @@ export function installPostAudio(card, post, { identity, profileLink, time, shor
   button.setAttribute('aria-label', `Audio: ${selection.title} by ${selection.artist}. View audio details`);
   button.addEventListener('click', () => settings.details(selection));
   slot.append(metadata, button); identity.append(slot); card.dataset.audioSelection = JSON.stringify(selection);
-  const record = { card, selection, button, short, muted: false, connected: false }; records.set(card, record); observer.observe(card);
-  const mute = document.createElement('button'); mute.type = 'button'; mute.className = 'post-audio-toggle';
-  record.muteButton = mute;
-  mute.textContent = '♪'; mute.setAttribute('aria-label', 'Mute music'); mute.setAttribute('aria-pressed', 'false');
-  mute.addEventListener('click', () => {
-    if (record === active && audio && record.button.dataset.needsPlay === 'true') {
-      record.muted = false; audio.muted = false; delete record.button.dataset.needsPlay;
-      const video = sourceVideo(record); if (video) video.muted = false;
-      void audio.play().then(() => { mute.textContent = '♪'; mute.setAttribute('aria-label', 'Mute music'); }).catch(() => needsGesture(record)); return;
-    }
-    const video = sourceVideo(record); record.muted = video ? !video.muted : !record.muted;
-    if (video) video.muted = record.muted;
-    if (active === record && audio) audio.muted = record.muted;
-    else begin(record, { gesture: true });
-    mute.textContent = record.muted ? '♫̸' : '♪'; mute.setAttribute('aria-pressed', String(record.muted)); mute.setAttribute('aria-label', record.muted ? 'Unmute music' : 'Mute music');
-  });
-  identity.append(mute);
+  const record = { card, selection, button, short, muted: homeVideoAudioPreference().muted, connected: false }; records.set(card, record); observer.observe(card);
+  if(!short){
+   const mute=document.createElement('button');mute.type='button';mute.className='media-sound-control';record.muteButton=mute;record.soundClock=createSoundControlClock(mute);setSoundControlIcon(mute,record.muted);
+   mute.addEventListener('pointerdown',event=>event.stopPropagation());
+   mute.addEventListener('click',event=>{
+    event.preventDefault();event.stopPropagation();const video=sourceVideo(record),needsPlay=record.button.dataset.needsPlay==='true';record.muted=needsPlay?false:video?!video.muted:!record.muted;
+    if(video){video.muted=record.muted;video.defaultMuted=record.muted;video.dataset.sautiAudioPreference=record.muted?'muted':'unmuted';delete video.dataset.autoplayMutedFallback;}
+    rememberHomeVideoAudio(record.muted,1,video);setSoundControlIcon(mute,record.muted);delete record.button.dataset.needsPlay;
+    if(active===record&&audio){audio.muted=record.muted;if(needsPlay)void audio.play().then(()=>soundStarted(record)).catch(()=>needsGesture(record));}else begin(record,{gesture:true});
+   });
+   queueMicrotask(()=>{const gallery=card.querySelector('.sauti-media-gallery');let host=gallery?.closest('.post-media-frame');if(gallery&&!host){host=document.createElement('div');host.className='post-media-frame';gallery.before(host);host.append(gallery);}host ||= card.querySelector('.sauti-caption');if(host){host.classList.add('has-sound-control');host.append(mute);}});
+  }
   for (const [old, oldRecord] of records) if (old !== card && oldRecord.connected && !old.isConnected) {
-    observer.unobserve(old); records.delete(old); ratios.delete(old); if (active === oldRecord) stop();
+    observer.unobserve(old); oldRecord.soundClock?.destroy(); records.delete(old); ratios.delete(old); if (active === oldRecord) stop();
   }
 }
 

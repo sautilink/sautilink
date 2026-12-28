@@ -56,33 +56,10 @@ test('profile activity RPC keeps post visibility under invoker RLS while private
 });
 
 test('profile activity UI follows the X-style tabs, privacy controls and professional empty states', async () => {
-  const source = await read('src/profile-activity.js');
-  const css = await read('app/assets/profile-activity.css');
-
-  for (const label of ['Posts', 'Comments', 'Likes', 'Saves', 'Hashtags']) {
-    assert.ok(source.includes(label), `missing profile activity tab: ${label}`);
-  }
-
-  assert.match(source, /Activity privacy/);
-  assert.match(source, /<option value="public">Public<\/option>/);
-  assert.match(source, /<option value="followers">Followers<\/option>/);
-  assert.match(source, /<option value="private">Only you<\/option>/);
-  assert.match(source, /profile_activity_state_phase33/);
-  assert.match(source, /profile_activity_feed_phase33/);
-  assert.match(source, /profile_hashtags_phase33/);
-  assert.match(source, /set_profile_pin_phase33/);
-  assert.match(source, /You can pin up to 3 posts or comments/);
-  assert.match(source, /You haven’t posted yet\./);
-  assert.match(source, /When this account posts, you’ll see it here\./);
-  assert.match(source, /Create your first post/);
-  assert.match(source, /href="\/home"/);
-  assert.match(source, /Visibility on your profile follows your Activity privacy setting/);
-
-  assert.match(css, /\.profile-activity-tabs/);
-  assert.match(css, /aria-selected="true"/);
-  assert.match(css, /background: var\(--app-accent\)/);
-  assert.match(css, /:root\[data-theme="light"\]/);
-  assert.match(css, /@media \(max-width: 680px\)/);
+  const source=await read('src/profile-activity.js'),css=await read('app/assets/member-ui.css');
+  for(const label of ['Posts','Comments','Likes','Saves','Hashtags'])assert.ok(source.includes(label),label);
+  for(const marker of ['Activity privacy','Only you','profile_activity_state_phase33','profile_activity_feed_phase33','profile_hashtags_phase33','set_profile_pin_phase33','You can pin up to 3 posts or comments'])assert.ok(source.includes(marker),marker);
+  assert.match(css,/\.profile-activity-tabs\{/);assert.match(css,/aria-selected=true/);assert.match(css,/var\(--native-blue\)/);
 });
 
 test('profile activity is bundled into regular and production app builds without changing auth pages', async () => {

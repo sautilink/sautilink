@@ -68,8 +68,9 @@ test('large MP4 completion inspects sparse metadata then streams canonical assem
   assert.deepEqual(f.objects.get(r.object_key).bytes,bytes);
   assert.equal(f.objects.get(r.object_key).metadata.validated,'true');
   assert.deepEqual([...f.objects.keys()].filter(k=>k.startsWith('post-upload-parts/')),[`post-upload-parts/v1/${OWNER}/${ID}/assembly`]);
-  await assert.rejects(assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>true),e=>e.code==='UPLOAD_ASSEMBLING',
-    'a delayed request holding an old pending row must not overwrite the completed canonical object');
+  const etag=f.objects.get(r.object_key).etag;
+  assert.equal((await assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>true)).duration_ms,180000);
+  assert.equal(f.objects.get(r.object_key).etag,etag,'a delayed pending-row request recovers the same immutable object');
   const reads=f.calls.filter(([kind])=>kind==='get');const assembling=f.calls.findIndex(([kind])=>kind==='multipart');
   assert.ok(f.calls.slice(0,assembling).filter(([kind])=>kind==='get').every(([, ,options])=>options.range.length<1024));
   assert.ok(reads.every(([, ,options])=>options.onlyIf?.etagMatches),'every staging read binds its immutable version');
@@ -122,7 +123,7 @@ test('concurrent completions cannot overwrite a canonical object or mutate stage
   f.bucket.createMultipartUpload=async(...args)=>{await hold;return create(...args);};
   const first=assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>true);
   while(!f.objects.has(`post-upload-parts/v1/${OWNER}/${ID}/assembly`))await new Promise(done=>setImmediate(done));
-  await assert.rejects(assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>true),e=>e.code==='UPLOAD_ASSEMBLING');
+  await assert.rejects(assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>true),e=>e.code==='UPLOAD_ASSEMBLING'&&e.status===425);
   await assert.rejects(putMediaChunk(putRequest(bytes.subarray(0,POST_UPLOAD_PART_BYTES)),f.bucket,r,1),e=>e.code==='UPLOAD_ASSEMBLING');
   unblock();await first;assert.equal(f.calls.filter(([kind])=>kind==='multipart').length,1);
 });
@@ -135,6 +136,41 @@ test('older whole-PUT clients are staged in8MiB parts rather than a full-video b
   await assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>true);
   assert.deepEqual(f.objects.get(r.object_key).bytes,bytes);
   await assert.rejects(stageLegacyMediaBody(putRequest(new Uint8Array(1)),f.bucket,row(100_000_001)),e=>e.code==='CHUNK_UPLOAD_REQUIRED');
+});
+
+test('completion retries recover canonical metadata after an interrupted database acknowledgement',async()=>{
+  const f=bucketFixture(),bytes=mp4(30,true),r=row(bytes.length);await uploadParts(f,r,bytes);
+  await assert.rejects(assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>false),e=>e.status===503);
+  const etag=f.objects.get(r.object_key).etag;
+  let dimensions;
+  const result=await assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async value=>{dimensions=value;return true;});
+  assert.equal(result.duration_ms,30000);assert.equal(dimensions.width,1280);
+  assert.equal(f.objects.get(r.object_key).etag,etag);
+  assert.equal(f.calls.filter(([kind])=>kind==='multipart').length,1,'no retransmission or reassembly');
+  assert.deepEqual(f.objects.get(r.object_key).bytes,bytes);
+});
+
+test('validated private assembly survives a transient canonical publish failure and resumes create-only',async()=>{
+  const f=bucketFixture(),bytes=mp4(30,true),r=row(bytes.length);await uploadParts(f,r,bytes);
+  const put=f.bucket.put;let failOnce=true;
+  f.bucket.put=async(key,...args)=>{if(key===r.object_key&&failOnce){failOnce=false;throw Error('R2 temporarily unavailable');}return put(key,...args);};
+  await assert.rejects(assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>true),/temporarily unavailable/);
+  assert.ok(f.objects.has(`post-upload-parts/v1/${OWNER}/${ID}/assembled.mp4`));
+  const result=await assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>true);
+  assert.equal(result.duration_ms,30000);assert.deepEqual(f.objects.get(r.object_key).bytes,bytes);
+  assert.equal(f.calls.filter(([kind])=>kind==='multipart').length,1);
+  assert.ok(f.calls.filter(([kind,key])=>kind==='put'&&key===r.object_key).every(([, ,opts])=>opts.onlyIf.etagDoesNotMatch==='*'));
+});
+
+test('recovery rejects another owner, unvalidated bytes or missing dimensions without committing',async()=>{
+  for(const change of [{ownerId:POST},{validated:'false'},{durationMs:'180001'},{width:''}]){
+    const f=bucketFixture(),bytes=mp4(30,true),r=row(bytes.length);await uploadParts(f,r,bytes);
+    await assert.rejects(assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>false));
+    Object.assign(f.objects.get(r.object_key).metadata,change);
+    let committed=false;
+    await assert.rejects(assembleMediaChunks(f.bucket,r,inspectMp4Bytes,async()=>{committed=true;return true;}),e=>e.code==='UPLOAD_ALREADY_STORED');
+    assert.equal(committed,false);assert.deepEqual(f.objects.get(r.object_key).bytes,bytes);
+  }
 });
 
 function apiFixture() {

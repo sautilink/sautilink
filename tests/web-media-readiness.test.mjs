@@ -13,10 +13,10 @@ const tick = () => new Promise(setImmediate);
 function deferred() { let resolve; const promise = new Promise((done) => { resolve = done; }); return { resolve, promise }; }
 function extract(source, start, end) { const a = source.indexOf(start), b = source.indexOf(end, a); assert.ok(a >= 0 && b > a); return source.slice(a, b); }
 
-test('five-item readiness advances with the viewport, excludes the current item, and never grows with the feed', () => {
+test('fifty-item readiness advances with the viewport, excludes the current item, and stays bounded', () => {
   const items = Array.from({ length: 1000 }, (_, id) => ({ id }));
-  assert.deepEqual(nextMediaReadinessItems(items, 0).map((x) => x.id), [1, 2, 3, 4, 5]);
-  assert.deepEqual(nextMediaReadinessItems(items, 400).map((x) => x.id), [401, 402, 403, 404, 405]);
+  assert.deepEqual(nextMediaReadinessItems(items, 0).map((x) => x.id), Array.from({length:50},(_,i)=>i+1));
+  assert.deepEqual(nextMediaReadinessItems(items, 400).map((x) => x.id), Array.from({length:50},(_,i)=>i+401));
   assert.deepEqual(nextMediaReadinessItems(items, 998).map((x) => x.id), [999]);
   assert.deepEqual(nextMediaReadinessItems(items, -1), []);
 });
@@ -29,10 +29,10 @@ test('player clock updates do not repeatedly re-index a long feed, but tile inse
   let tiles = Array.from({ length: 1000 }, tile), scans = 0;
   const feed = { querySelectorAll() { scans++; return tiles; } };
   const doc = { readyState: 'loading', documentElement: {}, body: {}, addEventListener() {},
-    getElementById(id) { return id === 'stream-feed' ? feed : null; } };
+    getElementById(id) { return id === 'member-view' ? feed : null; } };
   runInNewContext(`${source}\ninstallHomeMediaReadiness();`, {
     document: doc, updateSautiStreamReadiness() {}, wakeMediaPreviewRequests() {},
-    STREAM_READINESS_AHEAD: 5, queueMicrotask(fn) { queued.push(fn); },
+    STREAM_READINESS_AHEAD: 50, STREAM_CLIP_READINESS_AHEAD: 5, queueMicrotask(fn) { queued.push(fn); },
     MutationObserver: class {
       constructor(callback) { this.callback = callback; }
       observe(target) { observers.push({ target, callback: this.callback }); }

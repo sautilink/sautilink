@@ -39,11 +39,11 @@ function styleSelectors(css) {
 }
 
 test('member presentation remains gated away from every account-entry state', async () => {
-  for (const file of ['member-ios.css', 'member-ios-surfaces.css', 'member-ios-icons.css', 'member-animated-icons.css', 'member-profile-tabs.css', 'member-builtin-controls.css', 'member-builtin-dialogs.css', 'member-builtin-color.css', 'member-builtin-files.css', 'member-builtin-media.css', 'member-comment-sheet.css']) {
-    const selectors = styleSelectors(await read(`app/assets/${file}`));
-    assert.ok(selectors.length > 0, `${file} must contain scoped presentation rules`);
-    for (const selector of selectors) {
-      assert.match(selector, /body(?:\.[\w-]+)*:not\(\.auth-entry\):has\(#member-view:not\(\[hidden\]\)\)/, `${file}: unguarded rule ${selector}`);
-    }
+  const css=await read('app/assets/member-ui.css'),html=await read('app/index.html');
+  for(const name of ['mobile-header','mobile-nav','creation-fab','creation-choices','home-return-top'])assert.ok(css.includes(`body:not(:has(#member-view:not([hidden]))) .${name}{`)||css.includes(`body:not(:has(#member-view:not([hidden]))) .${name},`),name);
+  assert.match(css,/display:none!important/);
+  assert.doesNotMatch(html,/member-ios(?:-surfaces|-icons)?\.css|member-animated-icons\.css/);
+  for(const file of ['member-builtin-controls.css','member-builtin-dialogs.css','member-builtin-color.css','member-builtin-files.css','member-builtin-media.css','member-comment-sheet.css']){
+    for(const selector of styleSelectors(await read(`app/assets/${file}`)))assert.match(selector,/body(?:\.[\w-]+)*:not\(\.auth-entry\):has\(#member-view:not\(\[hidden\]\)\)/);
   }
 });

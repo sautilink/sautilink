@@ -44,24 +44,8 @@ function transformMediaReservation(source) {
   const ids = [...new Set((postIds || []).filter(Boolean))];
   if (!ids.length) return new Map();
 
-  const { data, error } = await supabase
-    .from('social_post_media')
-    .select('post_id,id,media_kind,content_type,width,height,duration_ms,alt_text,position')
-    .in('post_id', ids)
-    .eq('upload_status', 'attached')
-    .order('position', { ascending: true });
+  try { return await window.SautiLinkPostMedia.metadata(ids); } catch { return null; }
 
-  if (error) return null;
-
-  const mediaMap = new Map();
-  (data || []).forEach((row) => {
-    if (!row?.post_id) return;
-    const bucket = mediaMap.get(row.post_id) || [];
-    if (bucket.length >= 10) return;
-    bucket.push(row);
-    mediaMap.set(row.post_id, bucket);
-  });
-  return mediaMap;
 }
 
 async function hydrateStreamEvents(events) {`,

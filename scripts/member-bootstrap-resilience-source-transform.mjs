@@ -24,11 +24,8 @@ const READ_RETRY_TIMEOUT_MS = 5000;
 const READ_RETRY_DELAYS_MS = [0, 180, 650];
 const MEMBER_CACHE_PREFIX = 'sautilink.member.cache.v1:';
 const initialHomeFeedRead = createHomeFeedStartupRead({
-  request: ({ mode, offset, limit, signal }) => supabase.rpc('social_home_feed', {
-    p_mode: HOME_FEED_COPY[mode].rpcMode,
-    p_limit: limit,
-    p_offset: offset,
-  }).abortSignal(signal),
+  request: ({ ownerId, mode, offset, limit, signal }) => rankedFeed.page({
+    ownerId,mode:HOME_FEED_COPY[mode].rpcMode,limit,offset,signal}),
   context: () => ({ pathname: window.location.pathname, mode: activeHomeFeed,
     requestEpoch: streamRequest, memberId: currentMemberId, recovery: recoverySession,
     hasFeed: byId('stream-feed').childElementCount > 0 }),
@@ -266,6 +263,7 @@ function renderMember(profile, userId = currentMemberId) {
   const username = profile.username || 'member';
   currentMember = { ...profile };
   currentMemberId = userId || profile.id || currentMemberId;
+  if(typeof CustomEvent==='function')window.dispatchEvent?.(new CustomEvent('sautilink:member-account',{detail:{id:currentMemberId}}));
   cacheMemberProfile(currentMember, currentMemberId);
 
   // Reveal the signed-in shell before any optional work. The feed gets first
@@ -482,11 +480,8 @@ const resilientStreamBlock = `async function loadStream({ reset = false } = {}) 
       if (modeAtRequest === 'trending') {
         return trendingFeedEvents(supabase, pageSize + 1, offsetAtRequest);
       }
-      return supabase.rpc('social_home_feed', {
-        p_mode: HOME_FEED_COPY[modeAtRequest].rpcMode,
-        p_limit: pageSize + 1,
-        p_offset: offsetAtRequest,
-      });
+      return rankedFeed.page({ownerId:memberIdAtRequest,mode:HOME_FEED_COPY[modeAtRequest].rpcMode,
+        limit:pageSize+1,offset:offsetAtRequest});
     };
     const streamResult = await resilientRead(
       () => initialHomeFeedRead.take({ ownerId: memberIdAtRequest, mode: modeAtRequest,
@@ -567,7 +562,7 @@ function sautiCardsForPost`;
   configureEmailOtpInputs();`;
   const loginBootstrapStart = `async function bootstrap() {
   const initialAuthRoute = window.location.pathname.match(/^\\/(login|signup)\\/?$/);
-  // Explicit /login or /signup must show the auth form immediately — do not wait
+  // Explicit /login or /signup must show the auth form immediately; do not wait
   // for session restoration or profile hydration (those can hang or redirect to /home).
   if (initialAuthRoute) {
     showAuthPanel(initialAuthRoute[1]);

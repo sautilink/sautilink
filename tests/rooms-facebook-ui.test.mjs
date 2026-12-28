@@ -10,15 +10,15 @@ test('Rooms ships one chat layout for the directory and opened Rooms', async () 
     read('app/index.html'), read('src/rooms-facebook-ui.js'), read('app/assets/rooms-chat.css'),
   ]);
   assert.equal((html.match(/rooms-chat\.css/g) || []).length, 1);
-  assert.match(runtime, /sidebar\.append\(heading, nav, roomFbById\('circles-list'\), empty\)/);
-  assert.match(runtime, /heading\.append\(create\)/);
+  assert.match(runtime,/sidebar\.append\(heading,nav,roomFbById\('circles-list'\),empty\)/);
+  assert.match(runtime,/heading\.append\(back,title,refresh,create\)/);assert.match(runtime,/\['joined','My Rooms'\],\['discover','Discover'\],\['invites','Invites'\]/);
   assert.match(runtime, /aria-current/);
   assert.match(runtime, /setRoomInfoVisible/);
   assert.match(css, /body\.rooms-facebook-view #circles-surface/);
   assert.match(css, /\.room-message-own\s*\{\s*align-self:\s*flex-end/);
   assert.match(css, /#circle-detail\.room-info-open #room-fb-detail-aside/);
-  assert.match(css, /@media \(max-width: 760px\)/);
-  assert.match(css, /room-fb-detail-open > #room-fb-landing-sidebar\s*\{\s*display:\s*none/);
+  assert.match(css,/width:min\(100%,640px\)/);
+  assert.match(css, /room-fb-detail-open #room-fb-landing-sidebar\s*\{\s*display:\s*none/);
   for (const legacy of ['rooms-facebook.css', 'rooms-mobile-preview.css', 'rooms-native.css', 'rooms.css', 'rooms-invitations.css']) {
     assert.ok(!html.includes(legacy) && !runtime.includes(legacy));
     await assert.rejects(access(file(`app/assets/${legacy}`)), { code: 'ENOENT' });

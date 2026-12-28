@@ -1,5 +1,27 @@
+import './auth-flow-hardening.js';
+import './email-change-ui-polish.js';
+import {reconcilePostCards,postCardContentKey} from './post-card-reconcile.js';
+import {createCommentEditor} from './comment-editor.js';
+import {createShortVideoDownloader} from './short-video-export.js';
+import {createPostMediaMetadataCache} from './post-media-metadata-cache.js';
+import {createDmForwarder} from './dm-forward.js';
+import {createProfileMediaCache} from './profile-media-cache.js';
+import {createCollapsibleText} from './collapsible-text.js';
+import {completePostIdentity} from './post-identity-metadata.js';
+import {installMemberStories} from './member-stories.js';
+import {renderStoryReplyContent} from './story-reply-content.js';
+import {renderNativeMenu} from './member-menu.js';
+import {renderSettingsIdentity} from './member-settings.js';
+import {createCollaborationComposer} from './collaboration-composer.js';
+import {prioritizeProfiles,showSuggestedProfiles,DISCOVERY_PRIORITY} from './suggested-profiles.js';
+import {installNotificationInbox} from './notification-inbox.js';
+import {createRankedFeed,installNewPosts} from './ranked-feed.js';
+import {installContentLimits} from './content-limits.js';
+import {installAnnouncements} from './announcements-client.js';
+import {installPlatformAnalytics} from './platform-analytics-client.js';
+import {COLLABORATION_POST_SELECT,collaborationIdentityNode,collaborationControl} from './post-collaboration-identity.js';
 import { mountInlineVerificationSvg, refreshClonedVerificationSvgs } from './verification-inline-svg.js';
-import { verificationAccountType, verificationEvidenceReady } from './verification-request-policy.js';
+import {createVerificationApplication} from './verification-application.js';
 import { preparePostComposerFiles } from './composer-formats.js';
 import { uploadPostMedia } from './post-media-upload.js';
 import { runMediaPreviewRequest, readMediaPreviewBlob, mediaPreviewPriority } from './media-preview-queue.js';
@@ -21,8 +43,9 @@ import { disposeDmTimeline, reconcileDmTimeline } from './messages-timeline-ui.j
 import { createMemberCommentSheet } from './member-comment-sheet.js';
 import { createMemberSurfaceRetention } from './member-surface-retention.js';
 import { installHomeFeedPagination } from './home-feed-pagination.js';
-import { installHome57Chrome, homeVideoAspect, trendingFeedEvents } from './home57-chrome.js';
-import { installMember57Ui } from './member57-ui.js';
+import { installHomeChrome, homeVideoAspect, trendingFeedEvents } from './home-navigation.js';
+import { installMemberUi } from './member61-shell.js';
+import { memberIcon } from './member61-icons.js';
 import { showLikeFeedback } from './like-feedback.js';
 import { normalizeOtpPhone, otpPhoneError } from './phone-number-validation.js';
 import {
@@ -77,6 +100,9 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   },
 });
 
+const announcementEngine=installAnnouncements(supabase, path => { window.history.pushState({}, '', path); void applyLocationRoute(); });
+installPlatformAnalytics(supabase);
+const rankedFeed = createRankedFeed(supabase);
 const byId = (id) => document.getElementById(id);
 installVideoPlaybackCoordinator();
 const loadingView = byId('loading-view');
@@ -170,7 +196,11 @@ let recoverySession = false;
 let actionErrorTimer = 0;
 let currentMember = null;
 let currentMemberId = '';
+const profileImageCache=createProfileMediaCache({client:supabase,owner:()=>currentMemberId||null});
+const profileImageVersions=new Map();
+let profileMediaRenderKey='',profileMediaLoadedKey='';
 let musicComposer = null;
+let collaborationComposer=null;
 window.__sautilinkMessagesUserId = () => currentMemberId;
 let currentAccountEmail = '';
 let pendingPasswordlessEmail = sessionStorage.getItem('sautilink.auth.passwordless_email') || '';
@@ -185,6 +215,7 @@ let profileMediaRenderRequest = 0;
 let renderedProfileOwner = false;
 let renderedProfileUsername = '';
 let renderedProfileId = '';
+let visibleProfileSummary=null;
 let reportTarget = null;
 let currentDeletionRequest = null;
 let currentSettingsPreferences = null;
@@ -256,6 +287,7 @@ const homeMediaClickSuppression = new WeakMap();
 let homeDoubleTapState = { card: null, target: null, time: 0 };
 let notificationsRequest = 0;
 let notificationUnreadCount = 0;
+let notificationSocialUnreadCount = 0;
 let messagesRequest = 0;
 let messagesSearchRequest = 0;
 let messagesSearchTimer = null;
@@ -285,7 +317,7 @@ let sautiConversationRequest = 0;
 let activeSautiConversation = null;
 let threadReplyRequestId = '';
 const THREAD_DRAFT_PREFIX = 'sautilink.thread.draft.v1:';
-const THREAD_POST_SELECT = 'id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type)';
+const THREAD_POST_SELECT = 'id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type), '+COLLABORATION_POST_SELECT;
 const THREAD_RENDER_DEPTH = 4;
 let circlesRequest = 0;
 let activeCircle = null;
@@ -466,11 +498,11 @@ function openVerificationInfoDialog() {
 
   if (owner) {
     byId('verification-info-message').textContent = team
-      ? 'This profile represents a business, brand, government body, organisation or other entity verified by SautiLink Corporation. The orange checkmark confirms the account’s public identity; it does not by itself certify a Marketplace merchant. Verification may be removed if the account no longer meets our requirements or violates our rules or policies.'
+      ? 'This profile represents a business, brand, government body, organisation or other entity verified by SautiLink Corporation. Some profiles with this badge may represent team accounts that are part of the SautiLink Corporation brand. The orange checkmark confirms the account’s public identity; it does not by itself certify a Marketplace merchant. Verification may be removed if the account no longer meets our requirements or violates our rules or policies.'
       : 'This profile is verified. Verification may be removed at any time if you violate SautiLink rules or policies.';
   } else {
     byId('verification-info-message').textContent = team
-      ? `This profile represents ${displayName}, a business, brand, government body, organisation or other entity verified by SautiLink Corporation. The orange checkmark confirms the account’s public identity; Marketplace merchant certification is a separate review.`
+      ? `This profile represents ${displayName}, a business, brand, government body, organisation or other entity verified by SautiLink Corporation. Some profiles with this badge may represent team accounts that are part of the SautiLink Corporation brand. The orange checkmark confirms the account’s public identity; Marketplace merchant certification is a separate review.`
       : `This profile was verified as belonging to ${displayName}.`;
   }
 
@@ -656,6 +688,7 @@ function showSignedOut(mode = 'login') {
   setSignupPhoneChange('');
   currentMember = null;
   currentMemberId = '';
+  if(typeof CustomEvent==='function')window.dispatchEvent?.(new CustomEvent('sautilink:member-account',{detail:{id:''}}));
   resetVerificationRemovalControl();
   currentAccountEmail = '';
   currentDeletionRequest = null;
@@ -683,6 +716,7 @@ function showSignedOut(mode = 'login') {
   renderComposerDrafts();
   updateComposerState({ persist: false });
   resetStreamState();
+  profileImageCache.clear();profileImageVersions.clear();profileMediaRenderKey='';profileMediaLoadedKey='';
   notificationsRequest += 1;
   syncNotificationBadges(0);
   byId('notifications-list').replaceChildren();
@@ -712,15 +746,19 @@ function avatarLetter(value) {
 function profileAvatarUrl(profile) {
   const username = String(profile?.username || '').trim();
   const avatarKey = String(profile?.avatar_key || '').trim();
-  if (!username || !avatarKey) return '';
+  if (!username || (!avatarKey&&!profile?.has_avatar)) return '';
   const url = new URL(`/api/profile-media/${encodeURIComponent(username)}/avatar`, window.location.origin);
-  url.searchParams.set('v', avatarKey);
+  if(avatarKey)url.searchParams.set('v', avatarKey);
   return `${url.pathname}${url.search}`;
 }
 
 function renderProfileAvatar(node, profile, fallbackName = '') {
   if (!node) return;
   const displayName = fallbackName || profile?.display_name || profile?.username || 'SautiLink member';
+  const avatarSource = profileAvatarUrl(profile);
+  const avatarIdentity=String(profile?.id||profile?.username||'')+':'+String(avatarSource||'')+':'+displayName;
+  if(node.dataset.avatarSource===avatarIdentity&&node.childElementCount)return;
+  node.dataset.avatarSource=avatarIdentity;
   node.classList.add('profile-avatar-host');
   const fallback = document.createElement('span');
   fallback.className = 'profile-avatar-fallback';
@@ -738,12 +776,12 @@ function renderProfileAvatar(node, profile, fallbackName = '') {
   image.decoding = 'async';
   image.loading = 'lazy';
   image.addEventListener('load', () => {
+    if(node.dataset.avatarSource!==avatarIdentity)return;
     fallback.hidden = true;
     node.classList.add('has-profile-photo');
   }, { once: true });
   image.addEventListener('error', () => image.remove(), { once: true });
-  image.src = source;
-  node.append(image);
+  void profileImageCache.get(profile.username,'avatar',profile.avatar_key||'').then(url=>{if(!url||node.dataset.avatarSource!==avatarIdentity)return;image.src=url;node.append(image);}).catch(()=>{});
 }
 
 function formatSautiTime(value) {
@@ -1222,41 +1260,33 @@ function resumeWaitingComposerMedia() {
 }
 
 async function loadSautiMediaRows(postId) {
-  const { data, error } = await supabase
-    .from('social_post_media')
-    .select('id,media_kind,content_type,width,height,duration_ms,alt_text,position')
-    .eq('post_id', postId)
-    .eq('upload_status', 'attached')
-    .order('position', { ascending: true });
-  if (error) return [];
-  return Array.isArray(data) ? data.slice(0, 4) : [];
+  try{return (await window.SautiLinkPostMedia.metadata([postId])).get(postId)||[];}catch{return [];}
 }
 
 function pauseHomeFeedVideos() {
   homeVideoVisibility.forEach((_ratio, video) => video.pause());
 }
 
-function canPlayHomeFeedVideos() {
-  const postRoute = readConversationRoute();
-  const streamRoute = /^\/(?:home|app)\/?$/.test(window.location.pathname)
-    || (postRoute?.viewPost === true && !postRoute.invalid);
-  return document.visibilityState !== 'hidden'
-    && !memberView.hidden
-    && !streamSurface.hidden
-    && streamRoute
+function canPlayHomeFeedVideos(video = null) {
+  const post=readConversationRoute();
+  const route=/^\/(?:home|app|discover|saved|u\/[a-z0-9._]+|rooms(?:\/[^/]+)?)\/?$/.test(window.location.pathname)
+    || (post?.viewPost===true&&!post.invalid);
+  const surface=!streamSurface.hidden||['profile-surface','discover-surface','saved-surface','circles-surface','post-surface'].some(id=>document.getElementById?.(id)?.hidden===false);
+  return route&&surface&&document.visibilityState !== 'hidden' && !memberView.hidden
+    && (!video||!video.closest?.('[hidden]'))
     && !document.body.classList.contains('profile-editor-open')
     && !document.querySelector('dialog[open]')
     && !document.documentElement.classList.contains('sauti-short-videos-open');
 }
 
 async function playHomeFeedVideo(video) {
-  if (!canPlayHomeFeedVideos() || !getVideoAutoplayPreference() || video.dataset.sautiUserPaused === 'true') return;
+  if (!canPlayHomeFeedVideos(video) || !getVideoAutoplayPreference() || video.dataset.sautiUserPaused === 'true'||video.closest?.('[hidden]')) return;
   applyHomeVideoAudio(video);
   try {
     await video.play();
-    if (!canPlayHomeFeedVideos() || !getVideoAutoplayPreference()) video.pause();
+    if (!canPlayHomeFeedVideos(video) || !getVideoAutoplayPreference()) video.pause();
   } catch {
-    if (!canPlayHomeFeedVideos() || !getVideoAutoplayPreference()) return;
+    if (!canPlayHomeFeedVideos(video) || !getVideoAutoplayPreference()) return;
     if (video.muted || video.dataset.sautiAudioPreference === 'muted') return;
     video.muted = true;
     video.defaultMuted = true;
@@ -1264,7 +1294,7 @@ async function playHomeFeedVideo(video) {
     await video.play().catch(() => {
       // Playback can still be declined by browser or device preferences.
     });
-    if (!canPlayHomeFeedVideos() || !getVideoAutoplayPreference()) video.pause();
+    if (!canPlayHomeFeedVideos(video) || !getVideoAutoplayPreference()) video.pause();
   }
 }
 
@@ -1278,7 +1308,7 @@ function syncHomeFeedVideoPlayback() {
       if (!video.isConnected) {
         homeVideoObserver?.unobserve(video);
         homeVideoVisibility.delete(video);
-      } else if (ratio < HOME_VIDEO_PAUSE_THRESHOLD) {
+      } else if (ratio < HOME_VIDEO_PAUSE_THRESHOLD||video.closest?.('[hidden]')) {
         video.pause();
       }
     });
@@ -1293,6 +1323,7 @@ function syncHomeFeedVideoPlayback() {
       homeVideoVisibility.delete(video);
       return;
     }
+    if(video.closest?.('[hidden]')){video.pause();return;}
     if (ratio >= activeRatio) {
       activeVideo = video;
       activeRatio = ratio;
@@ -1317,13 +1348,13 @@ function ensureHomeVideoObserver() {
 }
 
 function observeHomeFeedVideo(video, gallery) {
-  if (!gallery.closest('#stream-feed')) return;
+  if (!gallery.closest('#member-view')) return;
   video.dataset.homeAutoplayVideo = '';
   applyHomeVideoAudio(video);
   video.playsInline = true;
   video.loop = true;
   video.addEventListener('play', () => {
-    if (!canPlayHomeFeedVideos()) video.pause();
+    if (!canPlayHomeFeedVideos(video)) video.pause();
   });
   homeVideoVisibility.set(video, 0);
   const observer = ensureHomeVideoObserver();
@@ -1516,13 +1547,6 @@ function settingsMessage(message, type = 'success') {
   setMessage(byId('settings-message'), message, type);
 }
 
-const VERIFICATION_SOCIAL_FIELDS = Object.freeze([
-  ['verification-facebook', 'Facebook', 'https://facebook.com/'],
-  ['verification-instagram', 'Instagram', 'https://instagram.com/'],
-  ['verification-tiktok', 'TikTok', 'https://tiktok.com/@'],
-  ['verification-youtube', 'YouTube', 'https://youtube.com/@'],
-]);
-
 function syncVerificationRequestStatus(profile, { loading = false } = {}) {
   syncVerificationRemovalControl(profile, { loading });
   const status = byId('settings-verification-status');
@@ -1545,8 +1569,9 @@ function syncVerificationRequestStatus(profile, { loading = false } = {}) {
   request.hidden = verified;
   note.textContent = verified
     ? 'Your account currently has an active SautiLink verification badge.'
-    : 'You can request review below. We return feedback within 72 hours.';
-  if (verified) applyVerificationBadgeAsset(badge, profile?.verification_badge_type);
+    : 'You can request verification below. We respond within 14 calendar days.';
+  if (verified) {currentVerificationCase=null;applyVerificationBadgeAsset(badge, profile?.verification_badge_type);}
+  else if(!loading)void loadVerificationCaseStatus(profile);
 }
 
 function syncVerificationRemovalControl(profile = currentMember, { loading = false } = {}) {
@@ -1637,175 +1662,180 @@ async function removeOwnVerification() {
   }
 }
 
-function verificationSocialHandle(value) {
-  return String(value || '').trim().replace(/^@+/, '');
+let currentVerificationCase = null;
+let verificationCaseRequest = 0;
+
+function normalizedVerificationCase(value) {
+  if (!value || typeof value !== 'object') return null;
+  const cooldownDays = Number(value.cooldown_days_remaining);
+  return {
+    ...value,
+    status: String(value.status || value.case_status || '').trim().toLowerCase(),
+    case_number: String(value.case_number || '').trim(),
+    staff_message: String(value.staff_message || '').trim(),
+    reapply_available_at: String(value.reapply_available_at || '').trim(),
+    cooldown_days_remaining: Number.isFinite(cooldownDays) ? Math.max(0, Math.ceil(cooldownDays)) : 0,
+    can_reapply: value.can_reapply === true,
+  };
 }
 
-function verificationArticleLinks() {
-  return String(byId('verification-articles')?.value || '')
-    .split(/\r?\n/)
-    .map((value) => value.trim())
-    .filter(Boolean);
+function verificationReapplyLocked(caseItem) {
+  if (caseItem?.status !== 'rejected' || caseItem?.can_reapply === true) return false;
+  const availableAt = Date.parse(caseItem?.reapply_available_at || '');
+  if (Number.isFinite(availableAt)) return Date.now() < availableAt;
+  return Number(caseItem?.cooldown_days_remaining || 0) > 0;
 }
 
-function verificationArticleLinksValid(links) {
-  if (links.length > 5) return false;
-  return links.every((value) => {
-    try {
-      const url = new URL(value);
-      return url.protocol === 'https:' || url.protocol === 'http:';
-    } catch {
-      return false;
+function verificationReapplyDate(caseItem) {
+  const value = Date.parse(caseItem?.reapply_available_at || '');
+  if (!Number.isFinite(value)) return '';
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(value));
+  } catch {
+    return new Date(value).toISOString().slice(0, 10);
+  }
+}
+
+function verificationCaseStatusCopy(caseItem) {
+  const state = caseItem?.status || '';
+  if (state === 'submitted') return 'Verification pending';
+  if (state === 'reviewing') return 'Under review';
+  if (state === 'action_required') return 'More information needed';
+  if (state === 'rejected') return 'Not approved';
+  if (state === 'approved') return 'Approved';
+  return 'Unverified';
+}
+
+function verificationCaseNote(caseItem) {
+  const state = caseItem?.status || '';
+  const message = caseItem?.staff_message || '';
+  const reference = caseItem?.case_number ? ' Reference: ' + caseItem.case_number + '.' : '';
+  if (state === 'submitted') return "We've received your verification request." + reference + ' Due to request volume, reviews are usually completed within 14 days. Return to this Verification section to check your status, or watch your email for updates — including your spam folder.';
+  if (state === 'reviewing') return 'Your verification request is being reviewed.' + reference + ' Most reviews are completed within 14 days. Return here for status updates and keep an eye on your email, including your spam folder.';
+  if (state === 'action_required') return message
+    ? 'More information is required: ' + message
+    : 'More information is required before we can continue reviewing your request.';
+  if (state === 'rejected') {
+    const rejectedCopy = message
+      ? 'Verification was not approved: ' + message
+      : 'Your latest verification request was not approved.';
+    if (verificationReapplyLocked(caseItem)) {
+      const availableDate = verificationReapplyDate(caseItem);
+      const days = Number(caseItem?.cooldown_days_remaining || 0);
+      const remaining = days > 0 ? ' ' + days + ' day' + (days === 1 ? '' : 's') + ' remaining.' : '';
+      return rejectedCopy + ' You can submit a new verification request after the 30-day reapplication period' + (availableDate ? ', on ' + availableDate : '') + '.' + remaining;
     }
-  });
-}
-
-function syncVerificationRequestState() {
-  const form = byId('verification-request-form');
-  const send = byId('verification-request-send');
-  const evidenceMessage = byId('verification-evidence-message');
-  if (!form || !send || !evidenceMessage) return;
-
-  const accountType = verificationAccountType(byId('verification-account-type')?.value);
-  const individual = accountType === 'individual';
-  const legalLabel = byId('verification-name-label');
-  if (legalLabel) legalLabel.textContent = individual ? 'Full legal name' : 'Registered or public entity name';
-  const nameHelp = byId('verification-name-help');
-  if (nameHelp) nameHelp.textContent = individual ? 'Your full name, matching your public identity.' : 'The name of the business, brand, government body, organisation or entity.';
-  const evidenceHelp = byId('verification-evidence-help');
-  if (evidenceHelp) evidenceHelp.textContent = individual
-    ? 'Add at least one social profile or a full news/blog article URL that helps us confirm your public presence.'
-    : 'Add at least one independent news or blog article about this entity. Social profiles can support the application but do not replace article links.';
-  const articlesRequired = byId('verification-articles-required');
-  if (articlesRequired) articlesRequired.hidden = individual;
-  evidenceMessage.textContent = individual ? 'Add at least one social profile or article link.' : 'Add at least one news or blog article link about this entity.';
-
-  let socialValid = true;
-  const socialHandles = VERIFICATION_SOCIAL_FIELDS.map(([id]) => {
-    const input = byId(id);
-    const handle = verificationSocialHandle(input?.value);
-    const valid = !handle || /^[a-z0-9._-]{1,80}$/i.test(handle);
-    input?.setCustomValidity(valid ? '' : 'Enter only the account username, not a full link.');
-    if (!valid) socialValid = false;
-    return handle;
-  });
-
-  const articleInput = byId('verification-articles');
-  if (articleInput) articleInput.required = !individual;
-  const articleLinks = verificationArticleLinks();
-  const articleValid = verificationArticleLinksValid(articleLinks);
-  articleInput?.setCustomValidity(articleValid ? '' : 'Use up to five complete http:// or https:// article links, one per line.');
-
-  const hasEvidence = verificationEvidenceReady(accountType, socialHandles, articleLinks);
-  evidenceMessage.hidden = hasEvidence || form.dataset.evidenceTouched !== 'true';
-  const ready = form.checkValidity()
-    && socialValid
-    && articleValid
-    && hasEvidence
-    && Boolean(byId('verification-consent')?.checked);
-  send.disabled = !ready;
-  send.setAttribute('aria-disabled', String(!ready));
-}
-
-function openVerificationRequestDialog() {
-  if (!currentMember || currentMember.is_verified) return;
-  const dialog = byId('verification-request-dialog');
-  const form = byId('verification-request-form');
-  form.reset();
-  form.dataset.evidenceTouched = 'false';
-  byId('verification-legal-name').value = currentMember.display_name || currentMember.full_name || '';
-  byId('verification-email').value = currentAccountEmail || '';
-  byId('verification-username').value = currentMember.username ? `@${currentMember.username}` : '';
-  setMessage(byId('verification-request-message'), '', '');
-  byId('verification-evidence-message').hidden = true;
-  syncVerificationRequestState();
-  if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.setAttribute('open', '');
-  window.setTimeout(() => byId('verification-legal-name').focus(), 0);
-}
-
-function closeVerificationRequestDialog({ restoreFocus = false } = {}) {
-  const dialog = byId('verification-request-dialog');
-  if (typeof dialog?.close === 'function' && dialog.open) dialog.close();
-  else dialog?.removeAttribute('open');
-  if (restoreFocus) byId('settings-verification-request')?.focus();
-}
-
-function verificationRequestEmailBody() {
-  const socialLines = VERIFICATION_SOCIAL_FIELDS.map(([id, label, prefix]) => {
-    const handle = verificationSocialHandle(byId(id)?.value);
-    return `- ${label}: ${handle ? `${prefix}${handle}` : 'Not provided'}`;
-  });
-  const articles = verificationArticleLinks();
-  const articleLines = articles.length
-    ? articles.map((url) => `- ${url}`)
-    : ['- Not provided'];
-
-  return [
-    'Verification Badge Request',
-    '',
-    'SautiLink account',
-    `- Full legal name: ${byId('verification-legal-name').value.trim()}`,
-    `- Artist or famous name: ${byId('verification-famous-name').value.trim() || 'Not provided'}`,
-    `- Email: ${byId('verification-email').value.trim()}`,
-    `- Username: ${byId('verification-username').value.trim()}`,
-    `- Account type: ${verificationAccountType(byId('verification-account-type')?.value)}`,
-    `- Account category: ${byId('verification-category').value}`,
-    `- Country of residence: ${byId('verification-country').value.trim()}`,
-    '',
-    'Public social accounts',
-    ...socialLines,
-    '',
-    'News or blog articles',
-    ...articleLines,
-    '',
-    'Reason for verification',
-    byId('verification-reason').value.trim(),
-    '',
-    'Consent: I agree to the SautiLink Privacy Policy and Terms.',
-    'Government ID: Not attached or requested through this form.',
-  ].join('\r\n');
-}
-
-function submitVerificationRequest(event) {
-  event.preventDefault();
-  const form = byId('verification-request-form');
-  form.dataset.evidenceTouched = 'true';
-  syncVerificationRequestState();
-  if (!form.checkValidity()) {
-    form.reportValidity();
-    return;
+    return rejectedCopy + ' The 30-day reapplication period has ended, so you can submit a new request with updated or stronger public evidence.';
   }
-  if (byId('verification-request-send').disabled) {
-    byId('verification-evidence-message').hidden = false;
+  if (state === 'approved') return message || 'Your verification request was approved. Your badge is being applied to your account.';
+  return 'You can request verification below. Due to request volume, reviews are usually completed within 14 days.';
+}
+
+function renderVerificationCaseStatus(profile = currentMember, caseValue = currentVerificationCase) {
+  syncVerificationRemovalControl(profile);
+  const status = byId('settings-verification-status');
+  const badge = byId('settings-verification-badge');
+  const request = byId('settings-verification-request');
+  const note = byId('settings-verification-note');
+  if (!status || !badge || !request || !note) return;
+
+  const verified = profile?.is_verified === true;
+  const latestCase = normalizedVerificationCase(caseValue);
+  // A past approval cannot restore a checkmark or prevent a new application.
+  const caseItem = !verified && latestCase?.status === 'approved' ? null : latestCase;
+  const cooldownLocked = verificationReapplyLocked(caseItem);
+  status.textContent = verified ? 'Verified' : verificationCaseStatusCopy(caseItem);
+  status.classList.toggle('verified', verified);
+  badge.hidden = !verified;
+  if (verified) applyVerificationBadgeAsset(badge, profile?.verification_badge_type);
+
+  request.disabled = false;
+  request.removeAttribute('aria-disabled');
+  request.removeAttribute('title');
+
+  if (verified) {
+    request.hidden = true;
+    note.textContent = caseItem?.staff_message || 'Your account currently has an active SautiLink verification badge.';
     return;
   }
 
-  const subject = encodeURIComponent('Verification Badge Request');
-  const body = encodeURIComponent(verificationRequestEmailBody());
-  window.location.assign(`mailto:team@sautilink.com?subject=${subject}&body=${body}`);
+  if (caseItem?.status === 'submitted' || caseItem?.status === 'reviewing') {
+    request.hidden = true;
+  } else {
+    request.hidden = false;
+    if (cooldownLocked) {
+      const days = Number(caseItem?.cooldown_days_remaining || 0);
+      const availableDate = verificationReapplyDate(caseItem);
+      request.textContent = days > 0
+        ? 'Reapply in ' + days + ' day' + (days === 1 ? '' : 's')
+        : 'Reapplication locked';
+      request.disabled = true;
+      request.setAttribute('aria-disabled', 'true');
+      if (availableDate) request.title = 'You can request verification again on ' + availableDate;
+    } else {
+      request.textContent = caseItem?.status === 'action_required'
+        ? 'Update verification request'
+        : caseItem?.status === 'rejected'
+          ? 'Request verification again'
+          : 'Request verification';
+    }
+  }
+  note.textContent = verificationCaseNote(caseItem);
 }
 
-function updateVerificationRequestState(event) {
-  const form = byId('verification-request-form');
-  if (event?.target?.closest?.('.verification-social-fieldset')) {
-    form.dataset.evidenceTouched = 'true';
-  }
-  syncVerificationRequestState();
+async function refreshVerifiedProfileFromCase(caseItem, { requestId = verificationCaseRequest, memberId = currentMemberId, removalEpoch = verificationRemovalEpoch } = {}) {
+  if (caseItem?.status !== 'approved' || !memberId || currentMember?.id !== memberId) return null;
+  const { data, error } = await supabase
+    .from('social_profiles')
+    .select('id, username, display_name, avatar_key, updated_at, is_verified, verification_badge_type')
+    .eq('id', memberId)
+    .maybeSingle();
+  if (error || !data || data.id !== memberId || requestId !== verificationCaseRequest
+    || currentMemberId !== memberId || currentMember?.id !== memberId || removalEpoch !== verificationRemovalEpoch) return null;
+  currentMember = { ...currentMember, ...data };
+  return currentMember;
 }
+
+async function loadVerificationCaseStatus(profile = currentMember) {
+  if (!currentMemberId) return null;
+  const memberId = currentMemberId;
+  const removalEpoch = verificationRemovalEpoch;
+  const requestId = ++verificationCaseRequest;
+  if (profile?.is_verified === true) {
+    currentVerificationCase = null;
+    renderVerificationCaseStatus(profile, null);
+    return null;
+  }
+
+  const { data, error } = await supabase.rpc('get_my_verification_case');
+  if (requestId !== verificationCaseRequest || currentMemberId !== memberId
+    || currentMember?.id !== memberId || removalEpoch !== verificationRemovalEpoch) return null;
+  if (error) {
+    renderVerificationCaseStatus(currentMember, currentVerificationCase);
+    return null;
+  }
+
+  currentVerificationCase = normalizedVerificationCase(data);
+  const refreshedProfile = await refreshVerifiedProfileFromCase(currentVerificationCase, { requestId, memberId, removalEpoch });
+  if (requestId !== verificationCaseRequest || currentMemberId !== memberId
+    || currentMember?.id !== memberId || removalEpoch !== verificationRemovalEpoch) return null;
+  renderVerificationCaseStatus(refreshedProfile || currentMember, currentVerificationCase);
+  return currentVerificationCase;
+}
+
+
+let verificationApplication=null;
+function openVerificationRequestDialog(){if(verificationReapplyLocked(currentVerificationCase)){renderVerificationCaseStatus();return;}void verificationApplication?.open();}
 
 function settingsPanel(section) {
-  const allowed = new Set(['account', 'privacy', 'playback', 'notifications', 'safety', 'data']);
-  const target = allowed.has(section) ? section : 'account';
-  document.querySelectorAll('[data-settings-section]').forEach((button) => {
-    const active = button.dataset.settingsSection === target;
-    button.classList.toggle('active', active);
-    if (active) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
-  });
-  document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
-    panel.hidden = panel.dataset.settingsPanel !== target;
-  });
+  const panels=[...document.querySelectorAll('[data-settings-panel]')];
+  panels.forEach(panel=>{panel.hidden=false;});
+  const target=panels.find(panel=>panel.dataset.settingsPanel===section);
+  if(target)requestAnimationFrame(()=>target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));
 }
 
 function messageBadgesEnabled() {
@@ -2560,6 +2590,9 @@ async function ensureSettingsPreferences() {
 
 async function loadSettings() {
   if (!currentMemberId) return;
+  renderSettingsIdentity(currentMember,{avatar:renderProfileAvatar,
+    badge:p=>createVerificationBadge(verificationBadgeLabel(p.verification_badge_type),p.verification_badge_type),
+    email:currentAccountEmail,onOpen:()=>{showMemberSurface('profile');openProfileEditor();},onTheme:toggleTheme});
   const requestId = ++settingsRequest;
   settingsSurface.dataset.loading = 'true';
   byId('settings-loading').hidden = false;
@@ -4008,20 +4041,10 @@ function toggleSautiCaption(button) {
   }
   button.setAttribute('aria-expanded', String(!expanded));
   button.setAttribute('aria-label', expanded ? 'Show full caption' : 'Collapse caption');
-  button.textContent = expanded ? 'more' : 'less';
+  button.textContent = expanded ? '...see more' : 'see less';
 }
 
-function homePostMoreIcon() {
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('aria-hidden', 'true');
-  const upper = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  upper.setAttribute('d', 'M4 8h16');
-  const lower = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  lower.setAttribute('d', 'M8 16h12');
-  icon.append(upper, lower);
-  return icon;
-}
+function homePostMoreIcon() { return memberIcon('more'); }
 
 function homePostMenuItem(action, label, { danger = false, active = false } = {}) {
   const button = document.createElement('button');
@@ -4045,11 +4068,11 @@ function homePostMenuItem(action, label, { danger = false, active = false } = {}
   return button;
 }
 
-function createHomePostHeadActions(item, post, username) {
+function createHomePostHeadActions(item, post, username, {showFollow=true,showInterests=true}={}) {
   const controls = document.createElement('div');
   controls.className = 'sauti-card-head-actions';
 
-  if (post.author_id !== currentMemberId) {
+  if (showFollow && post.author_id !== currentMemberId) {
     const following = Boolean(item.following);
     const follow = document.createElement('button');
     follow.type = 'button';
@@ -4081,7 +4104,7 @@ function createHomePostHeadActions(item, post, username) {
   menu.setAttribute('role', 'menu');
   menu.hidden = true;
   menu.append(homePostMenuItem('view-profile', 'View profile'));
-  if (post.author_id !== currentMemberId) {
+  if (showInterests && post.author_id !== currentMemberId) {
     menu.append(
       homePostMenuItem('interested', 'Interested', { active: Boolean(item.interested) }),
       homePostMenuItem('not-interested', 'Not interested'),
@@ -4252,6 +4275,7 @@ function createCommentCard(item) {
   menu.append(save);
 
   if (post.author_id === currentMemberId) {
+    if(Number(post.edit_count||0)===0){const edit=commentMenuItem('Edit');edit.dataset.editComment=post.id;edit.onclick=()=>window.__sautilinkEditComment?.(post);menu.append(edit);}
     const remove = commentMenuItem('Delete');
     remove.classList.add('danger');
     remove.dataset.deleteSauti = post.id;
@@ -4266,9 +4290,7 @@ function createCommentCard(item) {
   menuShell.append(menuToggle, menu);
   head.append(identity, time, menuShell);
 
-  const body = document.createElement('p');
-  body.className = 'comment-body';
-  body.textContent = String(post.body || '');
+  const body = createCollapsibleText(post.body || '',{className:'comment-body'});
 
   const actions = document.createElement('div');
   actions.className = 'comment-actions';
@@ -4302,6 +4324,7 @@ function createSautiCard(item, { home = false } = {}) {
   const article = document.createElement('article');
   article.className = 'sauti-card';
   article.dataset.postId = post.id;
+  article.dataset.contentSignature = postCardContentKey(item);
   article.dataset.circleId = String(post.circle_id || '');
   article.dataset.visibility = String(post.visibility || 'public');
   article.dataset.parentPostId = String(post.parent_post_id || '');
@@ -4315,7 +4338,7 @@ function createSautiCard(item, { home = false } = {}) {
   const canComment = canCurrentMemberComment(post, item.authorFollowsViewer);
   article.dataset.canComment = String(canComment);
 
-  const avatar = document.createElement(room && username ? 'a' : 'div');
+  const avatar = document.createElement('a');
   avatar.className = 'sauti-card-avatar';
   if (avatar.tagName === 'A') {
     avatar.href = memberProfilePath(username);
@@ -4347,7 +4370,9 @@ function createSautiCard(item, { home = false } = {}) {
   const head = document.createElement('div');
   head.className = 'sauti-card-head';
 
-  const name = verifiedNameNode(displayName, Boolean(author.is_verified), author.verification_badge_type);
+  const name = document.createElement('a');
+  name.className='sauti-card-name';name.href=memberProfilePath(username);
+  name.append(verifiedNameNode(displayName, Boolean(author.is_verified), author.verification_badge_type));
 
   const profileLink = document.createElement('a');
   profileLink.href = memberProfilePath(username);
@@ -4361,9 +4386,22 @@ function createSautiCard(item, { home = false } = {}) {
   const identity = document.createElement('div');
   identity.className = 'sauti-card-identity';
   identity.append(name, profileLink);
+  const coauthors=collaborationIdentityNode(post,{badge:creator=>createVerificationBadge(verificationBadgeLabel(creator.verification_badge_type),creator.verification_badge_type)});
+  if(coauthors)identity.replaceChildren(coauthors);
+  const collabControl=collaborationControl(post,{client:supabase,viewer:currentMemberId,onChanged:async()=>{
+    const fresh=await supabase.from('social_posts').select(THREAD_POST_SELECT).eq('id',post.id).maybeSingle();
+    if(fresh.error||!fresh.data)return;
+    Object.assign(post,fresh.data);
+    const updated=collaborationIdentityNode(post,{badge:creator=>createVerificationBadge(verificationBadgeLabel(creator.verification_badge_type),creator.verification_badge_type)});
+    if(updated)identity.replaceChildren(updated);else identity.replaceChildren(name,profileLink);
+    if(collabControl)identity.append(collabControl);
+  }});
+  if(collabControl)identity.append(collabControl);
+
   head.append(avatar, identity);
-  if (home) head.append(createHomePostHeadActions(item, post, username));
+  if (!room) head.append(createHomePostHeadActions(item,post,username,{showFollow:home,showInterests:home}));
   head.append(time);
+  if(coauthors)head.querySelectorAll('[data-home-follow]').forEach(button=>button.remove());
   if (Number(post.edit_count || 0) >= 1) {
     const edited = document.createElement('span');
     edited.className = 'sauti-edited-label';
@@ -4373,6 +4411,7 @@ function createSautiCard(item, { home = false } = {}) {
   }
 
   installPostAudio(article, post, { identity, profileLink, time });
+  completePostIdentity({identity,profileLink,time,suggested:home&&activeHomeFeed==='for-you'&&!item.following&&post.author_id!==currentMemberId&&!coauthors});
   const body = document.createElement('p');
   body.className = 'sauti-card-body';
   body.textContent = String(post.body || '');
@@ -4446,6 +4485,7 @@ function createSautiCard(item, { home = false } = {}) {
   footer.append(actions);
 
   const caption = room ? null : createSautiCaption(post.body);
+  if(caption){caption.hidden=false;body.hidden=true;}
 
   const meta = document.createElement('div');
   meta.className = 'sauti-card-meta';
@@ -4530,27 +4570,56 @@ function createSautiCard(item, { home = false } = {}) {
   return article;
 }
 
+function updateRetainedPostCard(card,item){
+ if([...card.querySelectorAll('[data-sauti-action]')].some(button=>button.dataset.pending==='true'||button.getAttribute('aria-busy')==='true'))return;
+ for(const [kind,active]of [['like',item.liked],['dislike',item.disliked],['repost',item.reposted],['save',item.saved]])setPostInteractionState(item.post.id,kind,!!active);
+ for(const [kind,value]of [['like',item.post.like_count],['dislike',item.post.dislike_count],['comments',item.post.comment_count],['repost',item.post.repost_count]]){
+  const count=card.querySelector(`[data-count-for="${kind}"]`);if(count)setEngagementCount(count,Number(value)||0);
+ }
+}
+
 function renderStreamRows(rows, { reset = false } = {}) {
   const feed = byId('stream-feed');
-  if (reset) {
-    clearHomeFeedMediaState();
-    feed.replaceChildren();
+  // A route return never destroys mounted media. Explicit refresh can re-order existing keys.
+  if (reset && !feed.childElementCount) feed.replaceChildren();
+  const renderedPosts = new Map();
+  for (const card of [...feed.children]) {
+    const id = card.dataset.postId;
+    if (!id) continue;
+    if (renderedPosts.has(id)) card.remove();
+    else renderedPosts.set(id, card);
   }
-  const renderedKeys = new Set([...feed.querySelectorAll('.sauti-card[data-event-key]')]
-    .map((card) => card.dataset.eventKey));
   rows.forEach((item) => {
-    const key = item.event_key || item.post?.id;
-    if (key && renderedKeys.has(key)) return;
+    const key = item.post?.id;
+    if (!key) return;
+    const existing = renderedPosts.get(key);
+    if (existing?.dataset.contentSignature === postCardContentKey(item)) {
+      updateRetainedPostCard(existing, item);
+      existing.dataset.eventKey = item.event_key || key;
+      return;
+    }
+    // A New Posts pointer and a ranked/repost pointer identify the same post.
+    // Only an actual content change replaces its card, never a new event key.
+    if (existing?.querySelector('[data-pending="true"],[aria-busy="true"]')) return;
     const card = createSautiCard(item, { home: true });
     if (!card) return;
-    feed.append(card);
-    if (key) renderedKeys.add(key);
+    if (existing) { card.dataset.newPost = existing.dataset.newPost || ''; existing.replaceWith(card); }
+    else feed.append(card);
+    renderedPosts.set(key, card);
   });
 
+  const order=rankedFeed.order(HOME_FEED_COPY[activeHomeFeed]?.rpcMode,currentMemberId);
+  if(order){
+    const ranks=new Map(order.map((id,index)=>[id,index]));
+    for(const card of [...feed.children])if(!ranks.has(card.dataset.postId)&&card.dataset.newPost!=='true')card.remove();
+    const sorted=[...feed.children].sort((a,b)=>(ranks.get(a.dataset.postId)??-1)-(ranks.get(b.dataset.postId)??-1));
+    let anchor=feed.firstChild;for(const card of sorted){if(card===anchor){anchor=anchor.nextSibling;continue;}if(feed.moveBefore&&card.isConnected)feed.moveBefore(card,anchor);else feed.insertBefore(card,anchor);}
+  }
   const hasRows = feed.childElementCount > 0;
   byId('stream-empty').hidden = hasRows;
   byId('stream-more').hidden = !streamHasMore;
   memberSurfaceRetention.completed('stream', currentMemberId, activeHomeFeed);
+  window.dispatchEvent(new Event('sautilink:home-feed-ready'));
 }
 
 async function loadQuotedPostMap(posts) {
@@ -4561,7 +4630,7 @@ async function loadQuotedPostMap(posts) {
 
   const { data, error } = await supabase
     .from('social_posts')
-    .select('id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type)')
+    .select('id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type), '+COLLABORATION_POST_SELECT)
     .in('id', quoteIds);
 
   if (error) throw error;
@@ -4615,7 +4684,7 @@ async function hydrateStreamEvents(events) {
 
   const postQuery = supabase
     .from('social_posts')
-    .select('id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type)')
+    .select('id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type), '+COLLABORATION_POST_SELECT)
     .in('id', postIds);
 
   const actorQuery = actorIds.length ? supabase
@@ -5019,7 +5088,8 @@ function createCommentNode(comment) {
   row.className = 'sauti-comment';
   row.dataset.commentId = comment.id;
 
-  const avatar = document.createElement('span');
+  const avatar = document.createElement('a');
+  avatar.href=memberProfilePath(username);
   avatar.className = 'sauti-comment-avatar';
   renderProfileAvatar(avatar, author, displayName);
 
@@ -5028,7 +5098,9 @@ function createCommentNode(comment) {
 
   const head = document.createElement('div');
   head.className = 'sauti-comment-head';
-  const name = verifiedNameNode(displayName, Boolean(author.is_verified), author.verification_badge_type);
+  const name = document.createElement('a');
+  name.className='sauti-card-name';name.href=memberProfilePath(username);
+  name.append(verifiedNameNode(displayName, Boolean(author.is_verified), author.verification_badge_type));
   const link = document.createElement('a');
   link.href = memberProfilePath(username);
   link.textContent = `@${username}`;
@@ -5037,9 +5109,7 @@ function createCommentNode(comment) {
   time.textContent = formatSautiTime(comment.created_at);
   head.append(name, link, time);
 
-  const body = document.createElement('p');
-  body.className = 'sauti-comment-body';
-  body.textContent = String(comment.body || '');
+  const body=createCollapsibleText(comment.body||'',{className:'sauti-comment-body'});
 
   if (comment.author_id === currentMemberId) {
     const remove = document.createElement('button');
@@ -5296,6 +5366,10 @@ function homeAuthorCards(authorId) {
 
 function setHomeAuthorFollowState(authorId, following, { pending = false } = {}) {
   homeAuthorCards(authorId).forEach((card) => {
+    const slot = card.querySelector('.post-music-slot');
+    if (following) slot?.querySelector('.post-suggested-label')?.remove();
+    else if(slot?.dataset.suggestedEligible==='true'&&!slot.querySelector('.post-suggested-label')){const tag=document.createElement('span');tag.className='post-suggested-label';tag.textContent='Suggested for you';slot.append(tag);}
+    if (slot) slot.classList.toggle('has-three-rows', slot.childElementCount === 3);
     const button = card.querySelector('[data-home-follow]');
     if (!button) return;
     button.dataset.following = String(following);
@@ -5600,6 +5674,7 @@ async function shareSauti() {
   submit.disabled = true;
   submit.setAttribute('aria-busy', 'true');
   const previous = submit.textContent;
+  const previousNodes = submit.childNodes ? [...submit.childNodes] : null;
   submit.textContent = 'Posting…';
 
   try {
@@ -5609,9 +5684,11 @@ async function shareSauti() {
     const roomSnapshot = circleId ? { owner_id: publishingMemberId, body, visibility, circle_id: circleId, reply_access: replyAccess,
       media: composerMedia.map((item) => ({ id: item.id, alt_text: String(item.altText || '').trim() })) } : null;
 
+    const publishSnapshot=roomSnapshot||{owner_id:publishingMemberId,body,visibility,reply_access:replyAccess,
+      collaborator_id:collaborationComposer?.value||null,audio:musicComposer?.value||null,media:composerMedia.map(item=>({id:item.id,alt_text:String(item.altText||'').trim()}))};
     const response = await fetch('/api/sauti', {
       method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json',...(!circleId&&!collaborationComposer?.value&&composerMedia.length?{'X-SautiLink-Publish-Protocol':'atomic-media-v1'}:{}) },
       body: JSON.stringify({
         body,
         visibility,
@@ -5622,7 +5699,8 @@ async function shareSauti() {
           id: item.id,
           alt_text: String(item.altText || '').trim(),
         })),
-        ...(roomSnapshot ? { client_request_id: roomPublishRequestId(roomSnapshot) } : {}),
+        client_request_id:roomPublishRequestId(publishSnapshot),
+        ...(!circleId&&collaborationComposer?.value?{collaborator_id:collaborationComposer.value}:{}),
       }),
     });
     const payload = await response.json().catch(() => null);
@@ -5631,7 +5709,8 @@ async function shareSauti() {
     }
     if (currentMemberId !== publishingMemberId) return;
     const roomOutcome = circleId ? roomPublishOutcome(response, payload) : null;
-    if (roomSnapshot) confirmRoomPublishRequest(roomSnapshot);
+    confirmRoomPublishRequest(publishSnapshot);
+    collaborationComposer?.clear();
 
     const audienceLabel = byId('sauti-audience').selectedOptions[0]?.textContent || 'SautiLink';
     clearComposerCurrent({ resetControls: true });
@@ -5649,7 +5728,7 @@ async function shareSauti() {
   } catch (error) {
     setMessage(message, error?.message || 'Your post could not be published. Try again.');
   } finally {
-    submit.textContent = previous;
+    if(previousNodes)submit.replaceChildren(...previousNodes);else submit.textContent = previous;
     submit.removeAttribute('aria-busy');
     updateComposerState();
   }
@@ -5764,7 +5843,6 @@ function profileValues(form) {
 
 function clearProfileMediaUrl(slot) {
   const value = profileMediaObjectUrls[slot];
-  if (value) URL.revokeObjectURL(value);
   profileMediaObjectUrls[slot] = '';
 }
 
@@ -5823,74 +5901,21 @@ async function profileMediaHeaders() {
   return session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {};
 }
 
-async function loadProfileMedia(username, displayName) {
-  const requestId = ++profileMediaRenderRequest;
-  const letter = avatarLetter(displayName);
-
-  for (const slot of ['avatar', 'header']) {
-    clearProfileMediaUrl(slot);
-    profileMediaPresence[slot] = false;
-  }
-
-  byId('profile-avatar-image').hidden = true;
-  byId('profile-avatar-image').removeAttribute('src');
-  byId('profile-header-image').hidden = true;
-  byId('profile-header-image').removeAttribute('src');
-  byId('profile-avatar').textContent = letter;
-  byId('profile-media-avatar-preview').textContent = letter;
-  byId('profile-media-avatar-preview').style.backgroundImage = '';
-  byId('profile-media-header-preview').style.backgroundImage = '';
+async function loadProfileMedia(username,displayName) {
+ const versions=profileImageVersions.get(username)||{},key=currentMemberId+':'+username+':'+(versions.avatar||'')+':'+(versions.header||'');
+ if(profileMediaLoadedKey===key&&profileMediaReady&&['avatar','header'].every(slot=>profileImageCache.peek(username,slot,versions[slot]||'')!==undefined)){updateProfileMediaControls();return;}
+ const sameProfile=profileMediaRenderKey.startsWith(currentMemberId+':'+username+':');const requestId=++profileMediaRenderRequest;profileMediaRenderKey=key;
+ if(!sameProfile){for(const slot of ['avatar','header']){clearProfileMediaUrl(slot);profileMediaPresence[slot]=false;byId(slot==='avatar'?'profile-avatar-image':'profile-header-image').hidden=true;}
+  byId('profile-avatar').textContent=avatarLetter(displayName);byId('profile-media-avatar-preview').textContent=avatarLetter(displayName);byId('profile-media-avatar-preview').style.backgroundImage='';byId('profile-media-header-preview').style.backgroundImage='';}
+ updateProfileMediaControls();if(!profileMediaReady)return;
+ let failed=false;
+ await Promise.all(['avatar','header'].map(async slot=>{try{
+  const objectUrl=await profileImageCache.get(username,slot,versions[slot]||'');if(requestId!==profileMediaRenderRequest||key!==profileMediaRenderKey)return;
+  profileMediaObjectUrls[slot]=objectUrl||'';profileMediaPresence[slot]=!!objectUrl;const image=byId(slot==='avatar'?'profile-avatar-image':'profile-header-image'),preview=byId(slot==='avatar'?'profile-media-avatar-preview':'profile-media-header-preview');
+  if(objectUrl){if(image.getAttribute('src')!==objectUrl)image.src=objectUrl;image.hidden=false;preview.textContent='';preview.style.backgroundImage=`url("${objectUrl}")`;}else{image.hidden=true;image.removeAttribute('src');preview.style.backgroundImage='';}
   updateProfileMediaControls();
-
-  if (!profileMediaReady) return;
-
-  let headers = {};
-  try {
-    headers = await profileMediaHeaders();
-  } catch {
-    headers = {};
-  }
-
-  await Promise.all(['avatar', 'header'].map(async (slot) => {
-    try {
-      const response = await fetch(`/api/profile-media/${encodeURIComponent(username)}/${slot}`, {
-        headers,
-        cache: 'no-store',
-      });
-      if (requestId !== profileMediaRenderRequest || response.status === 404) return;
-      if (!response.ok) return;
-
-      const blob = await response.blob();
-      if (!blob.type.startsWith('image/')) return;
-      const objectUrl = URL.createObjectURL(blob);
-
-      if (requestId !== profileMediaRenderRequest) {
-        URL.revokeObjectURL(objectUrl);
-        return;
-      }
-
-      clearProfileMediaUrl(slot);
-      profileMediaObjectUrls[slot] = objectUrl;
-      profileMediaPresence[slot] = true;
-
-      if (slot === 'avatar') {
-        const image = byId('profile-avatar-image');
-        image.src = objectUrl;
-        image.hidden = false;
-        const preview = byId('profile-media-avatar-preview');
-        preview.textContent = '';
-        preview.style.backgroundImage = `url("${objectUrl}")`;
-      } else {
-        const image = byId('profile-header-image');
-        image.src = objectUrl;
-        image.hidden = false;
-        byId('profile-media-header-preview').style.backgroundImage = `url("${objectUrl}")`;
-      }
-      updateProfileMediaControls();
-    } catch {
-      // Initials and the existing header treatment are safe fallbacks.
-    }
-  }));
+ }catch{failed=true;}}));
+ if(!failed&&requestId===profileMediaRenderRequest)profileMediaLoadedKey=key;
 }
 
 async function refreshProfileMediaCapability() {
@@ -5975,6 +6000,7 @@ async function uploadProfileMedia(slot, file) {
     }
 
     setMessage(message, slot === 'avatar' ? 'Profile photo updated.' : 'Header image updated.', 'success');
+    profileImageCache.invalidate(currentMember.username);profileMediaRenderKey='';
     await loadProfileMedia(currentMember.username, currentMember.display_name || currentMember.full_name || currentMember.username);
     if (slot === 'avatar') await refreshCurrentMemberAvatar();
   } catch (error) {
@@ -6012,6 +6038,7 @@ async function removeProfileMedia(slot) {
     }
 
     setMessage(message, slot === 'avatar' ? 'Profile photo removed.' : 'Header image removed.', 'success');
+    profileImageCache.invalidate(currentMember.username);profileMediaRenderKey='';
     await loadProfileMedia(currentMember.username, currentMember.display_name || currentMember.full_name || currentMember.username);
     if (slot === 'avatar') await refreshCurrentMemberAvatar();
   } catch (error) {
@@ -6273,6 +6300,7 @@ async function toggleProfileFollow() {
 }
 
 function renderProfile(profile, { owner = true } = {}) {
+  visibleProfileSummary={username:profile.username,display_name:profile.display_name,created_at:profile.created_at,is_verified:profile.is_verified,verification_badge_type:profile.verification_badge_type,is_discoverable:profile.is_discoverable,professional_category_slug:profile.professional_category_slug};
   const displayName = profile.display_name || profile.full_name || profile.username;
   const username = profile.username;
   const bio = String(profile.bio || '').trim();
@@ -6280,6 +6308,7 @@ function renderProfile(profile, { owner = true } = {}) {
   const website = String(profile.website_url || '').trim();
 
   renderedProfileOwner = owner;
+  profileImageVersions.set(username,{avatar:profile.avatar_key||'',header:profile.header_key||''});
   renderedProfileUsername = username;
   renderedProfileId = profile.id || '';
   if (!profileSurface.hidden) viewTitle.textContent = '';
@@ -6336,9 +6365,10 @@ function renderProfile(profile, { owner = true } = {}) {
 }
 
 function syncNotificationBadges(count = 0) {
-  notificationUnreadCount = Math.max(0, Number(count) || 0);
+  notificationSocialUnreadCount = Math.max(0, Number(count) || 0);
+  notificationUnreadCount = notificationSocialUnreadCount + (currentMemberId ? announcementEngine.inboxItems('unread').length : 0);
   document.querySelectorAll('[data-notification-badge]').forEach((badge) => {
-    badge.textContent = notificationUnreadCount > 99 ? '99+' : String(notificationUnreadCount);
+    badge.textContent = notificationUnreadCount > 50 ? '50+' : String(notificationUnreadCount);
     badge.hidden = notificationUnreadCount < 1;
   });
   globalThis.__sautilinkSetAppBadge?.(notificationUnreadCount);
@@ -6361,6 +6391,11 @@ async function refreshNotificationBadge() {
 
 function notificationCopy(notification, actorName, circleName = '', post) {
   if (notification.notification_type === 'safety' && notification.event_data?.privacy_event === 'export_ready') return ['SautiLink', ' Your private data export is ready. Open Settings → Your data to download it.'];
+  if(notification.notification_type==='collaboration'){
+    const actions={collaboration_invited:'invited you to collaborate on a post.',collaboration_accepted:'accepted your collaboration invitation.',collaboration_declined:'declined your collaboration invitation.',collaboration_left:'left your collaboration.',collaboration_removed:'ended this collaboration.'};
+    return [actorName, ' '+(actions[notification.event_data?.event||notification.notification_event]||'updated a collaboration.')];
+  }
+
   const actor = actorName || 'Someone';
   const circleLabel = circleName ? ` in ${circleName}` : ' in a Room';
 
@@ -6381,7 +6416,7 @@ function notificationCopy(notification, actorName, circleName = '', post) {
   }
   const location = notification.circle_id ? circleLabel : '';
   const likedContent = notification.circle_id ? 'your message' : post?.parent_post_id ? 'your comment' : 'your post';
-  const replyAction = post?.thread_depth === 1 ? 'commented on your post'
+  const replyAction = post?.thread_depth === 1 || (!post?.thread_depth && !notification.circle_id) ? 'commented on your post'
     : post?.thread_depth > 1 ? 'replied to your comment' : 'replied in a conversation';
   const copy = {
     follow: [actor, ' followed you.'],
@@ -6389,6 +6424,8 @@ function notificationCopy(notification, actorName, circleName = '', post) {
     like: [actor, ` liked ${likedContent}${location}.`],
     reply: [actor, ` ${replyAction}${location}.`],
     mention: [actor, post?.id ? (post.parent_post_id ? ' tagged you in a comment.' : ' tagged you in a post.') : ' tagged you in a bio.'],
+    save: [actor, ' saved your post.'],
+    share: [actor, ' shared your post.'],
     reshare: [actor, notification.circle_id ? ` reposted your post${circleLabel}.` : ' reposted your post.'],
     safety: ['SautiLink', ' updated a moderation decision affecting your content.'],
   };
@@ -6414,7 +6451,7 @@ function renderNotificationItem(notification, actor, circle, post) {
   const message = document.createElement('p');
   const [actorText, actionText] = notificationCopy(
     notification,
-    actor ? `@${actor.username}` : '',
+    notification.grouped_actor_label || (actor ? `@${actor.username}` : ''),
     circle?.name || '',
     post,
   );
@@ -6447,116 +6484,28 @@ function renderNotificationItem(notification, actor, circle, post) {
   return item;
 }
 
+let memberStories=null;
+let groupedNotificationInbox=null;
 async function loadNotifications() {
-  if (!currentMemberId) return;
-  const memberId = currentMemberId;
-  const requestId = ++notificationsRequest;
-  const list = byId('notifications-list');
-  const loading = byId('notifications-loading');
-  const errorState = byId('notifications-error');
-  const empty = byId('notifications-empty');
-  const markAll = byId('notifications-mark-all');
-  const retainRows = memberSurfaceRetention.owns('notifications', memberId) && list.childElementCount > 0;
-
-  loading.hidden = retainRows;
-  errorState.hidden = true;
-  empty.hidden = true;
-  if (!retainRows) list.replaceChildren();
-  markAll.disabled = true;
-
-  const { data, error } = await supabase
-    .from('social_notifications')
-    .select('id, actor_id, post_id, circle_id, circle_event, notification_type, event_data, read_at, created_at')
-    .not('notification_type', 'in', '(story_like,story_dislike)')
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
-    .limit(50);
-
-  if (requestId !== notificationsRequest || currentMemberId !== memberId) return;
-  loading.hidden = true;
-
-  if (error) {
-    list.replaceChildren();
-    errorState.hidden = false;
-    return;
-  }
-
-  const notifications = data || [];
-  if (!notifications.length) {
-    list.replaceChildren();
-    memberSurfaceRetention.completed('notifications', memberId);
-    syncNotificationBadges(0);
-    empty.hidden = false;
-    return;
-  }
-
-  const actorIds = [...new Set(notifications.map((row) => row.actor_id).filter(Boolean))];
-  const circleIds = [...new Set(notifications.map((row) => row.circle_id).filter(Boolean))];
-  const postIds = [...new Set(notifications.map((row) => row.post_id).filter(Boolean))];
-  let actors = [];
-  let circles = [];
-  let posts = [];
-
-  const [profileResult, circleResult, postResult] = await Promise.all([
-    actorIds.length
-      ? supabase.from('social_profiles').select('id, username, display_name, avatar_key, updated_at, is_verified, verification_badge_type').in('id', actorIds)
-      : Promise.resolve({ data: [] }),
-    circleIds.length
-      ? supabase.from('social_circles').select('id, slug, name').in('id', circleIds)
-      : Promise.resolve({ data: [] }),
-    postIds.length
-      ? supabase.from('social_posts').select('id, circle_id, root_post_id, parent_post_id, thread_depth').in('id', postIds)
-      : Promise.resolve({ data: [] }),
-  ]);
-  actors = profileResult.data || [];
-  circles = circleResult.data || [];
-  posts = postResult.data || [];
-
-  if (requestId !== notificationsRequest || currentMemberId !== memberId) return;
-  const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
-  const circleMap = new Map(circles.map((circle) => [circle.id, circle]));
-  const postMap = new Map(posts.map((post) => [post.id, post]));
-  list.replaceChildren();
-  notifications.forEach((notification) => {
-    list.append(renderNotificationItem(
-      notification,
-      actorMap.get(notification.actor_id),
-      circleMap.get(notification.circle_id),
-      postMap.get(notification.post_id),
-    ));
-  });
-
-  const unread = notifications.reduce((total, row) => total + (row.read_at ? 0 : 1), 0);
-  syncNotificationBadges(unread);
-  markAll.disabled = unread < 1;
-  memberSurfaceRetention.completed('notifications', memberId);
+  if(!groupedNotificationInbox)groupedNotificationInbox=installNotificationInbox({client:supabase,owner:()=>currentMemberId,
+    renderItem:renderNotificationItem,badges:syncNotificationBadges,announcements:announcementEngine,
+    completed:()=>memberSurfaceRetention.completed('notifications',currentMemberId)});
+  await groupedNotificationInbox.load();
 }
 
-async function markNotificationRead(id, item) {
-  if (!id || item?.classList.contains('unread') === false) return;
-  const readAt = new Date().toISOString();
-  const { error } = await supabase
-    .from('social_notifications')
-    .update({ read_at: readAt })
-    .eq('id', id)
-    .is('read_at', null);
-
-  if (error) {
-    showToast('Notification could not be marked as read.', 'error');
-    return;
-  }
-
-  if (item) {
-    item.classList.remove('unread');
-    item.querySelector('.notification-unread-dot')?.remove();
-  }
-  syncNotificationBadges(Math.max(0, notificationUnreadCount - 1));
-  byId('notifications-mark-all').disabled = notificationUnreadCount < 1;
+async function markNotificationRead(id,item) {
+ if(!id||item?.classList.contains('unread')===false)return;
+ const {error}=await supabase.rpc('social_notification_mark_group_read_v2',{p_head:String(id)});
+ if(error){showToast('Notification could not be marked as read.','error');return;}
+ const count=Number(item?.dataset.unreadCount)||1;
+ item?.classList.remove('unread');item?.querySelector('.notification-unread-dot')?.remove();
+ syncNotificationBadges(Math.max(0,notificationSocialUnreadCount-count));
+ byId('notifications-mark-all').disabled=notificationUnreadCount<1;
 }
 
 async function markAllNotificationsRead() {
   const button = byId('notifications-mark-all');
-  if (notificationUnreadCount < 1) return;
+  if (notificationUnreadCount < 1&&!announcementEngine.inboxItems('unread').length) return;
   button.disabled = true;
   const { error } = await supabase
     .from('social_notifications')
@@ -6570,8 +6519,9 @@ async function markAllNotificationsRead() {
     return;
   }
 
+  await announcementEngine.markInboxRead().catch(()=>showToast('Some notices could not be marked as read. Try again.','error'));
   syncNotificationBadges(0);
-  byId('notifications-list').querySelectorAll('.notification-item.unread').forEach((item) => {
+  byId('notifications-list').querySelectorAll('.notification-item.unread:not([data-announcement-id])').forEach((item) => {
     item.classList.remove('unread');
     item.querySelector('.notification-unread-dot')?.remove();
   });
@@ -6589,7 +6539,7 @@ function normalizeDiscoverQuery(value) {
 
 function renderDiscoverProfile(profile) {
   const row = document.createElement('article');
-  row.className = 'discover-profile-row';
+  row.className = 'discover-profile-card';
 
   const displayName = profile.display_name || profile.username || 'SautiLink member';
   const avatar = document.createElement('span');
@@ -6622,7 +6572,14 @@ function renderDiscoverProfile(profile) {
   open.href = memberProfilePath(profile.username);
   open.textContent = 'View profile';
 
-  row.append(avatar, copy, open);
+  const actions=document.createElement('div');actions.className='discover-profile-actions';
+  const follow=document.createElement('button');follow.type='button';follow.textContent='Follow';follow.setAttribute('aria-pressed','false');
+  const viewer=currentMemberId;let following=false,busy=false;
+  const sync=()=>{follow.textContent=following?'Following':'Follow';follow.setAttribute('aria-pressed',String(following));};
+  void supabase.from('social_follows').select('followed_id').eq('follower_id',viewer).eq('followed_id',profile.id).maybeSingle().then(result=>{if(currentMemberId===viewer&&!busy&&!result.error){following=!!result.data;sync();}});
+  follow.onclick=async()=>{if(busy||currentMemberId!==viewer)return;busy=true;const previous=following;following=!following;sync();follow.disabled=true;
+   try{await socialMutation('/api/social/follow/'+encodeURIComponent(profile.username),{method:following?'POST':'DELETE'});}catch(error){if(currentMemberId===viewer){following=previous;sync();showToast(error.message||'Could not update follow.','error');}}finally{busy=false;follow.disabled=false;}};
+  actions.append(open,follow);copy.append(actions);row.append(avatar,copy);
   return row;
 }
 
@@ -6676,6 +6633,7 @@ async function loadDiscover(queryValue = byId('discover-query').value) {
           .order('followers_count', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(12),
+        supabase.from('social_profiles').select(profileSelect).eq('is_discoverable',true).neq('id',currentMemberId).in('username',DISCOVERY_PRIORITY),
       ]);
     }
 
@@ -6708,7 +6666,7 @@ async function loadDiscover(queryValue = byId('discover-query').value) {
       });
     });
 
-    const profileRows = [...profileMap.values()].slice(0, 12).map(renderDiscoverProfile);
+    const profileRows = (query?[...profileMap.values()]:prioritizeProfiles([...profileMap.values()])).slice(0,16).map(renderDiscoverProfile);
 
     const publicPosts = (postResult.data || [])
       .filter((post) => !blockedIds.has(post.author_id) && !mutedIds.has(post.author_id));
@@ -6716,11 +6674,7 @@ async function loadDiscover(queryValue = byId('discover-query').value) {
     if (requestId !== discoverRequest || currentMemberId !== memberId) return;
     profileList.replaceChildren(...profileRows);
     profileEmpty.hidden = profileList.childElementCount > 0;
-    postFeed.replaceChildren();
-    hydrated.forEach((item) => {
-      const card = createSautiCard(item);
-      if (card) postFeed.append(card);
-    });
+    reconcilePostCards(postFeed,hydrated,{create:createSautiCard,update:updateRetainedPostCard});
     postEmpty.hidden = postFeed.childElementCount > 0;
     memberSurfaceRetention.completed('discover', memberId, query);
 
@@ -6777,7 +6731,7 @@ async function loadSavedSauti() {
 
     const { data: posts, error: postError } = await supabase
       .from('social_posts')
-      .select('id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type)')
+      .select('id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type), '+COLLABORATION_POST_SELECT)
       .in('id', postIds);
 
     if (postError) throw postError;
@@ -6790,17 +6744,13 @@ async function loadSavedSauti() {
     const hydrated = await hydrateDirectPosts(orderedPosts);
 
     if (requestId !== savedRequest || currentMemberId !== memberId) return;
-    feed.replaceChildren();
-    hydrated.forEach((item) => {
-      const card = createSautiCard(item);
-      if (card) feed.append(card);
-    });
+    reconcilePostCards(feed,hydrated,{create:createSautiCard,update:updateRetainedPostCard});
     empty.hidden = feed.childElementCount > 0;
     memberSurfaceRetention.completed('saved', memberId);
-  } catch {
+  } catch(error) {
     if (requestId !== savedRequest || currentMemberId !== memberId) return;
     errorState.hidden = false;
-    feed.replaceChildren();
+    if(!retainRows||['42501','PGRST301'].includes(error?.code)||[401,403].includes(error?.status))feed.replaceChildren();
   } finally {
     if (requestId === savedRequest && currentMemberId === memberId) loading.hidden = true;
   }
@@ -6817,58 +6767,26 @@ function readSharedSautiTarget(url = window.location.href) {
   }
 }
 
+let sharedPostRequest=0;
 async function loadSharedSautiTarget(postId) {
-  if (!currentMemberId || !postId) return;
-  memberSurfaceRetention.invalidate('stream');
-  const requestId = ++streamRequest;
-  streamLoading = true;
-  streamHasMore = false;
-  streamCursor = null;
-  streamOffset = 0;
-
-  const feed = byId('stream-feed');
-  const loading = byId('stream-loading');
-  const errorState = byId('stream-error');
-  const errorCopy = byId('stream-error-copy');
-
-  byId('sauti-composer').hidden = true;
-  byId('stream-empty').hidden = true;
-  byId('stream-more').hidden = true;
-  errorState.hidden = true;
-  feed.replaceChildren();
-  loading.hidden = false;
-
-  try {
-    const { data: post, error } = await supabase
-      .from('social_posts')
-      .select('id, author_id, circle_id, visibility, reply_access, quote_post_id, parent_post_id, root_post_id, thread_depth, audience_owner_id, body, audio_selection, edit_count, edited_at, created_at, like_count, dislike_count, comment_count, repost_count, author:social_profiles!social_posts_author_id_fkey(username, display_name, avatar_key, updated_at, is_discoverable, is_verified, verification_badge_type)')
-      .eq('id', postId)
-      .maybeSingle();
-
-    if (error) throw error;
-    if (requestId !== streamRequest) return;
-
-    if (!post) {
-      errorCopy.textContent = 'This post is unavailable, private, deleted, or outside your access.';
-      errorState.hidden = false;
-      return;
-    }
-
-    const [item] = await hydrateDirectPosts([post]);
-    if (requestId !== streamRequest) return;
-    const card = createSautiCard(item);
-    if (card) feed.append(card);
-  } catch {
-    if (requestId !== streamRequest) return;
-    errorCopy.textContent = 'This shared post could not be opened.';
-    errorState.hidden = false;
-  } finally {
-    if (requestId === streamRequest) {
-      streamLoading = false;
-      loading.hidden = true;
-    }
-  }
+ if(!currentMemberId||!postId)return;
+ const memberId=currentMemberId,requestId=++sharedPostRequest;
+ const surface=byId('post-surface'),feed=byId('shared-post-feed'),loading=byId('shared-post-loading'),errorState=byId('shared-post-error'),errorCopy=byId('shared-post-error-copy');
+ const retained=surface.dataset.owner===memberId&&surface.dataset.postId===postId&&feed.childElementCount>0;
+ setMemberNavigation('post');if(!retained)feed.replaceChildren();surface.dataset.owner=memberId;surface.dataset.postId=postId;
+ loading.hidden=retained;errorState.hidden=true;
+ const owns=()=>requestId===sharedPostRequest&&currentMemberId===memberId;
+ try{
+  const result=await supabase.from('social_posts').select(THREAD_POST_SELECT).eq('id',postId).maybeSingle();
+  if(!owns())return;if(result.error)throw result.error;
+  if(!result.data){feed.replaceChildren();errorCopy.textContent='This post is unavailable, private, deleted, or outside your access.';errorState.hidden=false;return;}
+  const rows=await hydrateDirectPosts([result.data]);if(!owns())return;
+  reconcilePostCards(feed,rows,{create:createSautiCard,update:updateRetainedPostCard});
+ }catch(error){if(!owns())return;if(['42501','PGRST301'].includes(error?.code)||[401,403].includes(error?.status))feed.replaceChildren();errorCopy.textContent=retained?'This post could not refresh. Try again.':'This post could not be opened. Try again.';errorState.hidden=false;}
+ finally{if(owns())loading.hidden=true;}
 }
+window.addEventListener('sautilink:member-account',()=>{const surface=byId('post-surface');if(surface.dataset.owner!==currentMemberId){sharedPostRequest++;byId('shared-post-feed').replaceChildren();surface.dataset.owner='';surface.dataset.postId='';surface.hidden=true;}});
+window.addEventListener('sautilink:refresh-post',()=>{const surface=byId('post-surface');if(!surface.hidden&&surface.dataset.postId)void loadSharedSautiTarget(surface.dataset.postId);});
 
 function readConversationRoute(pathname = window.location.pathname) {
   const match = pathname.match(/^(?:\/post|\/app\/sauti)\/([^/]+)\/?$/);
@@ -7475,11 +7393,12 @@ function renderMessageInboxItem(row, peer) {
   );
   const handle = document.createElement('small');
   handle.textContent = row.muted_by_you ? `${username} · Muted` : username;
-  top.append(name, handle);
+  top.append(name);
 
   const preview = document.createElement('span');
   preview.className = 'message-inbox-preview';
-  preview.textContent = stickerPreviewText(row.latest_body) || 'New conversation';
+  const storyReply=/^Replied to your story\nhttps:\/\/sautilink\.com\/stories\/[0-9a-f-]{36}\n\n([\s\S]+)$/i.exec(String(row.latest_body||''));
+  preview.textContent = storyReply?`Story reply: ${storyReply[1]}`:stickerPreviewText(row.latest_body)||'New conversation';
 
   copy.append(top, preview);
 
@@ -7644,7 +7563,7 @@ function updateMessageComposerState() {
     || submit.dataset.sending === 'true'
     || textarea.disabled
     || !textarea.value.trim()
-    || length > 4000;
+    || length > 500;
   submit.disabled = unavailable;
 }
 
@@ -7920,11 +7839,10 @@ async function startDirectMessageByUsername(usernameValue) {
     .from('social_profiles')
     .select('id, username, display_name')
     .eq('username', username)
-    .eq('is_discoverable', true)
     .maybeSingle();
 
   if (error || !peer) {
-    setMessage(message, 'That discoverable SautiLink member could not be found.');
+    setMessage(message, 'That SautiLink member could not be found.');
     return;
   }
 
@@ -7944,7 +7862,7 @@ async function sendDirectMessage() {
   setMessage(message, '', '');
 
   if (!body) return;
-  if (body.length > 4000) return setMessage(message, 'Keep messages within 4,000 characters.');
+  if (Array.from(body).length > 500) return setMessage(message, 'Keep messages within 500 characters.');
 
   submit.disabled = true;
   submit.setAttribute('aria-busy', 'true');
@@ -9258,6 +9176,7 @@ function openProfileEditor() {
   form.website.value = currentMember.website_url || '';
   form.discoverable.checked = Boolean(currentMember.is_discoverable);
   byId('profile-bio-count').textContent = String(form.bio.value.length);
+  window.__sautilinkResetContentLimits?.(byId('profile-editor'));
   setMessage(byId('profile-form-message'), '', '');
   setMessage(byId('profile-media-message'), '', '');
   setMessage(byId('profile-name-message'), '', '');
@@ -9269,77 +9188,20 @@ function openProfileEditor() {
   byId('profile-name-input').focus();
 }
 
-let menuMirrorObserver = null;
-let menuMirrorQueued = false;
-
-function namespaceMenuCloneIds(root) {
-  const idMap = new Map();
-  root.querySelectorAll('[id]').forEach((node) => {
-    const originalId = node.id;
-    if (!originalId) return;
-    node.dataset.menuSourceId = originalId;
-    const nextId = `menu-page-${originalId}`;
-    idMap.set(originalId, nextId);
-    node.id = nextId;
-  });
-
-  for (const attribute of ['aria-labelledby', 'aria-controls', 'aria-describedby']) {
-    root.querySelectorAll(`[${attribute}]`).forEach((node) => {
-      const value = String(node.getAttribute(attribute) || '').trim();
-      if (!value) return;
-      node.setAttribute(attribute, value.split(/\s+/).map((id) => idMap.get(id) || id).join(' '));
-    });
-  }
-
-  root.querySelectorAll('[aria-current]').forEach((node) => node.removeAttribute('aria-current'));
-  root.querySelectorAll('.nav-item.active').forEach((node) => node.classList.remove('active'));
-  refreshClonedVerificationSvgs(root);
-}
-
-function scheduleMenuMirror() {
-  if (menuMirrorQueued || menuSurface?.hidden) return;
-  menuMirrorQueued = true;
-  queueMicrotask(() => {
-    menuMirrorQueued = false;
-    if (!menuSurface?.hidden) renderMenuPage();
-  });
-}
-
-function ensureMenuMirrorObserver() {
-  if (menuMirrorObserver) return;
-  const source = document.querySelector('.primary-rail-inner');
-  if (!source || !('MutationObserver' in window)) return;
-  menuMirrorObserver = new MutationObserver(scheduleMenuMirror);
-  menuMirrorObserver.observe(source, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ['hidden', 'class', 'aria-current'],
-  });
-}
-
 function renderMenuPage() {
-  const source = document.querySelector('.primary-rail-inner');
-  const target = byId('menu-page-shell');
-  if (!source || !target) return;
-
-  const clone = source.cloneNode(true);
-  clone.classList.add('menu-page-rail-inner');
-  namespaceMenuCloneIds(clone);
-  clone.querySelectorAll('[data-open-sauti-composer]').forEach((button) => {
-    button.disabled = !currentMember;
-  });
-
-  const frame = document.createElement('aside');
-  frame.className = 'menu-page-sidebar primary-rail';
-  frame.setAttribute('aria-label', 'SautiLink menu');
-  frame.append(clone);
-  target.replaceChildren(frame);
-  ensureMenuMirrorObserver();
+ const target=byId('menu-page-shell');if(!currentMember||!target)return;
+ renderNativeMenu(target,currentMember,{avatar:renderProfileAvatar,
+  badge:p=>createVerificationBadge(verificationBadgeLabel(p.verification_badge_type),p.verification_badge_type),
+  onProfile:()=>showMemberSurface('profile'),onView:name=>showMemberSurface(name),
+  onSection:name=>{showMemberSurface('settings');settingsPanel(name);},
+  onVerify:()=>openVerificationRequestDialog(),onTheme:()=>{toggleTheme();renderMenuPage();},
+  onSignOut:()=>byId('signout-button').click()});
 }
 
+let homeReturnScrollY=0;
 function setMemberNavigation(name) {
+  const returningHome=name==='stream'&&streamSurface.hidden;
+  if(name!=='stream'&&!streamSurface.hidden)homeReturnScrollY=Number(window.scrollY)||0;
   if (name !== 'stream' && !streamSurface.hidden) {
     memberSurfaceRetention.left('stream', currentMemberId, activeHomeFeed);
   }
@@ -9355,6 +9217,7 @@ function setMemberNavigation(name) {
   if (name !== 'messages' && dmConversationRealtimeChannel) void stopDmConversationRealtime();
   if (name !== 'stream') pauseHomeFeedVideos();
   streamSurface.hidden = name !== 'stream';
+  byId('post-surface').hidden=name!=='post';
   notificationsSurface.hidden = name !== 'notifications';
   circlesSurface.hidden = name !== 'circles';
   messagesSurface.hidden = name !== 'messages';
@@ -9366,7 +9229,7 @@ function setMemberNavigation(name) {
   settingsSurface.hidden = name !== 'settings';
   menuSurface.hidden = name !== 'menu';
   profileSurface.hidden = name !== 'profile';
-  viewTitle.textContent = name === 'menu'
+  viewTitle.textContent = name === 'post'?'Post':name === 'menu'
     ? 'Menu'
     : name === 'settings'
       ? 'Settings'
@@ -9375,7 +9238,7 @@ function setMemberNavigation(name) {
     : name === 'notifications'
       ? 'Notifications'
       : name === 'messages'
-        ? 'Messages'
+        ? 'Chats'
         : name === 'discover'
           ? 'Discover'
           : name === 'saved'
@@ -9390,12 +9253,13 @@ function setMemberNavigation(name) {
                 ? 'Room'
                 : 'Home';
   document.querySelectorAll('[data-member-view]').forEach((button) => {
-    const active = button.dataset.memberView === name;
+    const active = button.dataset.memberView === (name==='post'?'stream':name);
     button.classList.toggle('active', active);
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
   syncHomeFeedVideoPlayback();
+  if(returningHome&&memberSurfaceRetention.owns('stream',currentMemberId,activeHomeFeed)){const owner=currentMemberId;window.requestAnimationFrame?.(()=>{if(owner===currentMemberId&&!streamSurface.hidden)window.scrollTo({top:homeReturnScrollY,behavior:'instant'});});}
 }
 
 function memberProfilePath(username) {
@@ -9430,7 +9294,7 @@ function showMemberSurface(name, { syncUrl = true } = {}) {
     if (name === 'stream') {
       byId('sauti-composer').hidden = false;
       syncHomeFeedModeUi();
-      if (syncUrl && !memberSurfaceRetention.isFresh('stream', currentMemberId, activeHomeFeed)) void loadStream({ reset: true });
+      if (syncUrl && !memberSurfaceRetention.owns('stream', currentMemberId, activeHomeFeed)) void loadStream({ reset: true });
     }
     if (name === 'discover') {
       byId('discover-query').value = '';
@@ -9528,7 +9392,6 @@ async function loadDiscoverableProfile(username) {
     .from('social_profiles')
     .select('id, username, display_name, bio, avatar_key, updated_at, location, website_url, is_discoverable, is_verified, verification_badge_type, followers_count, following_count')
     .eq('username', username)
-    .eq('is_discoverable', true)
     .maybeSingle();
 
   if (requestId !== profileRouteRequest) return;
@@ -9547,6 +9410,8 @@ function normalizeHomeFeedRoute() {
 
 async function applyLocationRoute() {
   normalizeHomeFeedRoute();
+  const storyRoute=/^\/stories\/([0-9a-f-]{36})\/?$/i.exec(location.pathname);
+  if(storyRoute&&currentMemberId){if(memberView.hidden)memberView.hidden=false;await memberStories?.openId(storyRoute[1]);return;}
   if (!/^\/(?:app\/)?compose\/?$/.test(window.location.pathname) && byId('sauti-composer-dialog')?.open) {
     closeSautiComposer({ restoreFocus: false, syncUrl: false });
   }
@@ -9821,6 +9686,7 @@ function renderMember(profile, userId = currentMemberId) {
   const username = profile.username;
   currentMember = { ...profile };
   currentMemberId = userId || profile.id || currentMemberId;
+  if(typeof CustomEvent==='function')window.dispatchEvent?.(new CustomEvent('sautilink:member-account',{detail:{id:currentMemberId}}));
 
   renderProfileAvatar(byId('member-avatar'), currentMember, displayName);
   if (byId('composer-author-name')) byId('composer-author-name').textContent = displayName;
@@ -9951,6 +9817,7 @@ async function completeOnboarding(username, displayName) {
   if (error) throw error;
   renderMember(data, data.id);
   await applyLocationRoute();
+  if(currentMemberId===data.id)void showSuggestedProfiles({client:supabase,owner:()=>currentMemberId,renderProfile:renderDiscoverProfile});
 }
 
 async function checkUsername(value, stateNode, options = {}) {
@@ -10399,7 +10266,7 @@ document.addEventListener(VIDEO_AUTOPLAY_EVENT, (event) => {
 document.querySelectorAll('dialog').forEach((dialog) => {
   homePlaybackSurfaceObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
 });
-homePlaybackSurfaceObserver.observe(streamSurface, { attributes: true, attributeFilter: ['hidden'] });
+for(const surface of [streamSurface,profileSurface,discoverSurface,savedSurface,circlesSurface,byId('post-surface')])homePlaybackSurfaceObserver.observe(surface,{attributes:true,attributeFilter:['hidden']});
 homePlaybackSurfaceObserver.observe(memberView, { attributes: true, attributeFilter: ['hidden'] });
 homePlaybackSurfaceObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
@@ -11142,18 +11009,6 @@ byId('settings-signout-others').addEventListener('click', async (event) => {
 
 byId('settings-verification-request').addEventListener('click', openVerificationRequestDialog);
 byId('settings-verification-remove').addEventListener('click', removeOwnVerification);
-byId('verification-request-close').addEventListener('click', () => closeVerificationRequestDialog({ restoreFocus: true }));
-byId('verification-request-cancel').addEventListener('click', () => closeVerificationRequestDialog({ restoreFocus: true }));
-byId('verification-request-form').addEventListener('input', updateVerificationRequestState);
-byId('verification-request-form').addEventListener('change', updateVerificationRequestState);
-byId('verification-request-form').addEventListener('submit', submitVerificationRequest);
-byId('verification-request-dialog').addEventListener('click', (event) => {
-  if (event.target === event.currentTarget) closeVerificationRequestDialog({ restoreFocus: true });
-});
-byId('verification-request-dialog').addEventListener('close', () => {
-  setMessage(byId('verification-request-message'), '', '');
-});
-
 byId('settings-blocked-list').addEventListener('click', (event) => {
   const button = event.target.closest('[data-settings-safety-action="unblock"]');
   if (button) void removeSettingsSafetyTarget('unblock', button.dataset.targetId, button);
@@ -11712,7 +11567,7 @@ function handleSautiFeedSubmit(event) {
   void submitComment(form);
 }
 
-for (const feedId of ['stream-feed', 'circle-stream-feed', 'discover-sauti-feed', 'saved-sauti-feed', 'conversation-thread']) {
+for (const feedId of ['stream-feed', 'shared-post-feed', 'circle-stream-feed', 'discover-sauti-feed', 'saved-sauti-feed', 'conversation-thread']) {
   byId(feedId).addEventListener('click', handleSautiFeedClick);
   byId(feedId).addEventListener('submit', handleSautiFeedSubmit);
 }
@@ -11854,6 +11709,7 @@ async function signOut() {
   if (error) return showToast('Sign out failed. Please try again.', 'error');
   currentMember = null;
   currentMemberId = '';
+  if(typeof CustomEvent==='function')window.dispatchEvent?.(new CustomEvent('sautilink:member-account',{detail:{id:''}}));
   resetVerificationRemovalControl();
   currentAccountEmail = '';
   currentDeletionRequest = null;
@@ -12001,8 +11857,42 @@ installHomeFeedPagination({
 musicComposer = createMusicComposer({ supabase, getMemberId: () => currentMemberId,
   onChange: () => updateComposerState(), onCreate: () => openSautiComposer() });
 configurePostMusic({ details: selection => musicComposer.details(selection) });
-installHome57Chrome();
-installMember57Ui();
+document.addEventListener('sautilink:announcements-updated',()=>syncNotificationBadges(notificationSocialUnreadCount));
+window.__sautilinkEditComment=createCommentEditor({client:supabase,owner:()=>currentMemberId});
+window.__sautilinkDownloadShort=createShortVideoDownloader({client:supabase,owner:()=>currentMemberId});
+window.__sautilinkForwardDirectMessage=createDmForwarder({client:supabase,owner:()=>currentMemberId,conversation:()=>activeConversation?.id,avatar:renderProfileAvatar,onSent:()=>showToast('Message forwarded.')});
+const postMediaMetadata=createPostMediaMetadataCache({owner:()=>currentMemberId,read:async ids=>{
+ const {data,error}=await supabase.from('social_post_media').select('post_id,id,media_kind,content_type,width,height,duration_ms,alt_text,position').in('post_id',ids).eq('upload_status','attached').order('position',{ascending:true});
+ if(error)throw error;return data||[];
+}});
+window.addEventListener('sautilink:member-account',()=>postMediaMetadata.account());
+window.SautiLinkPostMedia={profile:()=>visibleProfileSummary,navigate:path=>{history.pushState({},'',path);void applyLocationRoute();},owner:()=>currentMemberId,metadata:ids=>postMediaMetadata.get(ids),ahead:async postId=>{
+ const order=rankedFeed.order(HOME_FEED_COPY[activeHomeFeed]?.rpcMode,currentMemberId);
+ if(!order)return [];const index=order.indexOf(postId);if(index<0)return [];
+ const next=order.slice(index+1,index+51),map=await postMediaMetadata.get(next,{background:true});
+ return next.flatMap(id=>map.get(id)||[]);
+},avatar:renderProfileAvatar,hydrate:(postId,gallery,rows)=>{
+ if(!currentMemberId||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(postId)||!gallery?.matches('.sauti-media-gallery'))return;
+ return hydrateSautiMediaGallery(postId,gallery,rows);
+}};
+installContentLimits();
+installHomeChrome();
+installNewPosts({client:supabase,owner:()=>currentMemberId,mode:()=>HOME_FEED_COPY[activeHomeFeed]?.rpcMode,
+ loaded:()=>[...byId('stream-feed').querySelectorAll('.sauti-card')].map(n=>n.dataset.postId),
+ hydrate:hydrateStreamEvents,authorized:()=>!memberView.hidden&&!streamSurface.hidden,
+ root:byId('stream-surface'),prepend:async rows=>{const existing=new Set([...byId('stream-feed').children].map(n=>n.dataset.postId));const fragment=document.createDocumentFragment();for(const item of rows){if(existing.has(item.post.id))continue;const card=createSautiCard(item,{home:true});if(card){card.dataset.newPost='true';fragment.append(card);}}byId('stream-feed').prepend(fragment);}});
+window.addEventListener('sautilink:refresh-home',()=>{if(currentMemberId&&!streamLoading){rankedFeed.reset(HOME_FEED_COPY[activeHomeFeed].rpcMode);void loadStream({reset:true});}});
+installMemberUi({navigate: path => { history.pushState({},'',path); void applyLocationRoute(); },openComposer:()=>openSautiComposer(),refreshSettings:()=>void loadSettings()});
+memberStories=installMemberStories({client:supabase,owner:()=>currentMemberId,profile:()=>currentMember,avatar:renderProfileAvatar,
+ badge:p=>createVerificationBadge(verificationBadgeLabel(p.verification_badge_type),p.verification_badge_type),
+ navigate:path=>{history.pushState({},'',path);void applyLocationRoute();},
+ follow:username=>socialMutation('/api/social/follow/'+encodeURIComponent(username),{method:'POST'}),
+ isFollowing:async id=>{const result=await supabase.from('social_follows').select('followed_id').eq('follower_id',currentMemberId).eq('followed_id',id).maybeSingle();if(result.error)throw result.error;return !!result.data;},
+ reply:async (peerId,body)=>{const memberId=currentMemberId;const opened=await supabase.rpc('open_dm_conversation_phase23',{p_peer_id:peerId});if(opened.error||!opened.data||memberId!==currentMemberId)throw Error('This conversation is unavailable.');const result=await supabase.from('dm_messages').insert({conversation_id:opened.data,sender_id:memberId,body});if(result.error)throw Error('Your reply could not be sent. Please try again.');}});
+verificationApplication=createVerificationApplication({client:supabase,owner:()=>currentMemberId,profile:()=>currentMember,email:()=>currentAccountEmail,
+ editProfile:()=>{showMemberSurface('profile');openProfileEditor();},home:()=>showMemberSurface('stream')});
+collaborationComposer=createCollaborationComposer({client:supabase,owner:()=>currentMemberId,avatar:renderProfileAvatar,
+ badge:p=>createVerificationBadge(verificationBadgeLabel(p.verification_badge_type),p.verification_badge_type)});
 document.addEventListener('sautilink:profile-save', event => {
   const { card, button } = event.detail || {};
   if (currentMember && card?.matches('.profile-activity-card') && card.contains(button)) void toggleSave(card, button);
@@ -12012,3 +11902,5 @@ installCommentEmojis();
 installForegroundTones(() => currentMemberId);
 document.addEventListener('sautilink:music-dialog-toggle', syncHomeFeedVideoPlayback);
 bootstrap();
+
+window.addEventListener('sautilink:refresh-rooms',()=>{if(!circlesSurface.hidden)void loadCircles();});

@@ -30,7 +30,7 @@ test('Terms, Help, app sidebar and mobile drawer link to Upload Guidelines', asy
     read('terms.html'),
     read('help.html'),
     read('app/index.html'),
-    read('src/mobile-more-drawer.js'),
+    read('src/member-menu.js'),
   ]);
 
   for (const source of [terms, help, app, drawer]) {

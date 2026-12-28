@@ -1,3 +1,4 @@
+import {browserEntrySource} from './browser-entry-source.mjs';
 import { build } from 'esbuild';
 import { transformTotpMfaSource } from './totp-mfa-source-transform.mjs';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -23,14 +24,13 @@ import { transformRoomOpenPerformanceSource } from './room-open-performance-sour
 import { transformRoomPreviewCoverStabilitySource } from './room-preview-cover-stability-source-transform.mjs';
 import { transformRoomsStartupIsolationSource } from './rooms-startup-isolation-source-transform.mjs';
 import { transformRuntimePerformanceSource } from './runtime-performance-source-transform.mjs';
-import { transformVerificationCaseFlowSource } from './verification-case-flow-source-transform.mjs';
 import { transformVideoPlayerSource } from './video-player-source-transform.mjs';
 import { transformWhatsAppOtpSource } from './whatsapp-otp-source-transform.mjs';
 import { stageStreamHlsRuntime } from './stage-stream-hls-runtime.mjs';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 await stageStreamHlsRuntime(projectRoot);
-await import('./build-member-icons.mjs');
+// Approved native icon geometry is bundled synchronously in member61-icons.js.
 await import('./build-member-controls.mjs');
 const workerRoot = resolve(projectRoot, 'dist-production-worker');
 const workerSource = resolve(workerRoot, 'src');
@@ -170,7 +170,6 @@ for (const file of await walk(workerSource)) {
   output = transformMemberDialogSource(file, output);
   output = transformMemberShareSource(file, output);
   if (file === productionAppSource) {
-    output = transformVerificationCaseFlowSource(file, output);
     output = transformTotpMfaSource(file, output);
   }
   if (file.endsWith('asset-router.js')) {
@@ -197,9 +196,7 @@ await writeFile(appHtmlPath, appHtml);
 const appCssPath = resolve(siteRoot, 'app/assets/app.css');
 await writeFile(appCssPath, productionText(await readFile(appCssPath, 'utf8')));
 
-await build({
-  entryPoints: [productionAppSource],
-  inject: [
+const browserControllers = [
     resolve(workerSource, 'language-preference.js'),
     resolve(workerSource, 'post-caption-placement.js'),
     resolve(workerSource, 'birth-date-controls.js'),
@@ -209,7 +206,7 @@ await build({
     resolve(workerSource, 'verified-identity-controls.js'),
     resolve(workerSource, 'profile-activity.js'),
     resolve(workerSource, 'profile-route-states.js'),
-    resolve(workerSource, 'profile-x-ui.js'),
+    resolve(workerSource, 'profile-controls.js'),
     resolve(workerSource, 'professional-profile-category.js'),
     resolve(workerSource, 'profile-media-upload-icons.js'),
     resolve(workerSource, 'home-feed-author-profile-links.js'),
@@ -217,8 +214,8 @@ await build({
     resolve(workerSource, 'messages-media-ui.js'),
     resolve(workerSource, 'messages-durable-realtime.js'),
     resolve(workerSource, 'messages-reply-ui.js'),
-    resolve(workerSource, 'mobile-nav-icon-style.js'),
-    resolve(workerSource, 'mobile-more-drawer.js'),
+
+
     resolve(workerSource, 'post-media-carousel.js'),
     resolve(workerSource, 'post-view-metrics.js'),
     resolve(workerSource, 'conversation-replies-ui.js'),
@@ -236,7 +233,11 @@ await build({
     resolve(workerSource, 'android-push-notifications.js'),
     resolve(workerSource, 'web-push-notifications.js'),
     resolve(workerSource, 'member-builtin-dialogs.js'),
-  ],
+  ];
+
+await build({
+  stdin: {contents:browserEntrySource(await readFile(productionAppSource,'utf8'),browserControllers),resolveDir:workerSource,sourcefile:productionAppSource,loader:'js'},
+
   outfile: resolve(siteRoot, 'app/assets/app.js'),
   bundle: true,
   minify: true,
@@ -258,9 +259,9 @@ await build({
 
 const productionHeaders = `/app/*
   Cache-Control: no-store, max-age=0
-  Content-Security-Policy: default-src 'self'; connect-src 'self' https://stickers.sautilink.com https://music.sautilink.com wss://sautilink.com wss://www.sautilink.com ${PRODUCTION_URL} wss://${PRODUCTION_REF}.supabase.co; font-src 'self'; img-src 'self' https://stickers.sautilink.com https://music.sautilink.com data: blob:; media-src 'self' https://music.sautilink.com blob:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://stickers.sautilink.com https://music.sautilink.com wss://sautilink.com wss://www.sautilink.com ${PRODUCTION_URL} https://${PRODUCTION_REF}.storage.supabase.co https://upload.cloudflarestream.com https://upload.videodelivery.net wss://${PRODUCTION_REF}.supabase.co; font-src 'self'; img-src 'self' https://stickers.sautilink.com https://music.sautilink.com data: blob:; media-src 'self' https://music.sautilink.com blob:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
   Cross-Origin-Opener-Policy: same-origin
-  Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=()
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=(), usb=()
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff

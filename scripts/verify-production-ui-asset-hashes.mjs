@@ -32,7 +32,7 @@ export async function verifyProductionUiAssetHashes(siteRoot) {
     assert.equal(version, contentHash(content), `${name} manifest hash does not match final file content`);
     sourceFiles.set(name, content.toString('utf8'));
   }
-  for (const required of ['app.js', 'app.css', 'profile-x-ui.css', 'profile-settings-ui.css']) {
+  for (const required of ['app.js', 'app.css', 'member-ui.css']) {
     assert.ok(manifest[required], `${required} is missing from the version manifest`);
     const reference = `/app/assets/${required}?v=${manifest[required]}`;
     assert.ok(appHtml.includes(reference) || sourceFiles.get('app.js').includes(reference), `${required} is not referenced with its content hash`);

@@ -45,9 +45,9 @@ test('reference refresh keeps SautiLink branding and the existing paper-plane se
     read('scripts/build-production-release.mjs'),
   ]);
 
-  assert.match(source, /toolbarTitle\.textContent = 'Messages'/);
+  assert.match(source, /toolbarTitle\.textContent = 'Chats'/);
   assert.match(source, /messages-wa-brand-logo/);
-  assert.match(source, /logo-compact\.webp/);
+  assert.match(source, /memberIcon\(/);
   assert.match(source, /data\.messagesSendIcon|dataset\.messagesSendIcon/);
   assert.match(source, /M22 2 15 22 11 13 2 9 22 2Z/);
   assert.match(source, /messages-composer\.css\?v=20260914-messagesui1/);
@@ -153,7 +153,7 @@ test('manual username new-message form is hidden while search and profile messag
   ]);
 
   assert.match(source, /newForm\.hidden = true/);
-  assert.match(source, /searchInput\.placeholder = 'Search or start new chat'/);
+  assert.match(source, /searchInput\.placeholder = 'Search conversations'/);
   assert.match(css, /\.messages-whatsapp-ui \.message-new-form\s*\{[^}]*display:\s*none !important;/s);
 });
 

@@ -22,7 +22,7 @@ test('SautiLink owns video controls with one Fullscreen action', async () => {
 
   assert.match(source, /const VIDEO_CONTROLS_IDLE_MS = 4000/);
   assert.match(source, /const VIDEO_SEEK_SECONDS = 5/);
-  assert.match(source, /Object\.freeze\(\[0\.5, 1, 1\.5, 2\]\)/);
+  assert.match(source, /Object\.freeze\(\[0\.5, 1, 1\.25, 1\.5, 2\]\)/);
   assert.match(source, /video\.controls = false/);
   assert.match(source, /video\.removeAttribute\('controls'\)/);
   assert.match(source, /sauti-video-gesture-surface/);

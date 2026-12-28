@@ -1,9 +1,12 @@
+import {memberIcon} from './member61-icons.js';
+import {createCollapsibleText} from './collapsible-text.js';
 import { createPostActionIcon } from './social-icons.js';
 import { setEngagementCount } from './social-presentation.js';
 import { installPostAudio } from './post-music.js';
-import { homeVideoAspect } from './home57-chrome.js';
+import { homeVideoAspect } from './home-navigation.js';
+import {collaborationIdentityNode} from './post-collaboration-identity.js';
 import { createInlineVerificationSvg } from './verification-inline-svg.js';
-const PROFILE_ACTIVITY_STYLESHEET = '/app/assets/profile-activity.css?v=20261007-stable-media1';
+const PROFILE_ACTIVITY_STYLESHEET = '/app/assets/member-ui.css';
 const PROFILE_ACTIVITY_SUPABASE_URL = 'https://rggpyiterdbbugluejcs.supabase.co';
 const PROFILE_ACTIVITY_PUBLISHABLE_KEY = 'sb_publishable_omJ-5Mem-K4vgm6WLXRzJQ_jeGs65ca';
 const PROFILE_ACTIVITY_SESSION_KEY = 'sautilink.auth.session';
@@ -16,6 +19,10 @@ const PROFILE_ACTIVITY_LABELS = Object.freeze({
   saves: 'Saves',
   hashtags: 'Hashtags',
 });
+let profileActivityViewerId = '';
+let profileActivityRenderedKey = '';
+let profileActivityPage = {key:'',rows:[],offset:0,more:false,loading:false};
+let profileActivityPageObserver;
 let profileActivityState = null;
 let profileActivityUsername = '';
 let profileActivityTab = 'posts';
@@ -23,7 +30,6 @@ let profileActivitySyncRequest = 0;
 let profileActivityFeedRequest = 0;
 let profileActivitySyncTimer = 0;
 let profileActivityStatusTimer = 0;
-let profileActivityObjectUrls = new Set();
 let profileActivityPinnedIds = new Set();
 let profileActivityPinCount = 0;
 
@@ -53,8 +59,9 @@ function profileActivityAccessToken() {
 }
 
 async function profileActivityRpc(name, body = {}) {
+  const viewer = window.SautiLinkPostMedia?.owner() || '';
   const token = profileActivityAccessToken();
-  if (!token) throw new Error('AUTH_REQUIRED');
+  if (!viewer || !token) throw new Error('AUTH_REQUIRED');
   const response = await fetch(`${PROFILE_ACTIVITY_SUPABASE_URL}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: {
@@ -66,6 +73,7 @@ async function profileActivityRpc(name, body = {}) {
     body: JSON.stringify(body),
   });
   const payload = await response.json().catch(() => null);
+  if (viewer !== (window.SautiLinkPostMedia?.owner() || '')) throw new Error('AUTH_CHANGED');
   if (!response.ok) {
     const message = String(payload?.message || payload?.details || payload?.hint || 'PROFILE_ACTIVITY_REQUEST_FAILED');
     throw new Error(message);
@@ -169,6 +177,7 @@ function ensureProfileActivityShell() {
       <button class="profile-activity-retry" id="profile-activity-retry" type="button">Try again</button>
     </section>
     <section class="profile-activity-feed" id="profile-activity-feed" aria-live="polite"></section>
+    <button id="profile-activity-more" type="button" hidden>Load more</button>
     <section class="profile-activity-hashtags" id="profile-activity-hashtags" aria-live="polite" hidden></section>
     <section class="profile-activity-empty" id="profile-activity-empty" hidden>
       <h3 id="profile-activity-empty-title">No posts yet.</h3>
@@ -195,11 +204,6 @@ function setProfileActivityStatus(message = '', type = '') {
       if (!profileActivityState?.owner) tools.hidden = true;
     }, 4200);
   }
-}
-
-function clearProfileActivityObjectUrls() {
-  profileActivityObjectUrls.forEach((url) => URL.revokeObjectURL(url));
-  profileActivityObjectUrls.clear();
 }
 
 function syncProfileActivityBadges() {
@@ -252,7 +256,7 @@ function navigateProfileActivityCard(card, { comments = false, trigger = null } 
   const postId = card?.dataset.postId;
   if (!postId) return;
   if (card.dataset.profileReply === 'true') {
-    window.location.assign(`${profileActivityCommentsPath(postId)}?from=notification`);
+    window.SautiLinkPostMedia?.navigate(`${profileActivityCommentsPath(postId)}?from=notification`);
     return;
   }
   if (comments) {
@@ -262,7 +266,7 @@ function navigateProfileActivityCard(card, { comments = false, trigger = null } 
     });
     if (!document.dispatchEvent(request)) return;
   }
-  window.location.assign(comments ? profileActivityCommentsPath(postId) : profileActivityPostPath(postId));
+  window.SautiLinkPostMedia?.navigate(comments ? profileActivityCommentsPath(postId) : profileActivityPostPath(postId));
 }
 
 function createProfileActivityMetric(kind, count, active = false) {
@@ -312,182 +316,18 @@ function appendProfileActivityBody(body, text) {
   if (cursor < source.length) body.append(document.createTextNode(source.slice(cursor)));
 }
 
-function revealProfileActivityMedia(element, placeholder, requestId) {
-  if (requestId !== profileActivityFeedRequest || element.dataset.mediaUnavailable === 'true') return;
-  element.hidden = false;
-  if (!placeholder || element.classList.contains('is-ready')) return;
-  window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(() => {
-      if (requestId !== profileActivityFeedRequest || element.dataset.mediaUnavailable === 'true') return;
-      element.classList.add('is-ready');
-      placeholder.classList.add('is-fading');
-      window.setTimeout(() => placeholder.remove(), 240);
-    });
-  });
+function createProfileActivityAvatar(author,requestId) {
+ const avatar=document.createElement('a');avatar.className='profile-activity-card-avatar sauti-card-avatar';avatar.href='/u/'+encodeURIComponent(author.username||'member');
+ window.SautiLinkPostMedia?.avatar(avatar,author);return avatar;
 }
 
-async function loadProfileActivityVideoPoster(mediaId, video, placeholder, requestId) {
-  let posterUrl = '';
-  const controller = new AbortController();
-  let timeout = 0;
-  const deadline = new Promise((_, reject) => {
-    timeout = window.setTimeout(() => {
-      controller.abort();
-      reject(new Error('POSTER_TIMEOUT'));
-    }, 5000);
-  });
-  try {
-    const token = profileActivityAccessToken();
-    if (!token) return false;
-    const response = await Promise.race([fetch(`/api/sauti-media/${encodeURIComponent(mediaId)}?poster=1`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-    }), deadline]);
-    if (!response.ok || response.headers.get('Content-Type')?.split(';')[0] !== 'image/jpeg') return false;
-    posterUrl = URL.createObjectURL(await Promise.race([response.blob(), deadline]));
-    if (requestId !== profileActivityFeedRequest) return false;
-    const preview = new Image();
-    preview.src = posterUrl;
-    await Promise.race([preview.decode(), deadline]);
-    if (requestId !== profileActivityFeedRequest || video.dataset.mediaUnavailable === 'true') return false;
-    profileActivityObjectUrls.add(posterUrl);
-    video.poster = posterUrl;
-    revealProfileActivityMedia(video, placeholder, requestId);
-    posterUrl = '';
-    return true;
-  } catch {
-    return false;
-  } finally {
-    window.clearTimeout(timeout);
-    if (posterUrl) URL.revokeObjectURL(posterUrl);
-  }
-}
-
-async function loadProtectedProfileActivityMedia(url, element, placeholder, requestId, posterReady = null) {
-  let objectUrl = '';
-  try {
-    const token = profileActivityAccessToken();
-    if (!token) throw new Error('AUTH_REQUIRED');
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (!response.ok) throw new Error('MEDIA_UNAVAILABLE');
-    const blob = await response.blob();
-    objectUrl = URL.createObjectURL(blob);
-    if (requestId !== profileActivityFeedRequest) {
-      URL.revokeObjectURL(objectUrl);
-      return;
-    }
-    profileActivityObjectUrls.add(objectUrl);
-    element.src = objectUrl;
-    const tile = element.closest('.profile-activity-media-item');
-    if (tile) tile.dataset.mediaObjectUrl = objectUrl;
-    if (placeholder) element.hidden = false;
-    if (element.tagName === 'IMG' && typeof element.decode === 'function') {
-      await element.decode();
-    } else if (element.tagName === 'VIDEO') {
-      await new Promise((resolve, reject) => {
-        if (element.readyState >= 2) return resolve();
-        const finish = () => { cleanup(); resolve(); };
-        const fail = () => { cleanup(); reject(new Error('MEDIA_UNAVAILABLE')); };
-        const fallback = window.setTimeout(finish, 5000);
-        const cleanup = () => {
-          window.clearTimeout(fallback);
-          element.removeEventListener('loadeddata', finish);
-          element.removeEventListener('error', fail);
-        };
-        element.addEventListener('loadeddata', finish, { once: true });
-        element.addEventListener('error', fail, { once: true });
-        element.load();
-      });
-    }
-    if (posterReady) await posterReady;
-    if (requestId !== profileActivityFeedRequest) return;
-    revealProfileActivityMedia(element, placeholder, requestId);
-  } catch {
-    element.dataset.mediaUnavailable = 'true';
-    if (placeholder) element.hidden = true;
-    if (objectUrl) {
-      profileActivityObjectUrls.delete(objectUrl);
-      URL.revokeObjectURL(objectUrl);
-    }
-    if (placeholder && requestId === profileActivityFeedRequest) {
-      placeholder.textContent = 'Media unavailable';
-      placeholder.classList.remove('is-fading');
-      placeholder.classList.add('is-error');
-      placeholder.removeAttribute('aria-hidden');
-      if (!placeholder.parentNode) element.parentNode?.append(placeholder);
-    }
-  }
-}
-
-function createProfileActivityAvatar(author, requestId) {
-  const avatar = document.createElement('span');
-  avatar.className = 'profile-activity-card-avatar';
-  const display = String(author?.display_name || author?.username || 'S');
-  avatar.textContent = display.slice(0, 1).toUpperCase();
-  if (!author?.avatar_key || !author?.username) return avatar;
-
-  const image = document.createElement('img');
-  image.alt = '';
-  image.hidden = true;
-  avatar.append(image);
-  const version = encodeURIComponent(String(author.updated_at || author.avatar_key || '1'));
-  void loadProtectedProfileActivityMedia(
-    `/api/profile-media/${encodeURIComponent(author.username)}/avatar?v=${version}`,
-    image,
-    null,
-    requestId,
-  );
-  return avatar;
-}
-
-function createProfileActivityMedia(mediaRows, requestId) {
-  const rows = Array.isArray(mediaRows) ? mediaRows.slice(0, 10) : [];
-  if (!rows.length) return null;
-  const grid = document.createElement('div');
-  grid.className = `profile-activity-media${rows.length === 1 ? ' single' : ''}`;
-  grid.style.setProperty('--profile-media-rows', String(Math.ceil(rows.length / 2)));
-  if (rows.length === 1) {
-    const width = Number(rows[0].width);
-    const height = Number(rows[0].height);
-    const ratio = rows[0].kind === 'video' ? homeVideoAspect(width, height)
-      : width > 0 && height > 0 ? width / height : 4 / 5;
-    grid.style.setProperty('--profile-media-ratio', String(ratio));
-  }
-
-  rows.forEach((media) => {
-    const item = document.createElement('div');
-    item.className = 'profile-activity-media-item';
-    if (media.kind === 'video') {
-      item.classList.add('sauti-media-tile');
-      item.dataset.mediaKind = 'video'; item.dataset.openMediaId = media.id;
-      item.setAttribute('role', 'button'); item.tabIndex = 0;
-      item.setAttribute('aria-label', 'Watch in Shorts');
-    }
-    const placeholder = document.createElement('span');
-    placeholder.className = 'profile-activity-media-placeholder';
-    placeholder.setAttribute('aria-hidden', 'true');
-    let element;
-    if (media.kind === 'video') {
-      element = document.createElement('video');
-      element.controls = true;
-      element.preload = 'metadata';
-      element.setAttribute('playsinline', '');
-      element.setAttribute('aria-label', media.alt_text || 'Post video');
-    } else {
-      element = document.createElement('img');
-      element.alt = media.alt_text || 'Post image';
-      element.loading = 'eager';
-      element.decoding = 'async';
-    }
-    element.hidden = true;
-    item.append(placeholder, element);
-    grid.append(item);
-    const posterReady = media.kind === 'video'
-      ? loadProfileActivityVideoPoster(media.id, element, placeholder, requestId)
-      : null;
-    void loadProtectedProfileActivityMedia(`/api/sauti-media/${encodeURIComponent(media.id)}`, element, placeholder, requestId, posterReady);
-  });
-  return grid;
+function createProfileActivityMedia(mediaRows,requestId,postId) {
+ const rows=(Array.isArray(mediaRows)?mediaRows:[]).slice(0,10);if(!rows.length)return null;
+ const gallery=document.createElement('div');gallery.className='sauti-media-gallery loading';gallery.setAttribute('aria-label','Post media');
+ if(rows.length===1){const row=rows[0],ratio=row.kind==='video'?homeVideoAspect(row.width,row.height):Number(row.width)>0&&Number(row.height)>0?row.width/row.height:4/5;gallery.classList.add('single');gallery.style.setProperty('--single-media-aspect-ratio',String(ratio));}
+ const metadata=rows.map((row,index)=>({...row,media_kind:row.media_kind||row.kind,alt_text:row.alt_text||'',position:index,content_type:row.content_type||(row.kind==='video'?'video/mp4':'image/jpeg')}));
+ queueMicrotask(()=>{if(gallery.parentNode&&requestId===profileActivityFeedRequest)void window.SautiLinkPostMedia?.hydrate(postId,gallery,metadata);});
+ return gallery;
 }
 
 function createProfileActivityCard(item, { pinned = false, allowPin = false, requestId = profileActivityFeedRequest } = {}) {
@@ -514,12 +354,13 @@ function createProfileActivityCard(item, { pinned = false, allowPin = false, req
   head.className = 'profile-activity-card-head';
   const authorName = document.createElement('span');
   authorName.className = 'profile-activity-author';
-  const authorText = document.createElement('span');
+  const authorText = document.createElement('a');
+  authorText.href='/u/'+encodeURIComponent(username);
   authorText.className = 'profile-activity-author-name';
   authorText.textContent = displayName;
   authorName.append(authorText);
   const badge = createProfileActivityBadge(author);
-  if (badge) authorName.append(badge);
+  if (badge) authorText.append(badge);
   const handle = document.createElement('span');
   handle.className = 'profile-activity-handle';
   handle.textContent = `@${username}`;
@@ -532,8 +373,11 @@ function createProfileActivityCard(item, { pinned = false, allowPin = false, req
   time.textContent = profileActivityTime(item.created_at);
   head.append(authorName, handle, dot, time);
   if (item.audio_selection) { dot.remove(); installPostAudio(card, item, { identity: head, profileLink: handle, time }); }
+  const coauthors=collaborationIdentityNode(item,{badge:createProfileActivityBadge});
+  if(coauthors){authorName.replaceChildren(coauthors);handle.hidden=true;dot.hidden=true;}
+
   if (profileActivityState?.owner && item.author_id === profileActivityState?.profile?.id
-    && !item.parent_post_id) {
+    && card.dataset.profileReply !== 'true') {
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'sauti-edit';
@@ -542,6 +386,12 @@ function createProfileActivityCard(item, { pinned = false, allowPin = false, req
     if (edit.disabled) edit.title = 'This post has no caption to edit.';
     edit.textContent = 'Edit';
     head.append(edit);
+  }
+
+  if(profileActivityState?.owner&&item.author_id===profileActivityState?.profile?.id
+    &&card.dataset.profileReply==='true'&&Number(item.edit_count||0)===0){
+    const edit=document.createElement('button');edit.type='button';edit.className='profile-comment-edit';edit.dataset.editComment=String(item.id);edit.textContent='Edit';
+    edit.onclick=()=>window.__sautilinkEditComment?.(item);head.append(edit);
   }
 
   if (profileActivityState?.owner && allowPin && item.author_id === profileActivityState?.profile?.id) {
@@ -561,6 +411,8 @@ function createProfileActivityCard(item, { pinned = false, allowPin = false, req
     head.append(pin);
   }
 
+  const controls=[...head.querySelectorAll('.sauti-edit,.profile-activity-pin-action,[data-edit-comment]')];
+  if(controls.length){const menu=document.createElement('details');menu.className='profile-post-menu';const toggle=document.createElement('summary');toggle.setAttribute('aria-label','Post options');toggle.append(memberIcon('more'));const panel=document.createElement('div');panel.className='profile-post-menu-options';panel.append(...controls);menu.append(toggle,panel);head.append(menu);for(const control of controls)control.addEventListener('click',()=>menu.open=false);}
   main.append(head);
 
   if (item.replying_to?.username) {
@@ -574,9 +426,7 @@ function createProfileActivityCard(item, { pinned = false, allowPin = false, req
     main.append(replying);
   }
 
-  const body = document.createElement('p');
-  body.className = 'profile-activity-body';
-  appendProfileActivityBody(body, item.body || '');
+  const body=createCollapsibleText(item.body||'',{className:'profile-activity-body',render:appendProfileActivityBody});
   main.append(body);
 
   if (item.quote_post_id) {
@@ -587,7 +437,7 @@ function createProfileActivityCard(item, { pinned = false, allowPin = false, req
     main.append(quote);
   }
 
-  const media = createProfileActivityMedia(item.media, requestId);
+  const media = createProfileActivityMedia(item.media, requestId, item.id);
   if (media) main.append(media);
 
   const metrics = document.createElement('div');
@@ -682,12 +532,33 @@ function showProfileActivityEmpty(tab) {
   nodes.emptyAction.textContent = 'Create your first post';
 }
 
+function resetProfileActivityViewer(id = '') {
+  if (profileActivityViewerId === id) return;
+  profileActivityViewerId = id;
+  profileActivityState = null;
+  profileActivityUsername = '';
+  profileActivityRenderedKey = '';
+  profileActivityPageObserver?.disconnect();profileActivityPage={key:'',rows:[],offset:0,more:false,loading:false};
+  profileActivityTab = 'posts';
+  profileActivityPinnedIds.clear();
+  profileActivityPinCount = 0;
+  profileActivitySyncRequest++;
+  profileActivityFeedRequest++;
+  const nodes = profileActivityNodes();
+  for (const key of ['feed','pinnedList','hashtags']) nodes[key]?.replaceChildren();
+  for (const key of ['shell','tools','privacyPanel']) if(nodes[key]) nodes[key].hidden=true;
+}
+window.addEventListener('sautilink:member-account', event => resetProfileActivityViewer(String(event.detail?.id || '')));
+
+function profileActivityFeedKey() { return `${profileActivityViewerId}:${profileActivityUsername}:${profileActivityTab}`; }
 function setProfileActivityLoading(loading) {
   const nodes = profileActivityNodes();
-  nodes.loading.hidden = !loading;
+  const retained = profileActivityRenderedKey === profileActivityFeedKey() && !!(nodes.feed.childElementCount || nodes.pinnedList.childElementCount);
+  nodes.loading.hidden = !loading || retained;
   if (loading) {
     nodes.error.hidden = true;
     nodes.empty.hidden = true;
+    if (retained) return;
     nodes.feed.replaceChildren();
     nodes.hashtags.replaceChildren();
     nodes.hashtags.hidden = true;
@@ -723,28 +594,47 @@ function syncProfileActivityPrivacyControls() {
   nodes.hashtagsVisibility.value = preferences.hashtags || 'private';
 }
 
+function reconcileProfileActivityCards(container, rows, options) {
+  const existing = new Map([...container.children].map(card => [card.dataset.postId, card]));
+  let cursor = container.firstElementChild;
+  for (const item of rows) {
+    const {like_count,comment_count,repost_count,viewer_liked,viewer_reposted,viewer_saved,...content} = item;
+    const signature = JSON.stringify(content);
+    let card = existing.get(String(item.id));
+    if (!card || card.dataset.contentSignature !== signature) {
+      const next = createProfileActivityCard(item, options);
+      next.dataset.contentSignature = signature;
+      if(card) { if(cursor===card) cursor=next; card.replaceWith(next); }
+      card = next;
+    }
+    if(card!==cursor) {
+      if(card.parentNode===container && typeof container.moveBefore==='function') container.moveBefore(card,cursor);
+      else container.insertBefore(card,cursor);
+    }
+    for (const [kind,count,active] of [['like',like_count,viewer_liked],['reply',comment_count,false],['repost',repost_count,viewer_reposted],['save',null,viewer_saved]]) {
+      const button=card.querySelector(`[data-profile-activity-action="${kind}"]`);
+      if(!button || button.getAttribute('aria-busy')==='true') continue;
+      if(kind!=='reply') {button.dataset.active=String(!!active);button.classList.toggle('active',!!active);button.setAttribute('aria-pressed',String(!!active));}
+      const metric=button.querySelector('.profile-activity-metric-count');if(metric&&count!=null)setEngagementCount(metric,Number(count)||0);
+    }
+    cursor=card.nextElementSibling;
+    existing.delete(String(item.id));
+  }
+  for(const card of existing.values()) card.remove();
+}
 function renderProfileActivityPinned(items, requestId) {
   const nodes = profileActivityNodes();
   const rows = Array.isArray(items) ? items : [];
   profileActivityPinnedIds = new Set(rows.map((item) => item.id));
   profileActivityPinCount = profileActivityPinnedIds.size;
-  nodes.pinnedList.replaceChildren();
-  rows.forEach((item) => {
-    nodes.pinnedList.append(createProfileActivityCard(item, { pinned: true, allowPin: true, requestId }));
-  });
+  reconcileProfileActivityCards(nodes.pinnedList,rows,{pinned:true,allowPin:true,requestId});
   nodes.pinned.hidden = rows.length === 0;
 }
-
 function renderProfileActivityFeed(items, { tab, requestId, exclude = new Set() } = {}) {
   const nodes = profileActivityNodes();
   const rows = (Array.isArray(items) ? items : []).filter((item) => !exclude.has(item.id));
-  nodes.feed.replaceChildren();
-  rows.forEach((item) => {
-    nodes.feed.append(createProfileActivityCard(item, {
-      allowPin: tab === 'posts' || tab === 'replies',
-      requestId,
-    }));
-  });
+  reconcileProfileActivityCards(nodes.feed,rows,{allowPin:tab==='posts'||tab==='replies',requestId});
+  profileActivityRenderedKey=profileActivityFeedKey();
   return rows.length;
 }
 
@@ -775,13 +665,38 @@ function renderProfileActivityHashtags(items) {
   return rows.length;
 }
 
+function watchProfileActivityPage(){
+ profileActivityPageObserver?.disconnect();
+ const more=document.getElementById('profile-activity-more');if(!more)return;
+ more.hidden=!profileActivityPage.more;more.disabled=profileActivityPage.loading;more.onclick=()=>void loadMoreProfileActivity();
+ if(!profileActivityPage.more||profileActivityPage.loading||profileActivityPage.failed||typeof IntersectionObserver!=='function')return;
+ const rows=[...profileActivityNodes().feed.children];const target=rows[Math.max(0,rows.length-50)];if(!target)return;
+ profileActivityPageObserver=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&!document.getElementById('profile-surface')?.hidden)void loadMoreProfileActivity();},{rootMargin:'600px'});profileActivityPageObserver.observe(target);
+}
+async function loadMoreProfileActivity(){
+ const page=profileActivityPage,key=profileActivityFeedKey(),requestId=profileActivityFeedRequest,tab=profileActivityTab;
+ if(page.key!==key||!page.more||page.loading||tab==='hashtags')return;
+ page.loading=true;page.failed=false;profileActivityPageObserver?.disconnect();const more=document.getElementById('profile-activity-more');if(more)more.textContent='Load more';watchProfileActivityPage();
+ try{
+  const result=await profileActivityRpc(tab==='reposts'?'profile_reposts_feed_phase35':'profile_activity_feed_phase33',{p_username:profileActivityUsername,...(tab==='reposts'?{}:{p_tab:tab}),p_limit:50,p_offset:page.offset});
+  if(page!==profileActivityPage||key!==profileActivityFeedKey()||requestId!==profileActivityFeedRequest)return;
+  if(!result?.allowed){page.more=false;profileActivityNodes().feed.replaceChildren();profileActivityNodes().pinnedList.replaceChildren();throw Error('PROFILE_ACTIVITY_NOT_ALLOWED');}
+  const rows=result.items||[];page.offset+=rows.length;page.more=rows.length===50;
+  const ids=new Set(page.rows.map(row=>row.id));for(const row of rows)if(!ids.has(row.id)){page.rows.push(row);ids.add(row.id);}
+  renderProfileActivityFeed(page.rows,{tab,requestId,exclude:tab==='posts'?profileActivityPinnedIds:new Set()});
+ }catch(error){if(page===profileActivityPage&&requestId===profileActivityFeedRequest){page.failed=true;const more=document.getElementById('profile-activity-more');if(more){more.hidden=false;more.textContent='Try loading more again';}setProfileActivityStatus(String(error?.message||'').includes('NOT_ALLOWED')?'This profile activity is private.':'More posts could not load. Your current posts are still available.','error');}}
+ finally{if(page===profileActivityPage){page.loading=false;watchProfileActivityPage();}}
+}
+
 async function loadProfileActivityTab(tab = profileActivityTab) {
   if (!profileActivityState?.available || !profileActivityUsername) return;
   const safeTab = PROFILE_ACTIVITY_TABS.includes(tab) && profileActivityState?.tabs?.[tab] ? tab : 'posts';
   profileActivityTab = safeTab;
   renderProfileActivityTabs();
   const requestId = ++profileActivityFeedRequest;
-  clearProfileActivityObjectUrls();
+  profileActivityPageObserver?.disconnect();
+  profileActivityPage={key:profileActivityFeedKey(),rows:[],offset:0,more:false,loading:false};
+  const more=document.getElementById('profile-activity-more');if(more)more.hidden=true;
   setProfileActivityLoading(true);
   const nodes = profileActivityNodes();
 
@@ -799,19 +714,19 @@ async function loadProfileActivityTab(tab = profileActivityTab) {
     let feedResult;
     let pinsResult = null;
     if (safeTab === 'reposts') {
-      feedResult = await profileActivityRpc('profile_reposts_feed_phase35', { p_username: profileActivityUsername, p_limit: 40, p_offset: 0 });
+      feedResult = await profileActivityRpc('profile_reposts_feed_phase35', { p_username: profileActivityUsername, p_limit: 50, p_offset: 0 });
     } else if (safeTab === 'posts') {
       [feedResult, pinsResult] = await Promise.all([
-        profileActivityRpc('profile_activity_feed_phase33', { p_username: profileActivityUsername, p_tab: 'posts', p_limit: 40, p_offset: 0 }),
+        profileActivityRpc('profile_activity_feed_phase33', { p_username: profileActivityUsername, p_tab: 'posts', p_limit: 50, p_offset: 0 }),
         profileActivityRpc('profile_activity_feed_phase33', { p_username: profileActivityUsername, p_tab: 'pins', p_limit: 3, p_offset: 0 }),
       ]);
     } else if (safeTab === 'replies' && profileActivityState.owner) {
       [feedResult, pinsResult] = await Promise.all([
-        profileActivityRpc('profile_activity_feed_phase33', { p_username: profileActivityUsername, p_tab: 'replies', p_limit: 40, p_offset: 0 }),
+        profileActivityRpc('profile_activity_feed_phase33', { p_username: profileActivityUsername, p_tab: 'replies', p_limit: 50, p_offset: 0 }),
         profileActivityRpc('profile_activity_feed_phase33', { p_username: profileActivityUsername, p_tab: 'pins', p_limit: 3, p_offset: 0 }),
       ]);
     } else {
-      feedResult = await profileActivityRpc('profile_activity_feed_phase33', { p_username: profileActivityUsername, p_tab: safeTab, p_limit: 40, p_offset: 0 });
+      feedResult = await profileActivityRpc('profile_activity_feed_phase33', { p_username: profileActivityUsername, p_tab: safeTab, p_limit: 50, p_offset: 0 });
     }
 
     if (requestId !== profileActivityFeedRequest) return;
@@ -829,14 +744,17 @@ async function loadProfileActivityTab(tab = profileActivityTab) {
     }
 
     const exclude = safeTab === 'posts' ? profileActivityPinnedIds : new Set();
+    profileActivityPage.rows=feedResult.items||[];profileActivityPage.offset=profileActivityPage.rows.length;profileActivityPage.more=profileActivityPage.rows.length===50;
     const feedCount = renderProfileActivityFeed(feedResult.items || [], { tab: safeTab, requestId, exclude });
+    watchProfileActivityPage();
     const pinnedCount = safeTab === 'posts' ? profileActivityPinCount : 0;
     if (feedCount + pinnedCount === 0) showProfileActivityEmpty(safeTab);
   } catch (error) {
     if (requestId !== profileActivityFeedRequest) return;
     setProfileActivityLoading(false);
-    nodes.feed.replaceChildren();
-    nodes.pinned.hidden = true;
+    if (String(error?.message || '').includes('NOT_ALLOWED')) {
+      nodes.feed.replaceChildren(); nodes.pinnedList.replaceChildren(); nodes.pinned.hidden=true;
+    }
     nodes.hashtags.hidden = true;
     nodes.empty.hidden = true;
     nodes.errorCopy.textContent = String(error?.message || '').includes('NOT_ALLOWED')
@@ -852,6 +770,7 @@ async function syncProfileActivity(force = false) {
   const profileCard = document.getElementById('profile-card');
   if (!shell || !profileSurface || !profileCard) return;
 
+  resetProfileActivityViewer(window.SautiLinkPostMedia?.owner() || '');
   const username = profileActivityUsernameValue();
   const token = profileActivityAccessToken();
   if (profileSurface.hidden || profileCard.hidden || !username || !token) {
@@ -859,8 +778,7 @@ async function syncProfileActivity(force = false) {
     if (!username || profileCard.hidden) profileActivityUsername = '';
     profileActivitySyncRequest += 1;
     profileActivityFeedRequest += 1;
-    clearProfileActivityObjectUrls();
-    return;
+      return;
   }
 
   if (!force && profileActivityUsername === username && profileActivityState?.available) {
@@ -869,7 +787,7 @@ async function syncProfileActivity(force = false) {
   }
 
   const requestId = ++profileActivitySyncRequest;
-  if (profileActivityUsername !== username) profileActivityTab = 'posts';
+  if (profileActivityUsername !== username) { profileActivityTab = 'posts'; profileActivityState = null; delete profileSurface.dataset.postCount; }
   profileActivityUsername = username;
   shell.hidden = false;
   setProfileActivityLoading(true);
@@ -878,10 +796,15 @@ async function syncProfileActivity(force = false) {
     const state = await profileActivityRpc('profile_activity_state_phase33', { p_username: username });
     if (requestId !== profileActivitySyncRequest || profileActivityUsername !== username) return;
     if (!state?.available) {
-      shell.hidden = true;
+      shell.hidden = true; profileActivityState=null; profileActivityRenderedKey='';
+      profileActivityNodes().feed.replaceChildren(); profileActivityNodes().pinnedList.replaceChildren();
       return;
     }
     profileActivityState = state;
+    if(state.profile?.id)void profileActivityRpc('collaboration_profile_post_count_v1',{p_profile:state.profile.id}).then(count=>{
+      if(requestId!==profileActivitySyncRequest||profileActivityUsername!==username)return;
+      const value=Number(count);if(Number.isSafeInteger(value)&&value>=0)profileSurface.dataset.postCount=String(value);
+    }).catch(()=>{});
     if (!state.tabs?.[profileActivityTab]) profileActivityTab = 'posts';
     renderProfileActivityTabs();
     syncProfileActivityPrivacyControls();

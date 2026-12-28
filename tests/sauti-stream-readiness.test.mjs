@@ -163,14 +163,19 @@ test('rejects live, key-bearing and ranged playlists before any resource specula
   ]) assert.equal(initialHlsResources(text, resource(), id(), ORIGIN), null);
 });
 
-test('warms at most five unique upcoming clips and stops after the first low-quality fragment', async () => {
+test('prepares fifty authorized descriptors but warms bytes only for the nearest five clips', async () => {
   const h = harness();
   try {
-    h.cache.update(['bad-id', id(1), id(1), ...Array.from({ length: 7 }, (_, i) => id(i + 2))]);
+    h.cache.update(['bad-id', id(1), id(1), ...Array.from({ length: 54 }, (_, i) => id(i + 2))]);
     await idle(h.cache);
-    assert.equal(STREAM_READINESS_AHEAD, 5);
-    assert.deepEqual(h.cache.snapshot().wanted, [id(1), id(2), id(3), id(4), id(5)]);
-    assert.equal(h.sessions(), 5);
+    assert.equal(STREAM_READINESS_AHEAD, 50);
+    assert.deepEqual(h.cache.snapshot().wanted, Array.from({length:50},(_,i)=>id(i+1)));
+    assert.equal(h.sessions(), 50);
+    for(let i=6;i<=50;i++){
+      assert.deepEqual(h.requests.filter(item=>item.media===id(i)).map(item=>item.name),['descriptor']);
+      assert.ok(h.cache.descriptor(id(i)));
+    }
+    assert.equal(h.requests.some(item=>item.media===id(51)),false);
     for (let i = 1; i <= 5; i++) {
       assert.deepEqual(h.requests.filter((item) => item.media === id(i)).map((item) => item.name), ['descriptor', 'master', 'low', 'init', 'first']);
       assert.ok(h.cache.descriptor(id(i)));
@@ -285,18 +290,28 @@ test('failed, unsupported and unsafe descriptors back off instead of repumping c
   }
 });
 
-test('global byte and record caps evict older clips as new next-five windows are warmed', async () => {
+test('byte budget releases old clip bytes while retaining their authorized descriptors', async () => {
   for (const segmentSize of [16, 1900000]) {
     const h = harness({ segmentSize });
     try {
       h.cache.update([id(1), id(2), id(3), id(4), id(5)]); await idle(h.cache);
       h.cache.update([id(6), id(7), id(8), id(9), id(10)]); await idle(h.cache);
       const snapshot = h.cache.snapshot();
-      assert.ok(snapshot.records <= 8); assert.ok(snapshot.bytes <= 12 * 1024 * 1024);
-      assert.equal(h.cache.resource(id(1), resource(id(1), 'first')), null);
+      assert.ok(snapshot.records <= 64); assert.ok(snapshot.bytes <= 12 * 1024 * 1024);
+      assert.ok(h.cache.descriptor(id(1)));
+      if(segmentSize>1000000)assert.equal(h.cache.resource(id(1), resource(id(1), 'first')), null);
       assert.ok(h.cache.resource(id(10), resource(id(10), 'first')));
     } finally { h.cache.clear(); }
   }
+});
+
+test('a far descriptor is reused when rapid scrolling promotes it into the near window',async()=>{
+ const h=harness();try{
+  h.cache.update(Array.from({length:50},(_,i)=>id(i+1)));await idle(h.cache);
+  h.cache.update([id(49),id(50)]);await idle(h.cache);
+  assert.equal(h.requests.filter(r=>r.media===id(49)&&r.name==='descriptor').length,1);
+  assert.ok(h.cache.resource(id(49),resource(id(49),'first')));
+ }finally{h.cache.clear();}
 });
 
 class DefaultLoader {

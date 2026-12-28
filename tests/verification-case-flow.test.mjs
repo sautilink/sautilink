@@ -6,20 +6,11 @@ import { transformVerificationCaseFlowSource } from '../scripts/verification-cas
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('production app build replaces legacy verification email submission with case RPCs', async () => {
-  const source = await read('src/app.js');
-  const transformed = transformVerificationCaseFlowSource('src/app.js', source);
-  const submit = transformed.match(/async function submitVerificationRequest\(event\) \{[\s\S]*?\n\}\n\nfunction updateVerificationRequestState/)?.[0] || '';
-
-  assert.match(submit, /supabase\.rpc\('submit_verification_case'/);
-  assert.match(submit, /p_legal_name:/);
-  assert.match(submit, /p_public_name:/);
-  assert.match(submit, /p_account_category:/);
-  assert.match(submit, /p_country:/);
-  assert.match(submit, /p_social_links:/);
-  assert.match(submit, /p_article_links:/);
-  assert.match(submit, /p_reason:/);
-  assert.match(submit, /p_terms_accepted:/);
-  assert.doesNotMatch(submit, /mailto:team@sautilink\.com/);
+  const source=await read('src/app.js'),form=await read('src/verification-application.js'),policy=await read('src/verification-form-policy.js');
+  assert.equal(transformVerificationCaseFlowSource('src/app.js',source),source,'already integrated native form is not rewritten to v1');
+  assert.match(source,/createVerificationApplication/);assert.match(form,/client\.rpc\('submit_verification_application_v2',payload\)/);
+  for(const key of ['p_legal_name','p_public_name','p_account_category','p_country_code','p_social_links','p_article_links','p_contact_email','p_contact_phone','p_selfie_path','p_terms_accepted'])assert.ok(policy.includes(key),key);
+  assert.doesNotMatch(form,/mailto:/);
 });
 
 test('member verification status reads the Phase 2 case and exposes staff feedback states', async () => {
@@ -37,22 +28,16 @@ test('member verification status reads the Phase 2 case and exposes staff feedba
 });
 
 test('verification case bridge stays browser-safe and is wired into the canonical build', async () => {
-  const [source, build] = await Promise.all([
-    read('src/app.js'),
-    read('scripts/build-app.mjs'),
-  ]);
-  const transformed = transformVerificationCaseFlowSource('src/app.js', source);
-
-  assert.match(build, /transformVerificationCaseFlowSource/);
-  assert.match(build, /verification-case-flow-source-transform\.mjs/);
-  assert.doesNotMatch(transformed, /SUPABASE_SERVICE_ROLE_KEY|sb_secret_|service_role/i);
-  assert.doesNotMatch(transformed, /government[_-]?id[^\n]*(upload|file)/i);
+  const source=await read('src/app.js'),form=await read('src/verification-application.js'),build=await read('scripts/build-app.mjs');
+  assert.match(source,/import \{createVerificationApplication\} from '.\/verification-application.js'/);
+  assert.match(build,/src\/app\.js|src', 'app\.js/);
+  assert.doesNotMatch(source+form,/SUPABASE_SERVICE_ROLE_KEY|sb_secret_|service_role/i);
+  assert.doesNotMatch(form,/government[_-]?id[^\n]*(upload|file)/i);
 });
 
 test('production release builder cannot bypass the Phase 2 verification bridge', async () => {
-  const productionBuild = await read('scripts/build-production-release.mjs');
-
-  assert.match(productionBuild, /import \{ transformVerificationCaseFlowSource \} from '\.\/verification-case-flow-source-transform\.mjs';/);
-  assert.match(productionBuild, /if \(file === productionAppSource\) \{\s*output = transformVerificationCaseFlowSource\(file, output\);\s*output = transformTotpMfaSource\(file, output\);\s*\}/s);
-  assert.match(productionBuild, /APP_JS_FEATURE_RELEASE = '20260919-mobilesettings1'/);
+  const build=await read('scripts/build-production-release.mjs'),html=await read('dist-production-site/app/index.html'),bundle=await read('dist-production-site/app/assets/app.js');
+  assert.match(build,/stdin:\s*\{contents:browserEntrySource\(await readFile\(productionAppSource/);
+  assert.match(bundle,/submit_verification_application_v2/);assert.match(bundle,/get_my_verification_case/);
+  assert.match(html,/member-ui\.css/);assert.match(bundle,/Record and upload your video selfie/);
 });

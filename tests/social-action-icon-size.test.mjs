@@ -5,10 +5,10 @@ import test from 'node:test';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('All post action icons use the same 24px scale', async () => {
-  const css = await read('app/assets/post-media-carousel.css');
-
-  assert.match(css, /\.sauti-action\s+svg\s*\{[^}]*width:\s*24px;[^}]*height:\s*24px;/s);
-  assert.doesNotMatch(css, /\.sauti-action\[data-sauti-action=/);
+  const css=await read('app/assets/member-ui.css');
+  assert.match(css,/\.sauti-action svg\{width:26px;height:26px/);
+  assert.match(css,/\.profile-activity-action svg\{width:26px;height:26px/);
+  assert.match(css,/\.sauti-action\{[^}]*min-height:32px/);
 });
 
 test('Production loads the updated post-action stylesheet with a fresh cache key', async () => {

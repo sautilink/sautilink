@@ -151,7 +151,7 @@ function compactCount(value) {
 
 async function publicSharePost(env, postId) {
   if (!UUID_PATTERN.test(postId)) return null;
-  const result = await rpc(env, 'public_share_post_v1', { p_post_id: postId });
+  const result = await rpc(env, 'public_share_post_v2', { p_post_id: postId });
   return result.ok && result.rows[0] ? result.rows[0] : null;
 }
 
@@ -283,7 +283,9 @@ function profileMetadata(profile) {
 function postMetadata(post) {
   const postId = String(post.post_id || '').toLowerCase();
   const username = String(post.author_username || '').toLowerCase();
-  const displayName = plainText(post.author_display_name || username, 80);
+  const coauthors=Array.isArray(post.creators)&&post.creators.length===2?post.creators:[];
+  const displayName = coauthors.length?coauthors.map(c=>plainText(c.display_name||c.username||'SautiLink member 2',80)).join(' and ')
+    :plainText(post.author_display_name || username, 80);
   const verified = Boolean(post.author_is_verified);
   const canonical = postCanonical(postId);
   const body = plainText(postTextPlainText(post.body), 500);
@@ -335,6 +337,13 @@ function postMetadata(post) {
       url: authorUrl,
     },
   };
+
+  if(Array.isArray(post.creators)&&post.creators.length===2){
+    structuredData.author=post.creators.filter(c=>!c.masked&&USERNAME_PATTERN.test(c.username)).map(c=>({
+      '@type':'Person',name:plainText(c.display_name||c.username,80),alternateName:`@${c.username}`,url:profileCanonical(c.username),
+      ...(c.is_verified?{additionalProperty:{'@type':'PropertyValue',name:'SautiLink verification',value:'Verified account'}}:{}),
+    }));
+  }
   if (body) structuredData.articleBody = body;
   if (imageMedia.length) {
     structuredData.image = imageMedia.map((item) => ({
@@ -383,7 +392,10 @@ function postMetadata(post) {
     return `<figure><img src="${attribute(mediaUrl)}" alt="${attribute(item.altText || 'Post image')}"${item.width ? ` width="${item.width}"` : ''}${item.height ? ` height="${item.height}"` : ''}></figure>`;
   }).join('');
   const statsMarkup = `<p>${compactCount(post.like_count)} likes · ${compactCount(post.comment_count)} comments · ${compactCount(post.repost_count)} reposts</p>`;
-  const fallbackHtml = `<main aria-label="Public SautiLink post"><article><header><h1>Post by ${htmlEscape(displayName)}</h1><p><a href="${attribute(authorUrl)}">@${htmlEscape(username)}</a>${verifiedLabel}</p></header>${bodyMarkup}${mediaMarkup}${statsMarkup}<p><a href="${attribute(canonical)}">View this post on SautiLink</a></p></article></main>`;
+  const creatorMarkup=coauthors.length?coauthors.map(c=>c.masked?htmlEscape('SautiLink member 2'):
+    `<a href="${attribute(profileCanonical(c.username))}">@${htmlEscape(c.username)}</a>${c.is_verified?' <strong>(Verified)</strong>':''}`).join(' and '):
+    `<a href="${attribute(authorUrl)}">@${htmlEscape(username)}</a>${verifiedLabel}`;
+  const fallbackHtml = `<main aria-label="Public SautiLink post"><article><header><h1>Post by ${htmlEscape(displayName)}</h1><p>${creatorMarkup}</p></header>${bodyMarkup}${mediaMarkup}${statsMarkup}<p><a href="${attribute(canonical)}">View this post on SautiLink</a></p></article></main>`;
 
   return {
     title,
@@ -415,6 +427,7 @@ function publicPostJson(post) {
         body: String(post.body || ''),
         created_at: post.created_at || null,
         updated_at: post.updated_at || null,
+        creators: Array.isArray(post.creators)?post.creators:[],
         counts: {
           likes: compactCount(post.like_count),
           comments: compactCount(post.comment_count),

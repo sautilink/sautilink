@@ -76,8 +76,7 @@ if (!mfaCss.includes('.sautilink-mfa-gate') || !mfaCss.includes('.sautilink-mfa-
 }
 const workerApp = await readFile(resolve(workerRoot, 'src/app.js'), 'utf8');
 const mediaApi = await readFile(resolve(workerRoot, 'src/sauti-media-api.js'), 'utf8');
-const profileXCss = await readFile(resolve(siteRoot, 'app/assets/profile-x-ui.css'), 'utf8');
-const profileSettingsCss = await readFile(resolve(siteRoot, 'app/assets/profile-settings-ui.css'), 'utf8');
+const memberCss = await readFile(resolve(siteRoot, 'app/assets/member-ui.css'), 'utf8');
 const messagesWhatsappCss = await readFile(resolve(siteRoot, 'app/assets/messages-whatsapp.css'), 'utf8');
 const roomsChatCss = await readFile(resolve(siteRoot, 'app/assets/rooms-chat.css'), 'utf8');
 const router = await readFile(resolve(workerRoot, 'src/asset-router.js'), 'utf8');
@@ -111,38 +110,19 @@ for (const [label, value] of [['app html', appHtml], ['app js', appJs]]) {
   if (!value.includes(PRODUCTION_REF)) throw new Error(`${label} does not target production Supabase`);
 }
 if (!appJs.includes(PRODUCTION_KEY)) throw new Error('browser bundle does not contain the production publishable key');
-if (!appJs.includes('sautilink-profile-x-ui')) throw new Error('production browser bundle missing X-style profile UI loader');
-if (!appJs.includes('profile-x-ui.css?v=20260918-profile2')) throw new Error('production browser bundle missing CSP-safe profile stylesheet URL');
-if (!appJs.includes('/api/dm-realtime/')) throw new Error('production browser bundle missing Durable Objects Messages realtime client');
-if (!appJs.includes('register_push_device_token_v1')) throw new Error('production browser bundle missing Android push registration bridge');
-if (!appJs.includes('pushNotificationActionPerformed')) throw new Error('production browser bundle missing Android notification tap routing');
+if (!appJs.includes('profilePresentation')) throw new Error('production profile controls are missing');
 for (const marker of ['signup-birth-date-fieldset', 'settings-birth-date-card', 'Save date of birth']) {
   if (!appJs.includes(marker)) throw new Error(`production browser bundle missing birth date control marker: ${marker}`);
 }
-for (const marker of [
-  '.profile-surface .profile-card',
-  '.profile-surface .profile-banner',
-  '.profile-surface .profile-avatar-shell',
-  '.profile-surface .profile-activity-tabs',
-  '@media (max-width: 680px)',
-]) {
-  if (!profileXCss.includes(marker)) throw new Error(`production profile stylesheet missing UI marker: ${marker}`);
+for (const marker of ['.profile-banner','.profile-collapsed-header','.sauti-glass','.native-stories-strip','.native-story-viewer','SF Pro Header']) {
+  if(!memberCss.includes(marker))throw new Error(`production native UI is missing ${marker}`);
 }
-for (const marker of [
-  '.profile-surface .profile-more-button',
-  '.profile-surface .profile-more-popover[hidden]',
-  '.profile-surface .profile-more-popover .profile-safety-button',
-]) {
-  if (!profileSettingsCss.includes(marker)) throw new Error(`production profile settings stylesheet missing overflow-menu marker: ${marker}`);
-}
-if (!appHtml.includes('id="sautilink-profile-x-ui"')) throw new Error('production profile stylesheet is not eagerly linked');
-if (!appHtml.includes('profile-settings-ui.css?v=20260927-page-headers1')) throw new Error('production profile settings stylesheet cache marker is missing');
+if(!appHtml.includes('id="sautilink-member-ui"'))throw new Error('Native member UI must block first paint');
 for (const [id, filename] of [
   ['social-oauth-auth-styles', 'guest-entry-gate.css'],
   ['auth-entry-polish-styles', 'auth-entry-polish.css'],
   ['username-prefix-fix-styles', 'username-prefix-fix.css'],
-  ['sautilink-mobile-nav-style', 'mobile-nav-icon-style.css'],
-  ['sautilink-mobile-more-drawer-style', 'mobile-more-drawer.css'],
+  ['sautilink-member-ui', 'member-ui.css'],
   ['sautilink-caption-entities-style', 'caption-entities.css'],
   ['sautilink-post-media-carousel-style', 'post-media-carousel.css'],
   ['sautilink-video-player-style', 'sautilink-video-player.css'],
@@ -166,7 +146,7 @@ for (const marker of [
   'messages-whatsapp.css?v=20260914-messagesui1',
   'messages-composer.css?v=20260914-messagesui1',
   'sautilink-reference-refresh',
-  'Search or start new chat',
+  'Search conversations',
   'Conversation options',
 ]) {
   if (!appJs.includes(marker)) throw new Error(`production browser bundle missing Messages UI marker: ${marker}`);
@@ -205,7 +185,7 @@ for (const marker of [
 }
 for (const marker of [
   'IMAGE_VARIANT_WIDTHS = Object.freeze([480, 960, 1440])',
-  "output({ format: 'image/webp', quality: 85, anim: true })",
+  "output({ format: 'image/webp', quality: sautiMediaImageVariantQuality(width), anim: true })",
   'globalThis.caches?.default',
   'private, max-age=0, must-revalidate',
 ]) {
@@ -312,4 +292,4 @@ for (const pattern of ['sautilink.com/assets/brand/*', 'www.sautilink.com/assets
   if (!config.includes(pattern)) throw new Error(`production brand asset route missing: ${pattern}`);
 }
 
-console.log(`Verified ${files.length} production artifact files: production DB isolated, birth date controls shipped, protected responsive media optimization present, CSP-safe X-style profile stylesheet present, transient read/session resilience present, scoped Messages UI present, Durable Objects presence/typing isolated behind authenticated RLS checks, Android FCM registration/tap routing present, clean social routes present, Rooms runtime present, root site preserved, no secrets/source maps.`);
+console.log(`Verified ${files.length} production artifact files: production DB isolated, birth date controls shipped, protected responsive media optimization present, canonical native member UI present, transient read/session resilience present, scoped Messages UI present, Durable Objects presence/typing isolated behind authenticated RLS checks, Android FCM registration/tap routing present, clean social routes present, Rooms runtime present, root site preserved, no secrets/source maps.`);

@@ -7,22 +7,15 @@ import { transformMemberBootstrapResilienceSource } from '../scripts/member-boot
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Home exposes three accessible feeds with For You selected by default', async () => {
-  const [html, source, css] = await Promise.all([
-    read('app/index.html'),
-    read('src/app.js'),
-    read('app/assets/app.css'),
-  ]);
-
-  assert.match(html, /id="home-feed-tabs" role="tablist"/);
-  assert.match(html, /data-home-feed-tab="following"/);
-  assert.match(html, /<button[^>]*aria-selected="true"[^>]*data-home-feed-tab="for-you"/);
-  assert.match(html, /data-home-feed-tab="short-videos"/);
-  assert.deepEqual([...html.matchAll(/data-home-feed-tab="([^"]+)"/g)].map((match) => match[1]),
-    ['following', 'for-you', 'trending', 'short-videos']);
-  assert.match(source, /let activeHomeFeed = 'for-you'/);
-  assert.match(source, /ArrowLeft.*ArrowRight.*Home.*End/);
-  assert.match(css, /\.home-feed-tabs[\s\S]*grid-template-columns: repeat\(3/);
-  assert.match(css, /\.home-feed-tab\.active::after/);
+  const html=await read('app/index.html'),source=await read('src/app.js'),css=await read('app/assets/member-ui.css');
+  assert.match(html,/id="home-feed-tabs" role="tablist"/);
+  assert.match(html,/<button[^>]*aria-selected="true"[^>]*data-home-feed-tab="for-you"/);
+  assert.deepEqual([...html.matchAll(/data-home-feed-tab="([^"]+)"/g)].map(m=>m[1]),['following','for-you','trending','short-videos']);
+  assert.match(source,/let activeHomeFeed = 'for-you'/);
+  assert.match(source,/ArrowLeft.*ArrowRight.*Home.*End/);
+  assert.match(css,/#home-feed-tabs\{display:flex/);
+  assert.match(css,/#home-feed-tabs button\{flex:1/);
+  assert.match(css,/#home-feed-tabs button\[aria-selected=true\]\{background:/);
 });
 
 test('legacy Home feed links keep other URL state without reviving an unsupported feed', async () => {

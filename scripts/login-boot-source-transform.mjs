@@ -79,7 +79,7 @@ async function loadStream({ reset = false } = {})`,
 `;
   const newBoot = `async function bootstrap() {
   const initialAuthRoute = window.location.pathname.match(/^\\/(login|signup)\\/?$/);
-  // Explicit /login or /signup must show the auth form immediately — do not wait
+  // Explicit /login or /signup must show the auth form immediately; do not wait
   // for session restoration or profile hydration (those can hang or redirect to /home).
   if (initialAuthRoute) {
     showAuthPanel(initialAuthRoute[1]);

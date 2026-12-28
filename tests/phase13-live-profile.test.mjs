@@ -50,8 +50,8 @@ test('database grants only four columns and the staging RLS test always rolls ba
 });
 
 test('profile controls keep mobile layouts and accessible touch targets', async () => {
-  const css = await read('app/assets/app.css');
-  assert.match(css, /\.profile-edit-button\s*\{[^}]*min-height:\s*44px/s);
-  assert.match(css, /\.profile-editor-heading \.icon-control\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px/s);
-  assert.match(css, /@media \(max-width: 680px\)[\s\S]*\.profile-form-actions\s*\{[^}]*flex-direction:\s*column-reverse/s);
+  const css=await read('app/assets/member-ui.css'),base=await read('app/assets/app.css');
+  assert.match(css,/\.profile-edit-button\{[^}]*min-height:30px/);
+  assert.match(css,/\.member-icon-button,[^{}]+\{[^}]*min-width:40px;min-height:40px/);
+  assert.match(base,/\.profile-editor/);assert.match(css,/button:focus-visible/);
 });

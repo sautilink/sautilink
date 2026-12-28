@@ -19,12 +19,14 @@ test('profile route UI has safe loading unavailable and error states', async () 
   assert.match(html, /profile-route-home" href="\/home"/);
 });
 
-test('discoverable route reads only the public profile slice and requires discoverability', async () => {
+test('direct profile route reads the public profile slice and delegates visibility to RLS', async () => {
   const source = await read('src/app.js');
 
   assert.ok(source.includes("pathname.match(/^(?:\\/app)?\\/u\\/([^/]+)\\/?$/)"));
   assert.match(source, /\.select\('id, username, display_name, bio, avatar_key, updated_at, location, website_url, is_discoverable, is_verified, verification_badge_type, followers_count, following_count'\)/);
-  assert.match(source, /\.eq\('username', username\)[\s\S]*?\.eq\('is_discoverable', true\)/);
+  const directRoute = source.slice(source.indexOf('async function loadDiscoverableProfile('),source.indexOf('function normalizeHomeFeedRoute('));
+  assert.match(directRoute, /\.eq\('username', username\)/);
+  assert.doesNotMatch(directRoute, /\.eq\('is_discoverable'/);
   assert.match(source, /currentMember\?\.username === route\.username/);
   assert.match(source, /renderProfile\(currentMember, \{ owner: true \}\)/);
   assert.match(source, /renderProfile\(profile, \{ owner: false \}\)/);

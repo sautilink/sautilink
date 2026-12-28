@@ -60,24 +60,11 @@ test('invalid chunk targets cannot receive a bearer and small media retains its 
   assert.equal(calls, 1);
 });
 
-test('individual evidence rules stay intact and every nonindividual type requires an article', () => {
-  assert.equal(verificationAccountType(undefined), 'individual');
-  assert.equal(verificationEvidenceReady('individual', ['known-profile'], []), true);
-  assert.equal(verificationEvidenceReady('individual', [], ['https://news.example/article']), true);
-  assert.equal(verificationEvidenceReady('individual', [], []), false);
-  for (const type of ['business', 'brand', 'entity', 'organisation']) {
-    assert.equal(verificationEvidenceReady(type, ['popular-profile'], []), false);
-    assert.equal(verificationEvidenceReady(type, [], ['https://news.example/article']), true);
-  }
-  const runtime = transformVerificationCaseFlowSource('/repo/src/app.js', app);
-  assert.match(runtime, /p_account_type: verificationAccountType/);
-  assert.match(runtime, /supabase\.rpc\('submit_verification_case'/);
-  const errorSource = extract(runtime, 'function verificationSubmissionError(', "window.addEventListener('focus'");
-  const message = runInNewContext(errorSource + '\nverificationSubmissionError;');
-  for (const code of ['VERIFICATION_ARTICLE_REQUIRED', 'VERIFICATION_ARTICLES_REQUIRED']) {
-    assert.equal(message({ message: code }), 'Add at least one independent news or blog article about this entity.');
-  }
-  assert.doesNotMatch(runtime, /window\.location\.assign\(`mailto:team@sautilink/);
+test('individual evidence rules stay intact and every nonindividual type requires an article', async () => {
+  const policy=await read('src/verification-form-policy.js'),form=await read('src/verification-application.js');
+  assert.match(policy,/!individual&&!articles\.length/);assert.match(policy,/Add at least two public evidence links/);
+  assert.match(policy,/p_account_type:kind/);assert.match(form,/submit_verification_application_v2/);
+  assert.doesNotMatch(form,/mailto:/);
 });
 
 test('badge policy definitions sit inside the existing account and identity legal sections', async () => {
@@ -91,37 +78,20 @@ test('badge policy definitions sit inside the existing account and identity lega
   }
 });
 
-test('verification form switches the actual required field when the identity type changes', () => {
-  const nodes = new Map();
-  const byId = (id) => {
-    if (!nodes.has(id)) nodes.set(id, { value: '', dataset: {}, hidden: false, checked: true,
-      setAttribute() {}, setCustomValidity(message) { this.validityMessage = message; } });
-    return nodes.get(id);
-  };
-  const form = byId('verification-request-form');
-  form.checkValidity = () => !byId('verification-articles').required || Boolean(byId('verification-articles').value);
-  const sync = runInNewContext(`${extract(app, 'function syncVerificationRequestState(', 'function openVerificationRequestDialog(')}\nsyncVerificationRequestState;`, {
-    byId, verificationAccountType, verificationEvidenceReady,
-    VERIFICATION_SOCIAL_FIELDS: [['verification-facebook']], verificationSocialHandle: (v) => v || '',
-    verificationArticleLinks: () => byId('verification-articles').value ? [byId('verification-articles').value] : [],
-    verificationArticleLinksValid: (links) => links.every((link) => link.startsWith('https://')),
-  });
-  byId('verification-facebook').value = 'known-account';
-  byId('verification-account-type').value = 'business'; sync();
-  assert.equal(byId('verification-articles').required, true);
-  assert.equal(byId('verification-request-send').disabled, true);
-  byId('verification-articles').value = 'https://news.example/story'; sync();
-  assert.equal(byId('verification-request-send').disabled, false);
-  byId('verification-account-type').value = 'individual'; byId('verification-articles').value = ''; sync();
-  assert.equal(byId('verification-articles').required, false);
-  assert.equal(byId('verification-request-send').disabled, false);
+test('verification form switches the actual required field when the identity type changes', async () => {
+  const form=await read('src/verification-application.js');
+  assert.match(form,/individual=inputs\.type\.value==='individual'/);
+  assert.match(form,/inputs\.articles\.required=!individual/);
+  assert.match(form,/inputs\.address\.required=!individual/);
+  assert.match(form,/photo\.hidden=!individual;selfie\.hidden=!individual/);
+  assert.match(form,/inputs\.type\.addEventListener\('change',\(\)=>setType\(\)\)/);
 });
 
 test('post media runtime admits ten items at 5 MiB/photo and preserves the full gallery count', () => {
   const runtime = transformPostMediaSource('/repo/src/app.js', app);
   assert.match(runtime, /Math\.max\(0, 10 - composerMedia\.length\)/);
   assert.match(runtime, /composerMedia\.length \+ files\.length > 10/);
-  assert.match(runtime, /bucket\.length >= 10/);
+  assert.match(runtime, /window\.SautiLinkPostMedia\.metadata/);
   assert.match(runtime, /image \? 5 \* 1024 \* 1024 : 250 \* 1024 \* 1024/);
 });
 
@@ -168,6 +138,6 @@ test('web Shorts keep creator identity and Follow without app-only Trending rank
   assert.doesNotMatch(shorts, /trending|Trending/);
   assert.match(shorts, /sauti-short-username/);
   assert.match(shorts, /sauti-short-avatar/);
-  assert.match(shorts, /if \(sourceFollow && sourceFollow\.dataset\.following !== 'true'\)/);
+  assert.match(shorts, /if \(!coauthors && sourceFollow && sourceFollow\.dataset\.following !== 'true'\)/);
   assert.match(shorts, /follow\.disabled = sourceFollow\.disabled \|\| following/);
 });

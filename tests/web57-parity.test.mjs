@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAudioClipCache, soundtrackClock } from '../src/audio-clip-cache.js';
-import { homeVideoAspect, trendingFeedEvents } from '../src/home57-chrome.js';
-import { transferVideoPosition } from '../src/shorts57-controls.js';
+import { homeVideoAspect, trendingFeedEvents } from '../src/home-navigation.js';
+import { transferVideoPosition } from '../src/shorts-controls.js';
 import { stickerPreviewText } from '../src/sticker-preview.js';
 import { findCaptionEntities, findProfileBioEntities } from '../src/caption-entities.js';
 import { notificationPostDestination } from '../src/notification-destinations.js';

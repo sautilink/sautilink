@@ -12,22 +12,13 @@ test('clean /menu route uses the authenticated SautiLink app shell', async () =>
 });
 
 test('Menu page mirrors the existing sidebar instead of duplicating menu definitions', async () => {
-  const [html, source] = await Promise.all([
-    read('app/index.html'),
-    read('src/app.js'),
-  ]);
-
-  assert.match(html, /<section class="menu-surface" id="menu-surface" aria-label="Menu" hidden>/);
-  assert.match(html, /<div class="menu-page-shell" id="menu-page-shell" aria-live="polite"><\/div>/);
-  assert.equal((html.match(/id="primary-rail-systems-title"/g) || []).length, 1);
-  assert.equal((html.match(/>Router Setup Gateway<\/span>/g) || []).length, 1);
-  assert.equal((html.match(/>Cloud Engine<\/span>/g) || []).length, 1);
-
-  assert.match(source, /const source = document\.querySelector\('\.primary-rail-inner'\)/);
-  assert.match(source, /const clone = source\.cloneNode\(true\)/);
-  assert.match(source, /namespaceMenuCloneIds\(clone\)/);
-  assert.match(source, /new MutationObserver\(scheduleMenuMirror\)/);
-  assert.match(source, /target\.replaceChildren\(frame\)/);
+  const source=await read('src/member-menu.js');
+  for(const label of ['Account','Discover','Preferences','Support','Legal','Settings','Privacy','Notifications','Live','Saved','Theme','Sign out'])assert.ok(source.includes(label),label);
+  assert.match(source,/profileSummaryCard/);
+  assert.match(source,/memberIcon\('chevron-right'\)/);
+  assert.match(source,/onProfile/);
+  assert.match(source,/onSignOut/);
+  assert.doesNotMatch(source,/primary-rail-inner/);
 });
 
 test('Menu page preserves sidebar actions while keeping /menu as its own member surface', async () => {

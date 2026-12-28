@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const source = fs.readFileSync(new URL('../src/auth-flow-hardening.js', import.meta.url), 'utf8');
-const mobileNav = fs.readFileSync(new URL('../src/mobile-nav-icon-style.js', import.meta.url), 'utf8');
+const mobileNav = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../app/assets/auth-flow-hardening.css', import.meta.url), 'utf8');
 const template = fs.readFileSync(new URL('../supabase/templates/email-change-link.html', import.meta.url), 'utf8');
 

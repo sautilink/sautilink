@@ -71,7 +71,7 @@ test('Important support surfaces expose the official 24/7 WhatsApp channel', () 
   assert.match(read('contact.html'), /\+255 629 145 502/);
   assert.match(read('help.html'), /Live Human Agents/i);
   assert.match(read('app\/index.html'), /WhatsApp Support · 24\/7/);
-  assert.match(read('src\/mobile-more-drawer.js'), /WhatsApp Support · 24\/7/);
+  assert.match(read('src\/member-menu.js'), /WhatsApp Support · 24\/7/);
 });
 
 test('Legacy localized landing pages now point to live account entry', () => {

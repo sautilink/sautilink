@@ -178,11 +178,48 @@ export async function inspectChunkedMp4(bucket, row, parts, inspectMp4) {
 
 export async function assembleMediaChunks(bucket, row, inspectMp4, commit) {
   if (!scoped(row)) fail(400, 'INVALID_CHUNK_UPLOAD', 'This upload does not support parts.');
-  // The lock is never stolen on a timer. A crashed completion requires a new
-  // upload, preventing an older Worker from overwriting a later publication.
+  // A lost ACK or a Worker failure after R2 completion must not strand the
+  // upload. Recover only server-validated, immutable bytes for this exact ID.
+  // Never steal a live assembly lock or overwrite the canonical first writer.
+  async function recover() {
+    const canonical = await bucket.head(row.object_key);
+    const staged = canonical ? null : await bucket.head(assembledKey(row));
+    const object = canonical || staged;
+    const meta = object?.customMetadata;
+    const inspected = { width: Number(meta?.width), height: Number(meta?.height), durationMs: Number(meta?.durationMs) };
+    if (!object) return null;
+    if (object.size !== Number(row.size_bytes) || meta?.ownerId !== row.owner_id || meta?.mediaId !== row.id
+      || meta?.validated !== 'true' || meta?.mediaKind !== 'video'
+      || ![inspected.width, inspected.height, inspected.durationMs].every(n => Number.isSafeInteger(n) && n > 0)
+      || inspected.durationMs > 180_000) {
+      fail(409, 'UPLOAD_ALREADY_STORED', 'This upload needs to be checked before continuing.');
+    }
+    if (!canonical) {
+      const source = await bucket.get(assembledKey(row), { onlyIf: { etagMatches: staged.etag } });
+      if (!source?.body) return null;
+      let stored;
+      try {
+        stored = await bucket.put(row.object_key, source.body, { onlyIf: { etagDoesNotMatch: '*' },
+          httpMetadata: { contentType: row.content_type }, customMetadata: meta });
+      } finally { await source.body.cancel().catch(() => {}); }
+      // A concurrent recovery may win. Re-read and validate its immutable
+      // metadata instead of recording dimensions from our losing candidate.
+      if (!stored) return recover();
+    }
+    if (!await commit(inspected)) fail(503, 'UPLOAD_METADATA_PENDING', 'Finishing your upload. Please wait.');
+    // The original request may still be streaming assembled.mp4. It owns
+    // staging cleanup; recovery leaves it intact for cancel/expiry otherwise.
+    return { id: row.id, width: inspected.width, height: inspected.height, duration_ms: inspected.durationMs };
+  }
+  const recovered = await recover();
+  if (recovered) return recovered;
   const lock = await bucket.put(lockKey(row), '', { onlyIf: { etagDoesNotMatch: '*' } });
-  if (!lock) fail(409, 'UPLOAD_ASSEMBLING', 'This video is already being completed.');
-  let multipart; let completed = false;
+  if (!lock) {
+    const recovered = await recover();
+    if (recovered) return recovered;
+    fail(425, 'UPLOAD_ASSEMBLING', 'Finishing your upload. Please wait.');
+  }
+  let multipart; let completed = false; let recoverable = false;
   try {
     const parts = [];
     for (let part = 1; part <= count(row); part++) {
@@ -211,6 +248,7 @@ export async function assembleMediaChunks(bucket, row, inspectMp4, commit) {
     if (!assembled?.etag || assembled.size !== Number(row.size_bytes)) {
       fail(502, 'UPLOAD_ASSEMBLY_FAILED', 'The video upload could not be completed.');
     }
+    recoverable = true;
     const source = await bucket.get(assembledKey(row), { onlyIf: { etagMatches: assembled.etag } });
     if (!source?.body || source.size !== Number(row.size_bytes)) {
       fail(502, 'UPLOAD_ASSEMBLY_FAILED', 'The video upload could not be completed.');
@@ -226,7 +264,7 @@ export async function assembleMediaChunks(bucket, row, inspectMp4, commit) {
       // A failed metadata ACK/CAS is not ownership of a database deletion.
       // Keep this private pending object's bytes for the existing authorized
       // cancel/expiry cleanup rather than deleting a concurrent publication.
-      fail(409, 'UPLOAD_METADATA_FAILED', 'The upload could not be recorded.');
+      fail(503, 'UPLOAD_METADATA_PENDING', 'Finishing your upload. Please wait.');
     }
     // Retain a tiny permanent completion marker. A second request may have read
     // the pending DB row before this request committed, so deleting the marker
@@ -235,7 +273,9 @@ export async function assembleMediaChunks(bucket, row, inspectMp4, commit) {
     return { id: row.id, width: inspected.width, height: inspected.height, duration_ms: inspected.durationMs };
   } catch (error) {
     if (multipart && !completed) await multipart.abort().catch(() => {});
-    await bucket.delete(assembledKey(row)).catch(() => {});
+    // Retain validated private assembly after a publish/metadata outage so a
+    // retry can finish without retransferring the video or stealing the lock.
+    if (!recoverable || error.code === 'UPLOAD_ALREADY_STORED') await bucket.delete(assembledKey(row)).catch(() => {});
     // No other completion can own this lock while it exists.
     if (!completed) await bucket.delete(lockKey(row)).catch(() => {});
     throw error;

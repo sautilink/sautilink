@@ -76,7 +76,7 @@ test('profile comments request the shared sheet with their actual trigger and re
     preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
   }
   const context = {
-    window: { location: { assign: (path) => destinations.push(path) } },
+    window: { SautiLinkPostMedia: { navigate: path=>destinations.push(path) } },
     document: { dispatchEvent(event) { requests.push(event); if (handled) event.preventDefault(); return !event.defaultPrevented; } },
     CustomEvent, encodeURIComponent,
   };
@@ -108,8 +108,8 @@ test('profile comments request the shared sheet with their actual trigger and re
 });
 
 test('rounded reactions layer is scoped to profile cards with usable touch targets', async () => {
-  const css = await readFile(new URL('../app/assets/profile-activity.css', import.meta.url), 'utf8');
-  assert.match(css, /\.profile-activity-metrics\s*\{[^}]*border-radius: 28px/s);
-  assert.match(css, /\.profile-activity-metric\s*\{[^}]*min-height: 40px/s);
-  assert.match(css, /\.profile-activity-metric\[hidden\] \{ display: none; \}/);
+  const css=await readFile(new URL('../app/assets/member-ui.css',import.meta.url),'utf8');
+  assert.match(css,/\.profile-activity-action\{[^}]*background:transparent/);
+  assert.match(css,/\.profile-activity-action svg\{width:26px;height:26px/);
+  assert.match(source,/toggleProfileActivityMetric/);assert.match(source,/requestId/);
 });

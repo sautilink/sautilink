@@ -18,18 +18,11 @@ test('hidden Messages is prepared before the first navigation without waiting fo
   }
 });
 
-test('all Messages and Rooms presentation is render blocking and final layers follow member styles', () => {
-  const head = html.slice(0, html.indexOf('</head>'));
-  for (const name of ['messages-whatsapp', 'messages-composer', 'messages-header-polish', 'messages-appearance', 'messages-media', 'messages-reply', 'messages-native', 'rooms-chat']) {
-    assert.match(head, new RegExp(`<link[^>]+rel="stylesheet"[^>]+href="/app/assets/${name}\\.css\\?v=`));
-  }
-  assert.ok(head.indexOf('messages-native.css') > head.indexOf('member-ios-surfaces.css'));
-  assert.ok(head.indexOf('rooms-chat.css') > head.indexOf('member-ios-surfaces.css'));
-  let appended = 0;
-  runInNewContext(`${fn('ensureMessagesWhatsAppStyles')}\nensureMessagesWhatsAppStyles();`, {
-    document: { querySelector() { return {}; }, head: { append() { appended++; } } },
-  });
-  assert.equal(appended, 0, 'eager links must not be replaced by later duplicate CSS');
+test('all Messages and Rooms presentation is render blocking and final layers follow member styles', async () => {
+  const html=await read('app/index.html');
+  for(const name of ['messages-whatsapp','messages-reply','messages-appearance','rooms-chat','member-ui'])assert.ok(new RegExp(`<link[^>]+rel="stylesheet"[^>]+href="/app/assets/${name}\\.css`).test(html),name);
+  assert.ok(html.indexOf('/app/assets/rooms-chat.css')<html.indexOf('/app/assets/member-ui.css'));
+  assert.doesNotMatch(html,/member-ios\.css|messages-native\.css/);
 });
 
 test('new chat and Room bundles use fresh scoped URL cache keys in both builds', async () => {

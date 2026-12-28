@@ -7,7 +7,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('Phase 17 adds follow counts and interaction surfaces without redesign', async () => {
   const html = await read('app/index.html');
-  const css = await read('app/assets/app.css');
+  const css = await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n'));
 
   for (const id of [
     'profile-follow-button',

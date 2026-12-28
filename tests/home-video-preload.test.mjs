@@ -1,4 +1,4 @@
-import { homeVideoAspect } from '../src/home57-chrome.js';
+import { homeVideoAspect } from '../src/home-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';

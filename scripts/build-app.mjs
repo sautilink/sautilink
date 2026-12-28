@@ -1,3 +1,4 @@
+import {browserEntrySource} from './browser-entry-source.mjs';
 import { build } from 'esbuild';
 import { transformTotpMfaSource } from './totp-mfa-source-transform.mjs';
 import { readFile } from 'node:fs/promises';
@@ -22,7 +23,6 @@ import { transformRoomOpenPerformanceSource } from './room-open-performance-sour
 import { transformRoomPreviewCoverStabilitySource } from './room-preview-cover-stability-source-transform.mjs';
 import { transformRoomsStartupIsolationSource } from './rooms-startup-isolation-source-transform.mjs';
 import { transformRuntimePerformanceSource } from './runtime-performance-source-transform.mjs';
-import { transformVerificationCaseFlowSource } from './verification-case-flow-source-transform.mjs';
 import { transformVideoPlayerSource } from './video-player-source-transform.mjs';
 import { transformWhatsAppOtpSource } from './whatsapp-otp-source-transform.mjs';
 import { stageStreamHlsRuntime } from './stage-stream-hls-runtime.mjs';
@@ -32,8 +32,6 @@ await stageStreamHlsRuntime(projectRoot);
 const appSourcePath = resolve(projectRoot, 'src/app.js');
 const baseAppSource = transformMessagesReplySource(appSourcePath, transformRoomOpenPerformanceSource(
   appSourcePath,
-  transformVerificationCaseFlowSource(
-    appSourcePath,
     transformAuthSessionStabilitySource(
       appSourcePath,
       transformPostViewMetricsSource(
@@ -71,7 +69,6 @@ const baseAppSource = transformMessagesReplySource(appSourcePath, transformRoomO
         ),
       ),
     ),
-  ),
 ));
 const appSource = transformTotpMfaSource(appSourcePath, transformMemberShareSource(appSourcePath, transformMemberDialogSource(appSourcePath, baseAppSource)));
 
@@ -105,14 +102,7 @@ const roomsStartupIsolationPlugin = {
   },
 };
 
-await build({
-  stdin: {
-    contents: appSource,
-    resolveDir: resolve(projectRoot, 'src'),
-    sourcefile: 'src/app.js',
-    loader: 'js',
-  },
-  inject: [
+const browserControllers = [
     resolve(projectRoot, 'src/language-preference.js'),
     resolve(projectRoot, 'src/post-caption-placement.js'),
     resolve(projectRoot, 'src/member-notices.js'),
@@ -123,7 +113,7 @@ await build({
     resolve(projectRoot, 'src/verified-identity-controls.js'),
     resolve(projectRoot, 'src/profile-activity.js'),
     resolve(projectRoot, 'src/profile-route-states.js'),
-    resolve(projectRoot, 'src/profile-x-ui.js'),
+    resolve(projectRoot, 'src/profile-controls.js'),
     resolve(projectRoot, 'src/professional-profile-category.js'),
     resolve(projectRoot, 'src/profile-media-upload-icons.js'),
     resolve(projectRoot, 'src/home-feed-author-profile-links.js'),
@@ -137,8 +127,8 @@ await build({
     resolve(projectRoot, 'src/rooms-invitations.js'),
     resolve(projectRoot, 'src/rooms-facebook-ui.js'),
     resolve(projectRoot, 'src/rooms-transient-surfaces.js'),
-    resolve(projectRoot, 'src/mobile-nav-icon-style.js'),
-    resolve(projectRoot, 'src/mobile-more-drawer.js'),
+
+
     resolve(projectRoot, 'src/post-media-carousel.js'),
     resolve(projectRoot, 'src/post-view-metrics.js'),
     resolve(projectRoot, 'src/conversation-replies-ui.js'),
@@ -150,7 +140,16 @@ await build({
     resolve(projectRoot, 'src/android-push-notifications.js'),
     resolve(projectRoot, 'src/web-push-notifications.js'),
     resolve(projectRoot, 'src/member-builtin-dialogs.js'),
-  ],
+  ];
+
+await build({
+  stdin: {
+    contents: browserEntrySource(appSource,browserControllers),
+    resolveDir: resolve(projectRoot, 'src'),
+    sourcefile: 'src/app.js',
+    loader: 'js',
+  },
+
   plugins: [profileTabIconsPlugin, roomsStartupIsolationPlugin],
   outfile: resolve(projectRoot, 'app/assets/app.js'),
   bundle: true,
@@ -171,5 +170,5 @@ await build({
   sourcemap: false,
 });
 
-await import('./build-member-icons.mjs');
+// Approved native icon geometry is bundled synchronously in member61-icons.js.
 await import('./build-member-controls.mjs');
