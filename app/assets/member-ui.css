@@ -126,3 +126,5 @@ html:has(.native-story-viewer[open]),body:has(.native-story-viewer[open]){overfl
 
 /* Inline post previews use their shared mute control; full controls belong to Shorts. */
 .sauti-card .sauti-video-chrome,.sauti-card .sauti-video-center-control,.profile-activity-card .sauti-video-chrome,.profile-activity-card .sauti-video-center-control{display:none!important}
+
+.sauti-card .sauti-action-label{display:none}
