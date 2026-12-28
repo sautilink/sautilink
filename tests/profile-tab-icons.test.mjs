@@ -14,9 +14,9 @@ test('Profile activity adds familiar icons to every activity tab and Activity pr
     assert.ok(output.includes(`data-profile-activity-tab-icon="${tab}"`), `missing ${tab} tab icon`);
   }
   assert.match(output, /data-profile-activity-privacy-icon="true"/);
-  assert.match(output, /PROFILE_ACTIVITY_PRIVACY_ICON}Activity privacy/);
-  assert.match(output, /aria-hidden="true"/);
-  assert.match(output, /stroke="currentColor"/);
+  assert.match(output, /PROFILE_ACTIVITY_PRIVACY_ICON}<span class="sr-only">Activity privacy/);
+  assert.match(output, /memberIcon\('shield-check'\)/);
+  assert.match(output, /memberIcon\('repost'\)/);
   assert.match(output, /PROFILE_ACTIVITY_TAB_ICONS\[tab\]/);
 });
 
@@ -26,7 +26,7 @@ test('real profile shell keeps all six feature tabs and accessible labels when i
   const constants = output.slice(output.indexOf('const PROFILE_ACTIVITY_TABS'), output.indexOf('let profileActivityState'));
   const templateStart = output.indexOf('shell.innerHTML = `') + 'shell.innerHTML = '.length;
   const templateEnd = output.indexOf('`;\n  profileCard.insertAdjacentElement', templateStart) + 1;
-  const html = runInNewContext(`${constants}\n(${output.slice(templateStart, templateEnd)})`);
+  const html = runInNewContext(`${constants}\n(${output.slice(templateStart, templateEnd)})`, {memberIcon: () => ({outerHTML: '<svg aria-hidden="true"></svg>'})});
   const tabs = [...html.matchAll(/<button class="profile-activity-tab"([^>]+)>([\s\S]*?)<\/button>/g)];
   assert.deepEqual(tabs.map(([, attrs]) => attrs.match(/data-profile-activity-tab="([^"]+)"/)[1]), ['posts', 'reposts', 'replies', 'likes', 'saves', 'hashtags']);
   for (const [, attrs, contents] of tabs) {

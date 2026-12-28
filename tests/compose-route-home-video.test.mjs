@@ -101,7 +101,7 @@ test('single-post playback keeps background, dialog, signed-out and inactive-sur
     (state) => { state.streamSurface.hidden = true; },
     (state) => state.bodyClasses.add('profile-editor-open'),
     (state) => state.rootClasses.add('sauti-short-videos-open'),
-    (state) => { state.location.search = ''; }, // The comments route is a different surface.
+    (state) => { state.location.search = '?view=comments'; }, // The comments route is a different surface.
     (state) => { state.location.pathname = '/post/not-a-post-id'; },
     (state) => { state.location.pathname = `/post/${postId}/extra`; },
     (state) => { state.location.pathname = '/messages'; },
@@ -266,4 +266,15 @@ test('direct /compose request serves the app shell and the route survives a relo
   assert.match(redirects, /\/compose \/app\/ 200/);
   assert.match(app, /openSautiComposer\(\{ focus: false \}\)/);
   assert.match(app, /window\.history\.back\(\)/);
+});
+
+
+test('direct canonical Post URLs open the retained Post surface while explicit comments and legacy links stay distinct', () => {
+  const code = app.slice(app.indexOf('function readConversationRoute('), app.indexOf('function threadDraftKey('));
+  const id='26d6b92d-3714-4e1a-9781-310e77055b5f';
+  for(const [path,query,want] of [[`/post/${id}`,'',true],[`/post/${id}`,'?view=comments',false],[`/app/sauti/${id}`,'',false],[`/app/sauti/${id}`,'?view=post',true]]){
+    const context={URL,window:{location:{pathname:path,href:`https://sautilink.com${path}${query}`}}};
+    runInNewContext(`${code};this.route=readConversationRoute();`,context);
+    assert.equal(context.route.invalid,false);assert.equal(context.route.postId,id);assert.equal(context.route.viewPost,want);
+  }
 });

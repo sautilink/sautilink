@@ -740,7 +740,7 @@ function showSignedOut(mode = 'login') {
 }
 
 function avatarLetter(value) {
-  return String(value || 'S').trim().charAt(0).toUpperCase() || 'S';
+  return Array.from(String(value || 'S').trim())[0]?.toUpperCase() || 'S';
 }
 
 function profileAvatarUrl(profile) {
@@ -3843,7 +3843,7 @@ function updateComposerState({ persist = true } = {}) {
   const mentionedReady = replies.value !== 'mentioned' || composerHasMention(textarea.value);
 
   count.textContent = `${textarea.value.length} / ${POST_BODY_LIMIT}`;
-  submit.textContent = navigator.onLine ? 'Post' : 'Save draft';
+  submit.replaceChildren(memberIcon('send'), Object.assign(document.createElement('span'), {textContent: navigator.onLine ? 'Publish' : 'Save draft'}));
   submit.disabled = textarea.disabled || !hasContent || textarea.value.length > POST_BODY_LIMIT || !mentionedReady || (hasMedia && !mediaReady);
   saveDraft.disabled = textarea.disabled || !hasContent || (hasMedia && !mediaDraftReady);
   if (byId('sauti-media-add')) byId('sauti-media-add').disabled = textarea.disabled || composerMedia.length >= 4;
@@ -6798,7 +6798,8 @@ function readConversationRoute(pathname = window.location.pathname) {
       ? {
         invalid: false,
         postId,
-        viewPost: new URL(window.location.href).searchParams.get('view') === 'post',
+        viewPost: new URL(window.location.href).searchParams.get('view') === 'post'
+          || (pathname.startsWith('/post/') && new URL(window.location.href).searchParams.get('view') !== 'comments'),
         fromNotification: new URL(window.location.href).searchParams.get('from') === 'notification',
       }
       : { invalid: true, postId: '' };

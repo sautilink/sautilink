@@ -84,7 +84,7 @@ test('Room creation exposes discovery, privacy and permission choices', async ()
   assert.match(rooms, /Room usernames use 3–50 lowercase letters/);
 });
 
-test('Composer keeps familiar Create Post and Post language', async () => {
+test('Composer keeps native Create Post and Publish language', async () => {
   const html = await read('app/index.html');
   const source = await read('src/app.js');
   const preview = await read('preview-src/app-shell/App.jsx');
@@ -94,5 +94,6 @@ test('Composer keeps familiar Create Post and Post language', async () => {
   assert.doesNotMatch(html, /Share a Sauti/);
   assert.doesNotMatch(source, /Share a Sauti/);
   assert.doesNotMatch(preview, /Share a Sauti/);
-  assert.match(source, /navigator\.onLine \? 'Post' : 'Save draft'/);
+  assert.match(source, /navigator\.onLine \? 'Publish' : 'Save draft'/);
+  assert.match(source, /submit\.replaceChildren\(memberIcon\('send'\)/);
 });
