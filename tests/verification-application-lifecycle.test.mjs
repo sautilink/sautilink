@@ -5,7 +5,7 @@ import { transformVerificationCaseFlowSource } from '../scripts/verification-cas
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('verification UI locks rejected reapplications for the server-provided 30-day cooldown', async () => {
+test('web verification remains app-only while retaining server cooldown feedback', async () => {
   const source = await read('src/app.js');
   const transformed = transformVerificationCaseFlowSource('src/app.js', source);
 
@@ -13,7 +13,7 @@ test('verification UI locks rejected reapplications for the server-provided 30-d
   assert.match(transformed, /cooldown_days_remaining/);
   assert.match(transformed, /can_reapply/);
   assert.match(transformed, /verificationReapplyLocked/);
-  assert.match(transformed, /Reapply in/);
+  assert.match(transformed, /Verification in the app/);
   assert.match(transformed, /30-day reapplication period/);
   assert.match(await read('src/verification-application.js'), /VERIFICATION_REAPPLY_COOLDOWN/);
 });
@@ -56,11 +56,9 @@ test('public verification ownership URL has a real explanatory page', async () =
   assert.match(page, /<link rel="canonical" href="https:\/\/sautilink\.com\/verify">/);
   assert.match(page, /<title>How to Get Verified on SautiLink — Verification<\/title>/);
   assert.match(page, /How to get <span>verified on SautiLink\.<\/span>/);
-  const settingsLinks = [...page.matchAll(/<a\b[^>]*\bhref="\/settings"[^>]*>([\s\S]*?)<\/a>/g)];
-  assert.ok(settingsLinks.some(([, contents]) => contents
-    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, '')
-    .replace(/<[^>]*>/g, '')
-    .trim() === 'Request verification'), 'The Request verification link must still target exactly /settings');
+  assert.match(page, /href="https:\/\/app\.sautilink\.com\/"/);
+  assert.match(page, /28 December 2026/);
+  assert.doesNotMatch(page, /href="\/settings"/);
   assert.match(page, /Settings → Account → Verification/);
   assert.match(page, /public ownership signal/i);
   assert.match(page, /sautilink\.com\/verify/);

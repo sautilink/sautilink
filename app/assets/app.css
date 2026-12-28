@@ -283,18 +283,6 @@ body:has(#notifications-surface:not([hidden])) .notifications-mark-all:focus-vis
   text-underline-offset: 3px;
 }
 .notifications-list { border-top: 0; }
-.notification-item { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; width: 100%; padding: 17px 20px; border: 0; border-bottom: 1px solid var(--app-line); background: #07101f; color: inherit; text-align: left; cursor: pointer; }
-.notification-item:hover { background: #091526; }
-.notification-item.unread { background: linear-gradient(90deg, rgba(37, 99, 235, .12), #07101f 58%); }
-.notification-item.unread:hover { background: linear-gradient(90deg, rgba(37, 99, 235, .17), #091526 58%); }
-.notification-avatar { display: grid; width: 44px; height: 44px; place-items: center; overflow: hidden; border: 1px solid #315884; border-radius: 50%; background: radial-gradient(circle at 35% 25%, #60a5fa, #1d4ed8 55%, #172554); color: #fff; font-size: 14px; font-weight: 850; }
-.notification-copy { min-width: 0; }
-.notification-copy p { margin: 2px 0 0; color: #c8d6e6; font-size: 12px; line-height: 1.55; }
-.notification-copy strong { color: #f1f5f9; }
-.notification-copy { --verification-badge-size: clamp(13px, 1.2em, 15px); }
-.notification-copy .verified-name { display: inline-flex; font-size: 12px; vertical-align: baseline; }
-.notification-meta { display: flex; align-items: center; gap: 8px; margin-top: 7px; color: #70859f; font-size: 9px; }
-.notification-unread-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--app-accent); }
 .mobile-notification-badge { position: absolute; top: 8px; right: calc(50% - 19px); display: grid; min-width: 17px; height: 17px; place-items: center; padding: 0 4px; border-radius: 999px; background: #dbeafe; color: #07101f; font-size: 8px; font-weight: 850; }
 .mobile-notification-badge[hidden] { display: none; }
 
@@ -768,17 +756,6 @@ body:has(#notifications-surface:not([hidden])) .notifications-mark-all:focus-vis
 }
 
 /* Phase 22 — Circle notifications + owner member management */
-.notification-item[data-circle-slug] {
-  position: relative;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-}
-.notification-item[data-circle-slug]::after {
-  align-self: center;
-  color: #60748d;
-  content: "›";
-  font-size: 18px;
-  font-weight: 500;
-}
 .circle-members {
   margin-top: 16px;
   overflow: hidden;
@@ -2867,14 +2844,12 @@ body:not(.auth-entry) {
   color: var(--app-text);
 }
 
-.notification-item,
 .discover-profile-row,
 .saved-row {
   border-color: var(--app-line);
   background: var(--app-panel);
 }
 
-.notification-item:hover,
 .discover-profile-row:hover,
 .saved-row:hover {
   background: var(--app-panel-soft);
@@ -2890,10 +2865,6 @@ body:not(.auth-entry) select {
 
 :root[data-theme="light"] .app-brand img {
   filter: none;
-}
-
-:root[data-theme="light"] .notification-item.unread {
-  background: #fff3f5;
 }
 
 :root[data-theme="light"] .verification-info-dialog {
@@ -2941,7 +2912,6 @@ body:not(.auth-entry) select {
 :root[data-theme="light"] .profile-discoverability strong,
 :root[data-theme="light"] .profile-media-heading strong,
 :root[data-theme="light"] .profile-media-control > div strong,
-:root[data-theme="light"] .notification-copy .verified-name,
 :root[data-theme="light"] .message-inbox-top .verified-name,
 :root[data-theme="light"] .message-thread-person strong,
 :root[data-theme="light"] .circle-card h3,
@@ -2974,8 +2944,6 @@ body:not(.auth-entry) select {
 }
 
 :root[data-theme="light"] .profile-media-control > div small,
-:root[data-theme="light"] .notification-copy p,
-:root[data-theme="light"] .notification-meta,
 :root[data-theme="light"] .circle-card-slug,
 :root[data-theme="light"] .circle-card-description,
 :root[data-theme="light"] .circle-card-meta,

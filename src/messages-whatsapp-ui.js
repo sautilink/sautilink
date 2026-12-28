@@ -487,6 +487,9 @@ function buildMessagesWhatsAppShell() {
 
   const searchInput = document.getElementById('messages-search');
   if (searchInput) searchInput.placeholder = 'Search conversations';
+  search.prepend(memberIcon('search'));
+  search.setAttribute('aria-label', 'Search conversations');
+  searchInput?.setAttribute('aria-label', 'Search conversations');
 
   const toolbarActions = document.createElement('div');
   toolbarActions.className = 'messages-wa-toolbar-actions';

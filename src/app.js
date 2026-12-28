@@ -21,7 +21,7 @@ import {installAnnouncements} from './announcements-client.js';
 import {installPlatformAnalytics} from './platform-analytics-client.js';
 import {COLLABORATION_POST_SELECT,collaborationIdentityNode,collaborationControl} from './post-collaboration-identity.js';
 import { mountInlineVerificationSvg, refreshClonedVerificationSvgs } from './verification-inline-svg.js';
-import {createVerificationApplication} from './verification-application.js';
+import {openAppOnlyFeature} from './app-only-features.js';
 import { preparePostComposerFiles } from './composer-formats.js';
 import { uploadPostMedia } from './post-media-upload.js';
 import { runMediaPreviewRequest, readMediaPreviewBlob, mediaPreviewPriority } from './media-preview-queue.js';
@@ -1747,7 +1747,6 @@ function renderVerificationCaseStatus(profile = currentMember, caseValue = curre
   const latestCase = normalizedVerificationCase(caseValue);
   // A past approval cannot restore a checkmark or prevent a new application.
   const caseItem = !verified && latestCase?.status === 'approved' ? null : latestCase;
-  const cooldownLocked = verificationReapplyLocked(caseItem);
   status.textContent = verified ? 'Verified' : verificationCaseStatusCopy(caseItem);
   status.classList.toggle('verified', verified);
   badge.hidden = !verified;
@@ -1763,28 +1762,9 @@ function renderVerificationCaseStatus(profile = currentMember, caseValue = curre
     return;
   }
 
-  if (caseItem?.status === 'submitted' || caseItem?.status === 'reviewing') {
-    request.hidden = true;
-  } else {
-    request.hidden = false;
-    if (cooldownLocked) {
-      const days = Number(caseItem?.cooldown_days_remaining || 0);
-      const availableDate = verificationReapplyDate(caseItem);
-      request.textContent = days > 0
-        ? 'Reapply in ' + days + ' day' + (days === 1 ? '' : 's')
-        : 'Reapplication locked';
-      request.disabled = true;
-      request.setAttribute('aria-disabled', 'true');
-      if (availableDate) request.title = 'You can request verification again on ' + availableDate;
-    } else {
-      request.textContent = caseItem?.status === 'action_required'
-        ? 'Update verification request'
-        : caseItem?.status === 'rejected'
-          ? 'Request verification again'
-          : 'Request verification';
-    }
-  }
-  note.textContent = verificationCaseNote(caseItem);
+  request.hidden = false;
+  request.textContent = 'Verification in the app';
+  note.textContent = 'Since 28 December 2026, verification applications are available only in the official SautiLink app. ' + (caseItem ? verificationCaseNote(caseItem) : 'Download the app to apply.');
 }
 
 async function refreshVerifiedProfileFromCase(caseItem, { requestId = verificationCaseRequest, memberId = currentMemberId, removalEpoch = verificationRemovalEpoch } = {}) {
@@ -1828,8 +1808,8 @@ async function loadVerificationCaseStatus(profile = currentMember) {
 }
 
 
-let verificationApplication=null;
-function openVerificationRequestDialog(){if(verificationReapplyLocked(currentVerificationCase)){renderVerificationCaseStatus();return;}void verificationApplication?.open();}
+
+function openVerificationRequestDialog(){openAppOnlyFeature('Verification');}
 
 function settingsPanel(section) {
   const panels=[...document.querySelectorAll('[data-settings-panel]')];
@@ -1887,7 +1867,7 @@ function renderGlobalDmPeerActivity() {
     activity.hidden = false;
     activity.dataset.state = 'online';
   } else if (dmPeerActivityRecent) {
-    activity.textContent = dmPeerLastSeen ? `Last seen ${new Date(dmPeerLastSeen).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Offline';
+    activity.textContent = dmPeerLastSeen ? `Last seen ${new Date(dmPeerLastSeen).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}` : 'Offline';
     activity.hidden = false;
     activity.dataset.state = 'recent';
   } else {
@@ -2219,7 +2199,7 @@ function renderDmTimeline(feed, messages) {
     dayKey: dmCalendarKey,
     dayLabel: dmDayLabel,
     formatTime: (value) => Number.isNaN(new Date(value).getTime()) ? null
-      : new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(value)),
+      : new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)),
     contextKey: `${currentMemberId}:${activeConversation?.peer?.display_name || activeConversation?.peer?.username || ''}`,
   });
 }
@@ -8745,7 +8725,7 @@ async function loadCircleStream(circleId, { older = false, quiet = false, reveal
       card.classList.toggle('room-message-own', item.post.author_id === currentMemberId);
       const when = card.querySelector('time');
       if (when && Number.isFinite(Date.parse(when.dateTime))) {
-        when.textContent = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(when.dateTime));
+        when.textContent = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(when.dateTime));
       }
       const previous = roomTimelineRows.get(item.post.id);
       if (previous) previous.card.replaceWith(card);
@@ -9202,6 +9182,8 @@ function renderMenuPage() {
 let homeReturnScrollY=0;
 function setMemberNavigation(name) {
   const returningHome=name==='stream'&&streamSurface.hidden;
+  const listSurface = ({notifications:notificationsSurface,messages:messagesSurface,settings:settingsSurface,menu:menuSurface,discover:discoverSurface,saved:savedSurface,appeals:appealsSurface,moderation:moderationSurface,circles:circlesSurface})[name];
+  const enteringList = listSurface?.hidden === true;
   if(name!=='stream'&&!streamSurface.hidden)homeReturnScrollY=Number(window.scrollY)||0;
   if (name !== 'stream' && !streamSurface.hidden) {
     memberSurfaceRetention.left('stream', currentMemberId, activeHomeFeed);
@@ -9259,6 +9241,7 @@ function setMemberNavigation(name) {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
+  if (enteringList) {window.scrollTo({top:0,behavior:'instant'});window.requestAnimationFrame?.(()=>{if(!listSurface.hidden)window.scrollTo({top:0,behavior:'instant'});});}
   syncHomeFeedVideoPlayback();
   if(returningHome&&memberSurfaceRetention.owns('stream',currentMemberId,activeHomeFeed)){const owner=currentMemberId;window.requestAnimationFrame?.(()=>{if(owner===currentMemberId&&!streamSurface.hidden)window.scrollTo({top:homeReturnScrollY,behavior:'instant'});});}
 }
@@ -9907,8 +9890,8 @@ document.querySelectorAll('[data-member-view]').forEach((button) => {
 
 document.addEventListener('click', (event) => {
   if (!currentMember) return;
-  if (event.target.closest('[data-marketplace-preview]')) byId('marketplace-preview')?.showModal();
-  if (event.target.closest('[data-live-preview]')) showToast('Live · Coming soon');
+  if (event.target.closest('[data-marketplace-preview]')) openAppOnlyFeature('Marketplace');
+  if (event.target.closest('[data-live-preview]')) openAppOnlyFeature('Live');
 });
 
 document.querySelector('[data-mobile-shorts]')?.addEventListener('click', () => {
@@ -11890,8 +11873,7 @@ memberStories=installMemberStories({client:supabase,owner:()=>currentMemberId,pr
  follow:username=>socialMutation('/api/social/follow/'+encodeURIComponent(username),{method:'POST'}),
  isFollowing:async id=>{const result=await supabase.from('social_follows').select('followed_id').eq('follower_id',currentMemberId).eq('followed_id',id).maybeSingle();if(result.error)throw result.error;return !!result.data;},
  reply:async (peerId,body)=>{const memberId=currentMemberId;const opened=await supabase.rpc('open_dm_conversation_phase23',{p_peer_id:peerId});if(opened.error||!opened.data||memberId!==currentMemberId)throw Error('This conversation is unavailable.');const result=await supabase.from('dm_messages').insert({conversation_id:opened.data,sender_id:memberId,body});if(result.error)throw Error('Your reply could not be sent. Please try again.');}});
-verificationApplication=createVerificationApplication({client:supabase,owner:()=>currentMemberId,profile:()=>currentMember,email:()=>currentAccountEmail,
- editProfile:()=>{showMemberSurface('profile');openProfileEditor();},home:()=>showMemberSurface('stream')});
+
 collaborationComposer=createCollaborationComposer({client:supabase,owner:()=>currentMemberId,avatar:renderProfileAvatar,
  badge:p=>createVerificationBadge(verificationBadgeLabel(p.verification_badge_type),p.verification_badge_type)});
 document.addEventListener('sautilink:profile-save', event => {

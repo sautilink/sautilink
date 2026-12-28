@@ -41,7 +41,16 @@ function syncProfileActivityPresentation() {
   if (privacy && !owner && !privacy.hidden) privacy.hidden = true;
 }
 
+function placeProfileActionsBelowDetails() {
+  const main = document.querySelector('#profile-card .profile-main');
+  const actions = main?.querySelector('.profile-actions');
+  if (actions && actions.parentElement !== main) main.append(actions);
+  const owner = document.getElementById('profile-owner-dashboard-actions');
+  if (owner && main && owner.parentElement !== main) main.append(owner);
+}
+
 function enforceProfilePresentation() {
+  placeProfileActionsBelowDetails();
   placeProfileStatsBeforeBio();
   hideProfileSettingsShortcut();
   syncProfileVisibilityPresentation();

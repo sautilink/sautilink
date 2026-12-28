@@ -119,11 +119,10 @@ function ensureProfileActivityShell() {
   shell.setAttribute('aria-label', 'Profile activity');
   shell.hidden = true;
   shell.innerHTML = `
-    <div class="profile-activity-heading"><h3>${memberIcon("analytics-0-1").outerHTML}Profile activity</h3>
     <div class="profile-activity-tools" id="profile-activity-tools" hidden>
       <span class="profile-activity-status" id="profile-activity-status" role="status" aria-live="polite"></span>
       <button class="profile-activity-privacy-toggle" id="profile-activity-privacy-toggle" type="button" aria-expanded="false">Activity privacy</button>
-    </div></div>
+    </div>
     <section class="profile-activity-privacy" id="profile-activity-privacy" aria-labelledby="profile-activity-privacy-title" hidden>
       <div class="profile-activity-privacy-heading">
         <h3 id="profile-activity-privacy-title">Activity privacy</h3>

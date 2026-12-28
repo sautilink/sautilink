@@ -53,13 +53,15 @@ export function insertStickerToken(textarea,token){
  return true;
 }
 
-export function trustedStickerAsset(sticker,base="https://stickers.sautilink.com"){
+export function trustedStickerAsset(sticker,base="https://stickers.sautilink.com",prefix=""){
  if(!sticker||!STICKER_ID.test(String(sticker.id||"")))return null;
  let u;
  try{u=new URL(String(sticker.asset_url||""));}catch{return null;}
  if(u.origin!==new URL(base).origin || u.search || u.hash)return null;
- if(sticker.format==="lottie"&&new RegExp("^/assets/vector/"+sticker.id+"\\.json$").test(u.pathname))return u.href;
- if(sticker.format==="webp"&&/^\/assets\/[a-z0-9/_-]+\.webp$/.test(u.pathname))return u.href;
- if(sticker.format==="svg"&&new RegExp("^/assets/original/"+sticker.id+"\\.svg$").test(u.pathname))return u.href;
+ if(prefix && (!/^\/app\/assets\/stickers$/.test(prefix)||!u.pathname.startsWith(prefix+'/assets/')))return null;
+ const pathname=prefix?u.pathname.slice(prefix.length):u.pathname;
+ if(sticker.format==="lottie"&&new RegExp("^/assets/vector/"+sticker.id+"\\.json$").test(pathname))return u.href;
+ if(sticker.format==="webp"&&/^\/assets\/[a-z0-9/_-]+\.webp$/.test(pathname))return u.href;
+ if(sticker.format==="svg"&&new RegExp("^/assets/original/"+sticker.id+"\\.svg$").test(pathname))return u.href;
  return null;
 }

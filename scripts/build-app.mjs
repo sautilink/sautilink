@@ -1,3 +1,4 @@
+import {stageStickerAssets} from './stage-sticker-assets.mjs';
 import {browserEntrySource} from './browser-entry-source.mjs';
 import { build } from 'esbuild';
 import { transformTotpMfaSource } from './totp-mfa-source-transform.mjs';
@@ -28,6 +29,7 @@ import { transformWhatsAppOtpSource } from './whatsapp-otp-source-transform.mjs'
 import { stageStreamHlsRuntime } from './stage-stream-hls-runtime.mjs';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+await stageStickerAssets(projectRoot);
 await stageStreamHlsRuntime(projectRoot);
 const appSourcePath = resolve(projectRoot, 'src/app.js');
 const baseAppSource = transformMessagesReplySource(appSourcePath, transformRoomOpenPerformanceSource(

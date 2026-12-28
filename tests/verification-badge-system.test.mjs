@@ -60,8 +60,8 @@ test('verification badge spacing and artwork follow the active theme', () => {
 });
 
 test('light theme keeps identity and content text readable across social surfaces', async () => {
-  assert.match(css,/:root\{[^}]*--native-bg:#fff;[^}]*--native-ink:#1c1c1e/);
-  assert.match(css,/html\[data-theme=dark\]\{[^}]*--native-bg:#111214;[^}]*--native-ink:#f5f5f7/);
+  assert.match(css,/:root\{[^}]*--native-bg:#fff;[^}]*--native-ink:#000/);
+  assert.match(css,/html\[data-theme=dark\]\{[^}]*--native-bg:#111214;[^}]*--native-ink:#fff/);
   assert.match(css,/#member-view\{[^}]*color:var\(--native-ink\)/);
   assert.match(css,/\.notification-copy\{font-size:13px/);
 });

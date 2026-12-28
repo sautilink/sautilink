@@ -141,9 +141,7 @@ function ensureOwnerActions() {
     dashboard.prepend(icon(['M4 19V10', 'M10 19V5', 'M16 19v-7', 'M22 19V8']));
     dashboard.addEventListener('click', () => void openDashboard());
 
-    const activity = byId('profile-activity-shell');
-    if (activity?.parentNode === card.parentNode) card.parentNode.insertBefore(row, activity);
-    else card.insertAdjacentElement('afterend', row);
+    (card.querySelector('.profile-main') || card).append(row);
     row.append(edit, dashboard);
   } else if (!row.contains(edit)) {
     row.prepend(edit);

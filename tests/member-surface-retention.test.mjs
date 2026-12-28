@@ -68,7 +68,7 @@ function context(extra = {}) {
     createSautiCard: (row) => ({id:row.post.id,dataset:{postId:row.post.id,contentSignature:postCardContentKey(row)},querySelector:()=>null,remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(n=>n!==this);},get nextElementSibling(){const a=this.parentNode?.children||[];return a[a.indexOf(this)+1]||null;}}),hydrateDirectPosts:async rows=>rows.map(post=>({post})),
     syncNotificationBadges() {}, syncMessageBadges() {}, messageBadgesEnabled: () => true,
     window: { location: { href: 'https://sautilink.com/home', pathname: '/home', search: '' },
-      history: { pushState() {} }, dispatchEvent() {} }, URL, Event,
+      history: { pushState() {} }, dispatchEvent() {}, scrollTo({top}){this.scrollY=top;}, requestAnimationFrame(run){run();} }, URL, Event,
     ...extra,
   });
 }
@@ -317,4 +317,11 @@ test('explicit Home refresh still performs the normal fresh query even inside th
   assert.equal(h.byId('stream-feed').childElementCount, 1, 'the old feed stays mounted while revalidating');
   waiting.resolve({ data: [] }); await pending;
   assert.equal(commits, 1);
+});
+
+test('new list destinations start at the top without losing the retained Home anchor',()=>{
+ const h=navigationContext();h.window.scrollY=470;h.memberSurfaceRetention.completed('stream','owner','for-you');
+ vm.runInContext(block(raw,'function setMemberNavigation(','function memberProfilePath('),h);
+ vm.runInContext("setMemberNavigation('notifications')",h);assert.equal(h.window.scrollY,0);
+ vm.runInContext("setMemberNavigation('stream')",h);assert.equal(h.window.scrollY,470);
 });
