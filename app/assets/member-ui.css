@@ -330,3 +330,5 @@ body:not(.auth-entry):has(#member-view:not([hidden])) #profile-editor:not([hidde
 #profile-editor .professional-category-current{display:block;color:var(--native-muted);font:13px/19px Inter,sans-serif;margin:3px 0 0}
 
 #profile-editor .profile-media-control>.profile-media-action{grid-column:3;grid-row:1}#profile-editor .profile-media-control>.profile-media-remove{grid-column:4;grid-row:1}
+
+#discover-surface .discover-profile-heading>.verified-name{font:600 14px/20px Inter,sans-serif;color:var(--native-ink)}#discover-surface .discover-profile-heading>.verified-name .verification-badge{font-size:13px;width:13px;height:13px;flex:0 0 13px}
