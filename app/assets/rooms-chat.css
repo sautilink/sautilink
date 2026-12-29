@@ -104,3 +104,12 @@ html[data-theme=dark] #circle-stream-feed{background:radial-gradient(circle,#fff
 #circles-surface .room-chat-message-menu-panel>.sauti-card-meta{display:block;padding:0;margin:0}
 #circles-surface .room-chat-message-menu-panel .sauti-card-context{display:none}
 #circles-surface .room-chat-message-menu-panel .sauti-report{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:8px;border:0;background:transparent;color:var(--room-text);font:13px/18px Inter,sans-serif}
+
+#circles-surface .verification-badge svg{width:100%;height:100%;stroke:none}
+
+#circles-surface .circle-member-row{flex-wrap:nowrap;gap:12px;padding:10px 0;border:0;min-height:62px}
+#circles-surface .circle-member-person{color:var(--room-text);text-decoration:none}
+#circles-surface .circle-member-person strong,#circles-surface .circle-member-person .inline-verified-name{font:600 14px/20px Inter,sans-serif;color:var(--room-text)}
+#circles-surface .circle-member-person small{font:12px/17px Inter,sans-serif;color:var(--room-muted)}
+#circles-surface .circle-member-role{display:inline;min-width:0;border:0;border-radius:0;margin:0;padding:0;background:none;color:inherit;font:inherit}
+#circles-surface .room-member-avatar{position:relative;display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;overflow:hidden;border-radius:50%;background:var(--room-input);color:var(--room-muted);text-decoration:none;font:600 14px Inter,sans-serif}

@@ -8381,7 +8381,7 @@ async function loadCircleMembers(circleId) {
   const ids = members.map((row) => row.member_id);
   const { data: profileRows } = await supabase
     .from('social_profiles')
-    .select('id, username, display_name, is_verified, verification_badge_type')
+    .select('id, username, display_name, avatar_key, is_verified, verification_badge_type')
     .in('id', ids);
   if (activeCircle !== context || currentMemberId !== memberId) return;
   const profileMap = new Map((profileRows || []).map((profile) => [profile.id, profile]));
@@ -8392,7 +8392,8 @@ async function loadCircleMembers(circleId) {
     row.className = 'circle-member-row';
     row.dataset.memberId = membership.member_id;
 
-    const person = document.createElement('span');
+    const person = document.createElement('a');
+    if (profile?.username) person.href = memberProfilePath(profile.username);
     person.className = 'circle-member-person';
     const strong = document.createElement('strong');
     setInlineVerifiedName(
@@ -8410,7 +8411,12 @@ async function loadCircleMembers(circleId) {
     role.className = `circle-member-role ${membership.member_role}`;
     role.textContent = ({ owner: 'Owner', admin: 'Admin', moderator: 'Moderator' })[membership.member_role] || 'Member';
 
-    row.append(person, role);
+    small.append(document.createTextNode(' · '), role);
+    const avatar = document.createElement('a'); avatar.className = 'room-member-avatar';
+    if(profile?.username) avatar.href = memberProfilePath(profile.username);
+    renderProfileAvatar(avatar, profile, profile?.display_name || profile?.username || 'SautiLink member');
+    avatar.removeAttribute('aria-hidden'); avatar.setAttribute('aria-label', `Open ${profile?.display_name || profile?.username || 'member'}'s profile`);
+    row.append(avatar, person);
 
     if (context.circle.owner_id === memberId && membership.member_role !== 'owner') {
       const remove = document.createElement('button');
