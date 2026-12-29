@@ -22,7 +22,8 @@ function draw(node,inherited={}){
 export function memberIcon(name,{filled=false}={}){
  const menuPaths = {
   'sticker-face':'M8 9h.01M16 9h.01M8 14c2 3 6 3 8 0',
-  'send-up':'M12 20V4m-6 6 6-6 6 6',
+  'sticker-sheet':'M12.72 21.84H7.2Q1.92 21.84 1.92 16.56V7.44Q1.92 2.16 7.2 2.16H16.56Q21.84 2.16 21.84 7.44V12.72Q21.84 18.24 12.72 21.84L13.68 15.6Q14.16 13.68 16.32 13.68L21.84 12.72',
+ 'send-up':'M12 20V4m-6 6 6-6 6 6',
   tune:'M4 6h3m4 0h9M4 12h9m4 0h3M4 18h3m4 0h9M7 3v6m10 0v6M7 15v6',
   captions:'M4 5h16v14H4zM10 10H8v4h2m6-4h-2v4h2',
   'post-view':'M4 4h16v16H4zM15 4v16M7 8h5M7 12h5',

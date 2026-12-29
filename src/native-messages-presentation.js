@@ -10,7 +10,7 @@ export function installNativeDmComposer(form){
   const editor=form.querySelector('.sl-sticker-draft-editor'),sticker=form.querySelector('.sl-sticker-open');
   if(input.parentElement!==field)field.prepend(input);
   if(editor&&editor.parentElement!==field)field.insertBefore(editor,input);
-  if(sticker){if(!sticker.querySelector('svg'))sticker.replaceChildren(memberIcon('sticker-face'));if(sticker.parentElement!==field)field.append(sticker);}
+  if(sticker){if(sticker.dataset.nativeDmGlyph!=='sheet'){sticker.replaceChildren(memberIcon('sticker-sheet'));sticker.dataset.nativeDmGlyph='sheet';}if(sticker.parentElement!==field)field.append(sticker);}
   const attach=form.querySelector('#message-attachment-button'),voice=form.querySelector('#message-voice-button');
   if(attach&&!attach.dataset.nativeGlyph){attach.replaceChildren(memberIcon('add-0-1'));attach.dataset.nativeGlyph='true';}
   let camera=row.querySelector('.native-dm-camera');
