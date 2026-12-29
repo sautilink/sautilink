@@ -249,7 +249,7 @@ body:has(#discover-surface:not([hidden])) .stream-column>.stream-header{display:
 #discover-surface .discover-profile-actions{gap:8px;margin-top:5px}
 #discover-surface .discover-profile-actions :is(a,button){display:inline-flex;justify-content:center;align-items:center;min-height:30px;height:30px;min-width:96px;padding:0 12px;border:0;border-radius:9px;background:var(--native-blue);color:#fff;font:500 12px/18px Inter,sans-serif;text-decoration:none;box-shadow:none}
 /* Audio picker and trim editor retain the existing licensed library controls. */
-.music-dialog{display:none;width:min(500px,calc(100vw - 16px));max-height:90dvh;margin:auto auto 8px;padding:16px;border-radius:26px;color:var(--native-ink)}
+.music-dialog{display:none;width:min(500px,calc(100vw - 16px));height:min(600px,90dvh);max-height:90dvh;margin:auto auto 8px;padding:16px;border-radius:26px;color:var(--native-ink)}
 .music-dialog[open]{display:flex;flex-direction:column;gap:10px}
 .music-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
 .music-dialog h2{margin:0;font:900 24px/30px 'SF Pro Header',Inter,sans-serif;color:inherit}
@@ -330,3 +330,7 @@ body:not(.auth-entry):has(#member-view:not([hidden])) #profile-editor:not([hidde
 #profile-editor .professional-category-current{display:block;color:var(--native-muted);font:13px/19px Inter,sans-serif;margin:3px 0 0}
 
 #profile-editor .profile-media-control>.profile-media-action{grid-column:3;grid-row:1}#profile-editor .profile-media-control>.profile-media-remove{grid-column:4;grid-row:1}
+
+#discover-surface .discover-profile-heading>.verified-name{font:600 14px/20px Inter,sans-serif;color:var(--native-ink)}#discover-surface .discover-profile-heading>.verified-name .verification-badge{font-size:13px;width:13px;height:13px;flex:0 0 13px}
+
+#profile-editor .profile-media-preview{background-size:cover;background-position:center;background-repeat:no-repeat}#profile-editor .profile-media-control>:is(.profile-media-action,.profile-media-remove){border:0;background:transparent;box-shadow:none}#profile-editor .professional-category-editor-status:empty{display:none}

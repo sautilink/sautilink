@@ -5849,7 +5849,7 @@ function updateProfileMediaControls() {
   state.textContent = profileMediaReady ? 'Ready' : 'Waiting';
   state.classList.toggle('ready', profileMediaReady);
   status.textContent = profileMediaReady
-    ? 'Secure owner-only upload service is ready.'
+    ? 'Choose a photo, adjust the crop, and preview it before saving.'
     : 'Cloudflare R2 must be enabled before profile uploads can start.';
 }
 

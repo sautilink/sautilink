@@ -53,3 +53,14 @@ test('a failed notification load stays an error even when late announcements are
  assert.equal(context.visible({busy:false,failed:false,count:1}),false);
  assert.equal(context.visible({busy:false,failed:false,count:0}),true);
 });
+
+test('late inbox rows and realtime updates retain the active search and Unread filter',()=>{
+ const context={};runInNewContext(source+';this.hidden=messageInboxRowHidden;',context);
+ const hidden=context.hidden;
+ assert.equal(hidden({query:'drch',searchText:'Dr. Charles @drcharlestz'}),false);
+ assert.equal(hidden({query:'drch',searchText:'Mc angelo @mcangelo'}),true);
+ assert.equal(hidden({query:'DRCH',searchText:'Dr. Charles @drcharlestz',unreadOnly:true,unread:false}),true);
+ assert.equal(hidden({query:'drch',searchText:'Dr. Charles @drcharlestz',unreadOnly:true,unread:true}),false);
+ assert.equal(hidden({query:'char',searchText:'A server-matched public account',accountResult:true}),false);
+ assert.equal(hidden({query:'',searchText:'Mc angelo @mcangelo'}),false);
+});

@@ -1,5 +1,12 @@
 import {memberIcon} from './member61-icons.js';
 
+/** Account results were already matched by the server; existing chats still obey search and Unread. */
+export function messageInboxRowHidden({query='',searchText='',unreadOnly=false,unread=false,accountResult=false}){
+ if(unreadOnly&&!unread)return true;
+ const text=String(query).trim().toLowerCase();
+ return Boolean(text)&&!accountResult&&!String(searchText).toLowerCase().includes(text);
+}
+
 /** Native composer layout reuses the existing transport, attachment and recording controls. */
 export function installNativeDmComposer(form){
  if(!form||form.dataset.nativeDmComposer)return;form.dataset.nativeDmComposer='true';
@@ -38,13 +45,14 @@ export function openNativeNewMessage({surface,sidebar,inbox,search,thread,filter
  const header=document.createElement('header'),back=document.createElement('button');back.type='button';back.setAttribute('aria-label','Back to chats');back.append(memberIcon('arrow-left-0-2'));
  const title=document.createElement('h2');title.textContent='New message';header.append(back,title);
  const input=search.querySelector('input'),prior=input.value,placeholder=input.placeholder;
+ const inputLabel=input.getAttribute('aria-label'),searchLabel=search.getAttribute('aria-label');
  const priorFilter=filters?.querySelector('[aria-selected=true]');filters?.querySelector('button')?.click();
  const searchMarker=document.createComment('messages search return'),inboxMarker=document.createComment('messages list return');search.before(searchMarker);inbox.before(inboxMarker);
  dialog.append(header,search,inbox);surface.append(dialog);
- input.placeholder='Search member';input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+ input.placeholder='Search member';input.setAttribute('aria-label','Search member');search.setAttribute('aria-label','Search member');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
  const sync=()=>{dialog.dataset.hasQuery=String(Boolean(input.value.trim()));};input.addEventListener('input',sync);sync();
  back.onclick=()=>dialog.close();
  const observer=new MutationObserver(()=>{if(!thread.hidden)dialog.close();});observer.observe(thread,{attributes:true,attributeFilter:['hidden']});
- dialog.addEventListener('close',()=>{observer.disconnect();input.removeEventListener('input',sync);searchMarker.replaceWith(search);inboxMarker.replaceWith(inbox);input.placeholder=placeholder;input.value=prior;input.dispatchEvent(new Event('input',{bubbles:true}));priorFilter?.click();dialog.remove();},{once:true});
+ dialog.addEventListener('close',()=>{observer.disconnect();input.removeEventListener('input',sync);searchMarker.replaceWith(search);inboxMarker.replaceWith(inbox);input.placeholder=placeholder;if(inputLabel===null)input.removeAttribute('aria-label');else input.setAttribute('aria-label',inputLabel);if(searchLabel===null)search.removeAttribute('aria-label');else search.setAttribute('aria-label',searchLabel);input.value=prior;input.dispatchEvent(new Event('input',{bubbles:true}));priorFilter?.click();dialog.remove();},{once:true});
  dialog.show();back.focus();
 }
