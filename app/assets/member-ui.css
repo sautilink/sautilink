@@ -328,3 +328,5 @@ body:not(.auth-entry):has(#member-view:not([hidden])) #profile-editor:not([hidde
 #profile-editor #profile-media-state{display:none!important}
 #profile-editor .professional-category-change{margin-left:auto;border:0;color:var(--native-blue);background:transparent;font:500 14px/20px Inter,sans-serif;min-height:36px;padding:8px 0;box-shadow:none}
 #profile-editor .professional-category-current{display:block;color:var(--native-muted);font:13px/19px Inter,sans-serif;margin:3px 0 0}
+
+#profile-editor .profile-media-control>.profile-media-action{grid-column:3;grid-row:1}#profile-editor .profile-media-control>.profile-media-remove{grid-column:4;grid-row:1}
