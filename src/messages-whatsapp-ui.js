@@ -1,3 +1,4 @@
+import {installNativeDmComposer,openNativeNewMessage} from './native-messages-presentation.js';
 import {memberIcon} from './member61-icons.js';
 const messagesSurface = document.getElementById('messages-surface');
 let messagesWhatsAppUiInitialized = false;
@@ -13,7 +14,7 @@ const MESSAGE_BUBBLES = Object.freeze([
   ['square', 'Square'], ['outline', 'Outline'],
 ]);
 const MESSAGE_APPEARANCE_PREFIX = 'sautilink.messages.appearance.v1.';
-const MESSAGE_APPEARANCE_DEFAULT = Object.freeze({ wallpaper: 'classic', bubble: 'classic', color: '#e9e5df' });
+const MESSAGE_APPEARANCE_DEFAULT = Object.freeze({ wallpaper: 'classic', bubble: 'classic', color: '#e9e5df', bubbleColor:'blue', compact:false });
 let messagesAppearanceAccount = '';
 let messagesAppearance = { ...MESSAGE_APPEARANCE_DEFAULT };
 let messagesAppearanceDialog = null;
@@ -27,6 +28,7 @@ function normalizeMessagesAppearance(value) {
   return {
     wallpaper: MESSAGE_WALLPAPERS.some(([id]) => id === value?.wallpaper) ? value.wallpaper : 'classic',
     bubble: MESSAGE_BUBBLES.some(([id]) => id === value?.bubble) ? value.bubble : 'classic',
+    bubbleColor:['blue','teal','neutral'].includes(value?.bubbleColor)?value.bubbleColor:'blue',compact:value?.compact===true,
     color: /^#[0-9a-fA-F]{6}$/.test(value?.color || '') ? value.color : MESSAGE_APPEARANCE_DEFAULT.color,
   };
 }
@@ -43,6 +45,8 @@ function syncMessagesAppearanceControls() {
     button.setAttribute('aria-pressed', String(selected));
     button.classList.toggle('is-selected', selected);
   });
+  for(const button of messagesAppearanceDialog.querySelectorAll('[data-message-bubble-color]'))button.setAttribute('aria-pressed',String(button.dataset.messageBubbleColor===messagesAppearance.bubbleColor));
+  const compact=messagesAppearanceDialog.querySelector('#messages-compact');if(compact)compact.checked=messagesAppearance.compact;
   const colorInput = messagesAppearanceDialog.querySelector('#messages-custom-color');
   if (colorInput && colorInput.value !== messagesAppearance.color) colorInput.value = messagesAppearance.color;
   const preview = messagesAppearanceDialog.querySelector('.messages-appearance-preview');
@@ -57,6 +61,7 @@ function applyMessagesAppearance() {
   if (!messagesSurface) return;
   messagesSurface.dataset.messagesWallpaper = messagesAppearance.wallpaper;
   messagesSurface.dataset.messagesBubbles = messagesAppearance.bubble;
+  messagesSurface.dataset.messagesBubbleColor=messagesAppearance.bubbleColor;messagesSurface.dataset.messagesCompact=String(messagesAppearance.compact);
   messagesSurface.style.setProperty('--messages-custom-color', messagesAppearance.color);
   syncMessagesAppearanceControls();
 }
@@ -145,7 +150,7 @@ function createMessagesBackButton() {
   const chevron = document.createElement('span');
   chevron.className = 'messages-wa-app-back-chevron';
   chevron.setAttribute('aria-hidden', 'true');
-  chevron.textContent = '‹';
+  chevron.append(memberIcon('arrow-left-0-2'));
 
   const label = document.createElement('span');
   label.className = 'messages-wa-app-back-label';
@@ -187,29 +192,18 @@ function createMessagesAppearanceDialog() {
   const header = document.createElement('header');
   const heading = document.createElement('h2');
   heading.id = 'messages-appearance-title';
-  heading.textContent = 'Chat appearance';
+  heading.textContent = 'Chat settings';
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'messages-appearance-close';
   close.setAttribute('aria-label', 'Close chat appearance');
-  close.textContent = '×';
+  close.replaceChildren(memberIcon('arrow-left-0-2'));
   close.addEventListener('click', () => dialog.close());
-  header.append(heading, close);
+  header.append(close, heading);
 
   const description = document.createElement('p');
   description.className = 'messages-appearance-description';
-  description.textContent = 'Choose a wallpaper and message bubble style. Changes appear in every chat and are saved on this device.';
-
-  const preview = document.createElement('div');
-  preview.className = 'messages-appearance-preview';
-  preview.setAttribute('aria-hidden', 'true');
-  const previewIncoming = document.createElement('span');
-  previewIncoming.className = 'messages-preview-bubble incoming';
-  previewIncoming.textContent = 'Hello!';
-  const previewOutgoing = document.createElement('span');
-  previewOutgoing.className = 'messages-preview-bubble own';
-  previewOutgoing.textContent = 'Hi there 👋';
-  preview.append(previewIncoming, previewOutgoing);
+  description.textContent = 'Chat wallpapers and outgoing bubble colours are saved on this device.';
 
   const wallpaperSection = document.createElement('fieldset');
   wallpaperSection.className = 'messages-appearance-section';
@@ -217,19 +211,16 @@ function createMessagesAppearanceDialog() {
   wallpaperLegend.textContent = 'Wallpaper';
   const wallpaperGrid = document.createElement('div');
   wallpaperGrid.className = 'messages-wallpaper-grid';
-  for (const [id, label] of MESSAGE_WALLPAPERS) {
+  for (const [id] of MESSAGE_WALLPAPERS.filter(([key])=>['classic','linen','sky','midnight'].includes(key))) {
+    const label={classic:'Auto',linen:'Warm',sky:'Blue',midnight:'Dark'}[id];
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'messages-wallpaper-option';
     button.dataset.messageWallpaper = id;
     button.setAttribute('aria-pressed', 'false');
-    const swatch = document.createElement('span');
-    swatch.className = 'messages-wallpaper-swatch';
-    swatch.dataset.messagesWallpaper = id;
-    swatch.setAttribute('aria-hidden', 'true');
     const caption = document.createElement('span');
     caption.textContent = label;
-    button.append(swatch, caption);
+    button.append(caption);
     button.addEventListener('click', () => {
       messagesAppearance = { ...messagesAppearance, wallpaper: id };
       saveMessagesAppearance();
@@ -238,47 +229,19 @@ function createMessagesAppearanceDialog() {
   }
   wallpaperSection.append(wallpaperLegend, wallpaperGrid);
 
-  const colorLabel = document.createElement('label');
-  colorLabel.className = 'messages-custom-color';
-  colorLabel.textContent = 'Pick a custom color';
-  const colorInput = document.createElement('input');
-  colorInput.id = 'messages-custom-color';
-  colorInput.type = 'color';
-  colorInput.value = MESSAGE_APPEARANCE_DEFAULT.color;
-  colorInput.addEventListener('input', () => {
-    messagesAppearance = { ...messagesAppearance, wallpaper: 'custom', color: colorInput.value };
-    saveMessagesAppearance();
-  });
-  colorLabel.append(colorInput);
-  wallpaperSection.append(colorLabel);
-
-  const bubbleSection = document.createElement('fieldset');
-  bubbleSection.className = 'messages-appearance-section';
-  const bubbleLegend = document.createElement('legend');
-  bubbleLegend.textContent = 'Bubbles';
-  const bubbleGrid = document.createElement('div');
-  bubbleGrid.className = 'messages-bubble-grid';
-  for (const [id, label] of MESSAGE_BUBBLES) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'messages-bubble-option';
-    button.dataset.messageBubble = id;
-    button.setAttribute('aria-pressed', 'false');
-    const sample = document.createElement('span');
-    sample.className = 'messages-bubble-sample';
-    sample.dataset.messageBubblePreview = id;
-    sample.setAttribute('aria-hidden', 'true');
-    const caption = document.createElement('span');
-    caption.textContent = label;
-    button.append(sample, caption);
-    button.addEventListener('click', () => {
-      messagesAppearance = { ...messagesAppearance, bubble: id };
-      saveMessagesAppearance();
-    });
-    bubbleGrid.append(button);
+  const bubbleSection=document.createElement('fieldset');bubbleSection.className='messages-appearance-section';
+  const bubbleLegend=document.createElement('legend');bubbleLegend.textContent='Chat bubble';
+  const bubbleGrid=document.createElement('div');bubbleGrid.className='messages-bubble-grid';
+  for(const [id,label] of [['blue','Blue'],['teal','Teal'],['neutral','Neutral']]){
+    const button=document.createElement('button');button.type='button';button.dataset.messageBubbleColor=id;button.textContent=label;
+    button.onclick=()=>{messagesAppearance={...messagesAppearance,bubbleColor:id};saveMessagesAppearance();};bubbleGrid.append(button);
   }
-  bubbleSection.append(bubbleLegend, bubbleGrid);
-
+  const compactLabel=document.createElement('label');compactLabel.className='messages-compact-row';
+  const compact=document.createElement('input');compact.type='checkbox';compact.id='messages-compact';compact.checked=messagesAppearance.compact;
+  compact.onchange=()=>{messagesAppearance={...messagesAppearance,compact:compact.checked};saveMessagesAppearance();};
+  const compactText=document.createElement('span');compactText.textContent='Compact conversations';const compactHint=document.createElement('small');compactHint.textContent='Reduce spacing between message bubbles';compactText.append(compactHint);compactLabel.append(compactText,compact);
+  bubbleSection.append(bubbleLegend,bubbleGrid,compactLabel);
+  const privacy=document.createElement('button');privacy.type='button';privacy.className='messages-privacy-settings';privacy.textContent='Privacy and safety';privacy.onclick=()=>{dialog.close();window.SautiLinkPostMedia?.navigate('/settings');};
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.className = 'messages-appearance-reset';
@@ -287,8 +250,8 @@ function createMessagesAppearanceDialog() {
     messagesAppearance = { ...MESSAGE_APPEARANCE_DEFAULT };
     saveMessagesAppearance();
   });
-  dialog.append(header, description, preview, wallpaperSection, bubbleSection, reset);
-  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  const appearanceTitle=document.createElement('h3');appearanceTitle.className='messages-appearance-heading';appearanceTitle.textContent='Appearance';
+  dialog.append(header, appearanceTitle, description, wallpaperSection, bubbleSection, privacy, reset);
   messagesSurface.append(dialog);
   messagesAppearanceDialog = dialog;
   syncMessagesAppearanceControls();
@@ -298,7 +261,7 @@ function createMessagesAppearanceDialog() {
 function openMessagesAppearance() {
   loadMessagesAppearance();
   const dialog = createMessagesAppearanceDialog();
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) dialog.show();
 }
 
 function navigateFromMessagesMenu(view) {
@@ -345,7 +308,7 @@ function configureThreadBackButton(back) {
   const chevron = document.createElement('span');
   chevron.className = 'message-thread-back-chevron';
   chevron.setAttribute('aria-hidden', 'true');
-  chevron.textContent = '‹';
+  chevron.append(memberIcon('arrow-left-0-2'));
 
   const count = document.createElement('span');
   count.className = 'message-thread-back-count';
@@ -399,29 +362,11 @@ function createInboxEndNote(inbox) {
   sync();
 }
 
-function createMessageSendIcon() {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-
-  const outline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  outline.setAttribute('d', 'M22 2 15 22 11 13 2 9 22 2Z');
-
-  const fold = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  fold.setAttribute('d', 'M22 2 11 13');
-
-  svg.append(outline, fold);
-  return svg;
-}
-
 function configureMessageSendButton(send) {
   if (!send) return;
-  send.dataset.messagesSendIcon = 'paper-plane';
   send.dataset.messagesBrand = 'sautilink';
-  send.setAttribute('aria-label', 'Send message');
-  send.title = 'Send message';
-  send.replaceChildren(createMessageSendIcon());
+  send.setAttribute('aria-label', 'Send message');send.title = 'Send message';
+  send.replaceChildren(memberIcon('send-up'));send.dataset.nativeGlyph='up';
 }
 
 function createConversationMenu(controls) {
@@ -438,7 +383,7 @@ function createConversationMenu(controls) {
   const appearanceButton = document.createElement('button');
   appearanceButton.type = 'button';
   appearanceButton.className = 'secondary-action';
-  appearanceButton.textContent = 'Chat appearance';
+  appearanceButton.textContent = 'Chat theme';
   appearanceButton.addEventListener('click', openMessagesAppearance);
   controls.prepend(appearanceButton);
   menu.append(summary, controls);
@@ -447,7 +392,18 @@ function createConversationMenu(controls) {
   });
 
   const header = document.querySelector('#message-thread .message-thread-header');
-  header?.append(menu);
+  if(header){
+    for(const [label,icon] of [['Audio call','phone'],['Video call','video']]){
+      const button=document.createElement('button');button.type='button';button.className='native-dm-call';button.setAttribute('aria-label',label);button.append(memberIcon(icon));
+      button.onclick=()=>{let notice=messagesSurface.querySelector('.native-dm-notice');if(!notice){notice=document.createElement('p');notice.className='native-dm-notice';notice.setAttribute('role','status');messagesSurface.append(notice);}notice.textContent=label+'s are rolling out soon.';setTimeout(()=>notice.remove(),3500);};header.append(button);
+    }
+    header.append(menu);
+    const privacy=document.createElement('button');privacy.type='button';privacy.textContent='Privacy and safety';privacy.onclick=()=>{
+      const dialog=document.createElement('dialog');dialog.className='sauti-glass native-dm-privacy';dialog.setAttribute('aria-label','Privacy and safety');
+      const title=document.createElement('h2');title.textContent='Privacy and safety';const copy=document.createElement('p');copy.textContent=document.getElementById('message-safety-note')?.textContent||'Private messages are not end-to-end encrypted.';
+      const close=document.createElement('button');close.type='button';close.textContent='Okay';close.onclick=()=>dialog.close();dialog.append(title,copy,close);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    };controls.append(privacy);
+  }
 }
 
 function buildMessagesWhatsAppShell() {
@@ -495,11 +451,7 @@ function buildMessagesWhatsAppShell() {
   toolbarActions.className = 'messages-wa-toolbar-actions';
   const appearance=document.createElement('button');appearance.type='button';appearance.className='member-icon-button';appearance.setAttribute('aria-label','Chat settings');appearance.append(memberIcon('settings'));appearance.onclick=openMessagesAppearance;
   const compose=document.createElement('button');compose.type='button';compose.className='member-icon-button';compose.setAttribute('aria-label','New chat');compose.append(memberIcon('edit'));
-  compose.onclick=()=>{
-   const dialog=document.createElement('dialog');dialog.className='sauti-glass new-chat-dialog';const heading=document.createElement('h2');heading.textContent='New chat';const close=document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close();
-   newForm.hidden=false;newForm.removeAttribute('aria-hidden');dialog.append(heading,newForm,close);document.body.append(dialog);dialog.addEventListener('close',()=>{newForm.hidden=true;newForm.setAttribute('aria-hidden','true');sidebar.append(newForm);dialog.remove();},{once:true});dialog.showModal();
-   const observer=new MutationObserver(()=>{if(!thread.hidden){observer.disconnect();dialog.close();}});observer.observe(thread,{attributes:true,attributeFilter:['hidden']});dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
-  };
+  compose.onclick=()=>openNativeNewMessage({surface:messagesSurface,sidebar,inbox,search,thread,filters:sidebar.querySelector('.native-chat-filters')});
   toolbarActions.append(appearance,compose);
   toolbar.append(toolbarActions);
 
@@ -527,6 +479,7 @@ function buildMessagesWhatsAppShell() {
 
   configureMessageSendButton(document.getElementById('message-send'));
   createConversationMenu(messagesSurface.querySelector('.message-thread-controls'));
+  installNativeDmComposer(document.getElementById('message-composer'));
 }
 
 function startMessagesWhatsAppUiWhenVisible() {

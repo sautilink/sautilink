@@ -51,7 +51,16 @@ export function installMemberUi({navigate,openComposer,refreshSettings=()=>{},op
   event.preventDefault();event.stopImmediatePropagation();navigate(url.pathname+url.search+url.hash);
  },true);
  document.getElementById('shared-post-retry')?.addEventListener('click',()=>window.dispatchEvent(new Event('sautilink:refresh-post')));
- installComposerLayout();installProfileHeader();installGlassSurfaces();installOfflineNotice();
+ installComposerLayout();installDiscoverLayout(navigate);installProfileHeader();installGlassSurfaces();installOfflineNotice();
+}
+function installDiscoverLayout(navigate){
+ const root=document.getElementById('discover-surface'),form=document.getElementById('discover-form'),input=document.getElementById('discover-query');
+ if(!root||!form||root.querySelector('.native-discover-header'))return;
+ root.querySelector('.discover-toolbar')?.remove();
+ const header=el('header','native-discover-header');header.append(action('Back','arrow-left-0-2',()=>navigate('/home')),form);root.prepend(header);
+ const submit=form.querySelector('button[type=submit]');if(submit)submit.classList.add('sr-only');
+ const title=[...root.querySelectorAll('h3')].find(n=>n.textContent==='Voices to discover');if(title)title.prepend(memberIcon('rooms'));
+ let timer;input?.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(!root.hidden)form.requestSubmit();},300);});
 }
 function installComposerLayout(){
  const form=document.getElementById('sauti-composer'),field=document.getElementById('sauti-body');if(!form||!field)return;
@@ -94,9 +103,9 @@ function installProfileHeader(){
  addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(update);},{passive:true});new MutationObserver(update).observe(surface,{attributes:true,attributeFilter:['hidden','data-post-count']});
 }
 function installGlassSurfaces(){
- document.querySelectorAll('dialog:not(.composer-dialog):not(.native-story-viewer),.sauti-head-menu,.profile-more-popover').forEach(n=>n.classList.add('sauti-glass'));
+ document.querySelectorAll('dialog:not(.composer-dialog):not(.native-story-viewer):not(.native-new-message):not(.messages-appearance-dialog):not(.sautilink-mobile-install),.sauti-head-menu,.profile-more-popover').forEach(n=>n.classList.add('sauti-glass'));
  // A menu's surface is translucent; opening it must not blur the full page.
- const observer=new MutationObserver(changes=>{for(const change of changes)for(const n of change.addedNodes)if(n.nodeType===1){if(n.matches('dialog:not(.native-story-viewer)'))n.classList.add('sauti-glass');n.querySelectorAll?.('dialog:not(.native-story-viewer)').forEach(x=>x.classList.add('sauti-glass'));}});observer.observe(document.body,{childList:true,subtree:true});
+ const observer=new MutationObserver(changes=>{for(const change of changes)for(const n of change.addedNodes)if(n.nodeType===1){if(n.matches('dialog:not(.composer-dialog):not(.native-story-viewer):not(.native-new-message):not(.messages-appearance-dialog):not(.sautilink-mobile-install)'))n.classList.add('sauti-glass');n.querySelectorAll?.('dialog:not(.composer-dialog):not(.native-story-viewer):not(.native-new-message):not(.messages-appearance-dialog):not(.sautilink-mobile-install)').forEach(x=>x.classList.add('sauti-glass'));}});observer.observe(document.body,{childList:true,subtree:true});
 }
 
 function installOfflineNotice(){

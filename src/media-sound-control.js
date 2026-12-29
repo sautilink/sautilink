@@ -1,6 +1,6 @@
 import {memberIcon} from './member61-icons.js';
 export function setSoundControlIcon(control,muted,{needsPlay=false}={}){
- if(!control)return;const state=needsPlay?'play':muted?'muted':'audible';if(control.dataset.soundState===state)return;control.dataset.soundState=state;control.replaceChildren(memberIcon(needsPlay?'play':muted?'volume-off':'volume-high'));
+ if(!control)return;const state=needsPlay?'play':muted?'muted':'audible';if(control.dataset.soundState===state)return;control.dataset.soundState=state;control.replaceChildren(memberIcon(muted?'volume-off':'volume-high'));
  control.setAttribute('aria-label',needsPlay?'Play sound':muted?'Unmute':'Mute');control.setAttribute('aria-pressed',String(!muted));
 }
 /** Ten seconds of actual playback, retained across pauses and repeat playback. */

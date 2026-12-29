@@ -231,3 +231,5 @@ body:not(.auth-entry):has(#member-view:not([hidden])) .moderation-filter-row > .
 @media (prefers-reduced-motion: reduce) {
   body:not(.auth-entry):has(#member-view:not([hidden])) .sl-select-trigger { transition: none; }
 }
+
+body:not(.auth-entry):has(#member-view:not([hidden])) :is(.sl-select-trigger,.sl-select-option):focus-visible{outline:2px solid var(--native-blue);outline-offset:2px}

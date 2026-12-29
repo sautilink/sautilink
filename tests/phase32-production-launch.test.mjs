@@ -127,7 +127,7 @@ test('Phase 32 production build and verifier are permanent repository gates', as
     'https://sautilink.com/menu',
     'id="menu-surface"',
     'app.js?v=$app_js_version',
-    'pwa.js?v=20261118-mobile-install1',
+    'pwa.js?v=20261228-app-install2',
     'sautilink-member-ui',
   ]) assert.ok(workflow.includes(marker), `production workflow missing ${marker}`);
 
@@ -144,7 +144,7 @@ test('Phase 32 production build and verifier are permanent repository gates', as
   assert.match(stampScript, /member-ui\.css/);
   assert.match(hashVerifyScript, /content-hashed production UI stylesheets/);
   assert.match(serviceWorker, /sautilink-shell-v96/);
-  assert.match(serviceWorker, /20261118-mobile-install1/);
+  assert.match(serviceWorker, /20261228-app-install2/);
 });
 
 test('Phase 32 generated production files exist and no source map is emitted', async () => {

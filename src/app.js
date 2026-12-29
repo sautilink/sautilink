@@ -1,3 +1,4 @@
+import {createProfileEditorNavigation} from './profile-editor-navigation.js';
 import './auth-flow-hardening.js';
 import './email-change-ui-polish.js';
 import {reconcilePostCards,postCardContentKey} from './post-card-reconcile.js';
@@ -4474,12 +4475,14 @@ function createSautiCard(item, { home = false } = {}) {
   meta.append(context);
 
   if (post.author_id === currentMemberId) {
+    if(room){
     const remove = document.createElement('button');
     remove.className = 'sauti-delete';
     remove.type = 'button';
     remove.dataset.deleteSauti = post.id;
     remove.textContent = 'Delete';
     meta.append(remove);
+    }
     if (!home && !post.parent_post_id && Number(post.edit_count || 0) < 1) {
       const edit = document.createElement('button');
       edit.className = 'sauti-edit';
@@ -9029,7 +9032,9 @@ async function decideCircleRequest(requesterId, status, row) {
   ]);
 }
 
-function closeProfileEditor({ restoreFocus = false } = {}) {
+const profileEditorNavigation=createProfileEditorNavigation(window,()=>closeProfileEditor({restoreFocus:true,fromHistory:true}));
+function closeProfileEditor({ restoreFocus = false, fromHistory = false } = {}) {
+  profileEditorNavigation.close({back:restoreFocus&&!fromHistory});
   byId('profile-editor').hidden = true;
   document.body.classList.remove('profile-editor-open');
   setMessage(byId('profile-form-message'), '', '');
@@ -9171,10 +9176,12 @@ function openProfileEditor() {
   setMessage(byId('profile-name-message'), '', '');
   setMessage(byId('profile-username-message'), '', '');
   updateProfileMediaControls();
+  profileEditorNavigation.open();
   byId('profile-editor').hidden = false;
   document.body.classList.add('profile-editor-open');
   void loadIdentityControls();
-  byId('profile-name-input').focus();
+  byId('profile-editor').scrollTop=0;
+  byId('profile-edit-cancel').focus({preventScroll:true});
 }
 
 function renderMenuPage() {

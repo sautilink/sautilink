@@ -1,5 +1,5 @@
 (() => {
-  const PWA_RELEASE = '20261118-mobile-install1';
+  const PWA_RELEASE = '20261228-app-install2';
   const SERVICE_WORKER_URL = `/sw.js?v=${PWA_RELEASE}`;
   const HOME_PATH_PATTERN = /^\/home\/?$/;
   const ROUTE_CHANGE_EVENT = 'sautilink:routechange';
@@ -92,12 +92,10 @@
       <button type="button" class="mobile-install-close" aria-label="Close" autofocus>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
       </button>
-      <img class="mobile-install-mark" src="/assets/brand/sautilink-wordmark-white.png" alt="SautiLink" width="126" height="38">
-      <h2 id="sautilink-mobile-install-title">Take SautiLink with you</h2>
+      <h2 id="sautilink-mobile-install-title">SautiLink is better on App</h2>
       <p id="sautilink-mobile-install-copy"></p>
       <div class="mobile-install-actions">
         <a class="mobile-install-android" href="https://play.google.com/store/apps/details?id=com.sautilink.app">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.7 20 12 5 19.3z"/></svg>
           Download for Android
         </a>
         <button type="button" class="mobile-install-ios" aria-expanded="false" aria-controls="sautilink-ios-install-steps">

@@ -93,7 +93,7 @@ function createProviderButton(provider, context) {
   button.dataset.socialOauthProvider = provider.id;
   button.dataset.socialOauthContext = context;
   button.setAttribute('aria-label', provider.label);
-  const label = provider.id === 'google' ? provider.label : provider.name;
+  const label = provider.label;
   button.innerHTML = `${provider.icon()}<span class="social-oauth-label">${label}</span>`;
   button.addEventListener('click', startSocialOAuth);
   return button;
