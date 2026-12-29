@@ -1,3 +1,4 @@
+import {enhanceNativeComposer} from './native-compose-controls.js';
 import {memberIcon} from './member61-icons.js';
 const ROOMS_FACEBOOK_UI_CSS = '/app/assets/rooms-chat.css?v=20261117-chat2';
 let roomsFacebookTimer = 0;
@@ -464,8 +465,9 @@ function enhanceRoomChatControls() {
     title.textContent = 'Group info';
     const close = document.createElement('button');
     close.type = 'button';
-    close.setAttribute('aria-label', 'Close group info');
-    close.append(roomFbIcon('<path d="m6 6 12 12M18 6 6 18"/>'));
+    close.className = 'room-chat-info-close';
+    close.setAttribute('aria-label', 'Back to messages');
+    close.append(memberIcon('arrow-left-0-2'));
     close.addEventListener('click', () => {
       setRoomInfoVisible(false);
       roomFbById('room-detail-toolbar')?.querySelector('.room-info-toggle')?.focus();
@@ -477,7 +479,7 @@ function enhanceRoomChatControls() {
     save.className = 'room-info-save';
     save.textContent = 'Save';
     save.hidden = true;
-    header.append(back, title, save, close);
+    header.append(back, close, title, save);
     const navigation = document.createElement('nav');
     navigation.className = 'room-chat-info-nav';
     for (const [view, label, icon] of [
@@ -531,7 +533,8 @@ function enhanceRoomChatControls() {
     new MutationObserver(drawSend).observe(submit, { childList: true, attributes: true, attributeFilter: ['aria-busy'] });
     const textarea = roomFbById('circle-sauti-body');
     textarea.setAttribute('aria-label', 'Message');
-    textarea.addEventListener('keydown', (event) => {
+    composer.addEventListener('keydown', (event) => {
+      if (!event.target.matches('#circle-sauti-body,.sl-sticker-draft-editor')) return;
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
         if (!submit.disabled) composer.requestSubmit(submit);
@@ -553,6 +556,8 @@ function enhanceRoomChatControls() {
     viewport?.addEventListener('resize', fitKeyboard);
     fitKeyboard();
   }
+  enhanceNativeComposer(composer, {room:true});
+  syncNativeRoomOverview(aside);
   const feed = roomFbById('circle-stream-feed');
   feed?.querySelectorAll(':scope > .sauti-card').forEach((card) => {
     if (card.querySelector('.room-chat-message-menu')) return;
@@ -564,15 +569,108 @@ function enhanceRoomChatControls() {
     const summary = document.createElement('summary');
     summary.setAttribute('aria-label', 'Message actions');
     summary.append(memberIcon('more'));
-    menu.append(summary, footer);
-    if (meta) menu.append(meta);
+    const panel = document.createElement('div'); panel.className = 'room-chat-message-menu-panel';
+    panel.append(footer);
+    if (meta) {
+      const report = meta.querySelector('.sauti-report');
+      if(report && !report.querySelector('svg')) report.prepend(memberIcon('flag-0-1'));
+      panel.append(meta);
+    }
+    menu.append(summary, panel);
     (card.querySelector('.sauti-card-main') || card).append(menu);
     menu.addEventListener('toggle', () => {
-      if (menu.open) feed.querySelectorAll('.room-chat-message-menu[open]').forEach((other) => { if (other !== menu) other.open = false; });
+      if (menu.open) {
+        feed.querySelectorAll('.room-chat-message-menu[open]').forEach((other) => { if (other !== menu) other.open = false; });
+        const below = summary.getBoundingClientRect().top - feed.getBoundingClientRect().top < panel.offsetHeight + 8;
+        panel.style.top = below ? '100%' : 'auto'; panel.style.bottom = below ? 'auto' : '100%';
+      }
     });
     menu.addEventListener('keydown', (event) => { if (event.key === 'Escape') { menu.open = false; summary.focus(); } });
     menu.addEventListener('click', (event) => { if (event.target.closest('button')) menu.open = false; });
   });
+}
+
+function syncNativeRoomOverview(aside) {
+  if (!aside) return;
+  const card = aside.querySelector('.circle-detail-card');
+  if (!card) return;
+  const name = roomFbById('circle-detail-name')?.textContent || 'Room';
+  const slug = roomFbById('circle-detail-slug')?.textContent || '';
+  const description = roomFbById('circle-detail-description')?.textContent || '';
+  const count = card.querySelector('.room-detail-badges span:last-child')?.textContent || '';
+  const photo = card.querySelector('.room-detail-cover img')?.getAttribute('src') || '';
+  const primary = roomFbById('circle-primary-action');
+  const invite = card.querySelector('[data-room-fb-invite]');
+  const canInvite = Boolean(invite && !invite.hidden);
+  const signature = JSON.stringify([name,slug,description,count,photo,primary?.textContent,primary?.disabled,canInvite]);
+  let overview = aside.querySelector('.room-native-overview');
+  if (overview?.dataset.signature === signature) return;
+  const next = document.createElement('section'); next.className = 'room-native-overview'; next.dataset.signature = signature;
+  const avatar = document.createElement('div'); avatar.className = 'room-native-avatar'; avatar.textContent = name.slice(0,1);
+  if (photo) { const image = document.createElement('img'); image.src = photo; image.alt = ''; avatar.replaceChildren(image); }
+  const heading = document.createElement('h2'); heading.textContent = name;
+  const members = document.createElement('p'); members.className = 'room-native-count'; members.textContent = count;
+  const actions = document.createElement('div'); actions.className = 'room-native-actions';
+  function action(label, icon, handler, parent = actions) {
+    const button = document.createElement('button'); button.type = 'button'; button.append(memberIcon(icon));
+    const caption = document.createElement('span'); caption.textContent = label; button.append(caption); button.onclick = handler; parent.append(button); return button;
+  }
+  action('Message','messages',() => {setRoomInfoVisible(false); roomFbById('circle-sauti-body')?.focus();});
+  const share = () => card.querySelector('[data-room-fb-share]')?.click();
+  action('Share link','link-0-1',share);
+  if (primary && !primary.hidden) {
+    const leaving = primary.dataset.action === 'leave';
+    const button = action(leaving ? 'Leave' : primary.textContent.trim(), leaving ? 'logout-0-1' : 'user-add-0-1',() => primary.click());
+    button.disabled = primary.disabled;
+  }
+  const details = document.createElement('div'); details.className = 'room-native-description';
+  if (description) {
+    const text = document.createElement('p'); text.textContent = description;
+    const label = document.createElement('small'); label.textContent = 'Description'; details.append(text,label);
+  }
+  const linkRow = document.createElement('div'); linkRow.className = 'room-native-link';
+  const linkCopy = document.createElement('div'); const link = document.createElement('p'); link.textContent = 'sautilink.com'+slug;
+  const linkLabel = document.createElement('small'); linkLabel.textContent = roomFbPrivacyCopy()[0] === 'Public' ? 'Public link' : 'Group link';
+  linkCopy.append(link,linkLabel); linkRow.append(linkCopy);
+  const shareLink = action('Share group link','share-0-1',share,linkRow); shareLink.setAttribute('aria-label','Share group link');
+  details.append(linkRow); next.append(avatar,heading,members,actions,details);
+  if(canInvite) action('Add members','user-add-0-1',() => openRoomInfoView('invite'),next).className = 'room-native-invite';
+  if (overview) overview.replaceWith(next); else aside.querySelector('.room-chat-info-header')?.after(next);
+  // Actual member/admin and media controls retain their existing authorization.
+  let tabs = aside.querySelector('.room-native-tabs');
+  if (!tabs) {
+    tabs = document.createElement('nav'); tabs.className = 'room-native-tabs'; tabs.setAttribute('aria-label','Group information tabs');
+    for (const [view,label] of [['overview','Overview'],['members','Members'],['media','Media'],['links','Links']]) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset.infoTab = view;
+      button.setAttribute('aria-pressed',String(view === 'overview'));
+      button.onclick = () => {
+        aside.dataset.infoTab = view;
+        for(const tab of tabs.children) tab.setAttribute('aria-pressed',String(tab === button));
+        renderRoomInfoSharedItems(aside,view);
+      }; tabs.append(button);
+    }
+    aside.append(tabs); aside.dataset.infoTab = 'overview';
+  }
+  const membersSection = roomFbById('circle-members');
+  if (membersSection && tabs.nextElementSibling !== membersSection) tabs.after(membersSection);
+}
+
+function renderRoomInfoSharedItems(aside,view) {
+  let list = aside.querySelector('.room-native-shared');
+  if (!list) { list=document.createElement('section'); list.className='room-native-shared'; aside.append(list); }
+  list.replaceChildren(); list.hidden = !['media','links'].includes(view);
+  if(list.hidden) return;
+  const items = [...document.querySelectorAll('#circle-stream-feed>.sauti-card')];
+  for(const card of items) {
+    if(view==='links') for(const link of card.querySelectorAll('.sauti-card-body a[href^="https://"],.sauti-card-body a[href^="http://"]')) {
+      const entry=document.createElement('a'); entry.href=link.href; entry.textContent=link.textContent; entry.target='_blank'; entry.rel='noopener noreferrer'; list.append(entry);
+    }
+    if(view==='media' && card.querySelector('.sauti-media-gallery')) {
+      const button=document.createElement('button'); button.type='button'; button.textContent=card.dataset.authorName+' · '+(card.querySelector('.sauti-card-body')?.textContent || 'Attachment');
+      button.onclick=()=>{setRoomInfoVisible(false);roomDetailMediaMode='discussion';syncRoomDetailFeedFilter();card.scrollIntoView({block:'center'});}; list.append(button);
+    }
+  }
+  if(!list.children.length) list.textContent=view==='media'?'No shared media in the loaded history.':'No shared links in the loaded history.';
 }
 
 function roomFbPrivacyCopy() {

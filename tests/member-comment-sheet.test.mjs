@@ -159,8 +159,8 @@ function harness({ auth = false, hidden = false, modal = true, modalFailure = fa
     observe(target, options) { this.target = target; this.options = options; }
   }
   class CustomEvent { constructor(type, { detail }) { this.type = type; this.detail = detail; } }
-  const context = { window, document, MutationObserver, CustomEvent };
-  runInNewContext(`${source.replace('export function createMemberCommentSheet', 'function createMemberCommentSheet')}\nthis.createSheet = createMemberCommentSheet;`, context);
+  const context = { watchNativeCommentComposer() {}, window, document, MutationObserver, CustomEvent };
+  runInNewContext(`${source.replace(/^import .*;\r?\n/gm, '').replace('export function createMemberCommentSheet', 'function createMemberCommentSheet')}\nthis.createSheet = createMemberCommentSheet;`, context);
   const api = context.createSheet({ load: id => loads.push(id), onClose: () => { closeCalls++; } });
   return {
     api, window, document, member, trigger, surface, toolbar, thread, menu, form, textarea, loads, toggles, scrolls, entries,
