@@ -1,4 +1,4 @@
-import {installNativeDmComposer,openNativeNewMessage} from './native-messages-presentation.js';
+import {installNativeDmComposer,openNativeNewMessage,messageInboxRowHidden} from './native-messages-presentation.js';
 import {memberIcon} from './member61-icons.js';
 const messagesSurface = document.getElementById('messages-surface');
 let messagesWhatsAppUiInitialized = false;
@@ -457,7 +457,11 @@ function buildMessagesWhatsAppShell() {
 
   sidebar.append(toolbar, newForm, search);
   const filters=document.createElement('div');filters.className='native-chat-filters native-filter-bar';filters.setAttribute('role','tablist');filters.setAttribute('aria-label','Chats');let selected='all';
-  const applyFilter=()=>{for(const row of document.querySelectorAll('#messages-inbox-list .message-inbox-item'))row.hidden=selected==='unread'&&!row.classList.contains('unread');};
+  const applyFilter=()=>{for(const row of document.querySelectorAll('#messages-inbox-list .message-inbox-item')){
+    const hidden=messageInboxRowHidden({query:searchInput?.value,searchText:row.dataset.messageSearch,unreadOnly:selected==='unread',unread:row.classList.contains('unread'),accountResult:Boolean(row.dataset.messageAccountId)});
+    if(row.hidden!==hidden)row.hidden=hidden;
+  }};
+  searchInput?.addEventListener('input',()=>queueMicrotask(applyFilter));
   for(const [key,label]of [['all','All'],['unread','Unread']]){const button=document.createElement('button');button.type='button';button.setAttribute('role','tab');button.setAttribute('aria-selected',String(key===selected));button.textContent=label;button.onclick=()=>{selected=key;for(const b of filters.children)b.setAttribute('aria-selected',String(b===button));applyFilter();};filters.append(button);}sidebar.append(filters);
   new MutationObserver(applyFilter).observe(document.getElementById('messages-inbox-list'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   if (loading) sidebar.append(loading);
