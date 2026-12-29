@@ -16,7 +16,7 @@ test('Phase 13 profile basics remain live on desktop and mobile', async () => {
   for (const navigation of [desktopNavigation, mobileNavigation]) {
     assert.equal((navigation.match(/data-member-view="profile"/g) || []).length, 1);
   }
-  assert.match(html, /name="bio" maxlength="500"/);
+  assert.match(html, /name="bio" maxlength="200"/);
   assert.match(html, /name="location" type="text" maxlength="100"/);
   assert.match(html, /name="website" type="url" maxlength="2048"/);
   assert.match(html, /name="discoverable" type="checkbox"/);

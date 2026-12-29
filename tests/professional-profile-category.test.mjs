@@ -69,7 +69,7 @@ test('profile owner gets a polished searchable optional category picker with rem
   const source = await read('src/professional-profile-category.js');
   const css = await read('app/assets/professional-profile-category.css');
 
-  assert.match(source, /Professional category <span>Optional<\/span>/);
+  assert.match(source, /Profile category <span>Optional<\/span>/);
   assert.match(source, /placeholder="Search professional categories"/);
   assert.match(source, /professional-category-search-icon/);
   assert.match(source, /professional-category-query-clear/);

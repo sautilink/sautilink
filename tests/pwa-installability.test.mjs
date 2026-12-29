@@ -22,7 +22,7 @@ test('SautiLink exposes an installable PWA shell without changing app behavior',
   const manifest = JSON.parse(manifestText);
 
   assert.match(rootHtml, /<link rel="manifest" href="\/manifest\.json">/);
-  assert.match(rootHtml, /<script src="\/assets\/pwa\.js\?v=20261118-mobile-install1" defer><\/script>/);
+  assert.match(rootHtml, /<script src="\/assets\/pwa\.js\?v=20261228-app-install2" defer><\/script>/);
   assert.equal(manifest.name, 'SautiLink');
   assert.equal(manifest.start_url, '/home');
   assert.equal(manifest.scope, '/');
@@ -62,5 +62,5 @@ test('SautiLink exposes an installable PWA shell without changing app behavior',
   assert.match(productionBuild, /wireProductionPwa/);
   assert.match(productionBuild, /<link rel=\\?"manifest\\?" href=\\?"\/manifest\.json\\?">/);
   assert.match(productionBuild, /\/assets\/pwa\.js\?v=\$\{PWA_RELEASE\}/);
-  assert.match(productionBuild, /PWA_RELEASE = '20261118-mobile-install1'/);
+  assert.match(productionBuild, /PWA_RELEASE = '20261228-app-install2'/);
 });

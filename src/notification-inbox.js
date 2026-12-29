@@ -1,6 +1,7 @@
 import {memberIcon} from './member61-icons.js';
 const filters=[['all','All'],['unread','Unread'],['system','System'],['comments','Comments']];
 const extra=[['likes','Likes'],['follows','Follows'],['saves','Saves'],['shares','Shares'],['reposts','Reposts']];
+export function notificationEmptyVisible({busy,failed,count}){return !busy&&!failed&&count===0;}
 export function groupedActorLabel(row,actors){
  const ids=Array.isArray(row.actor_ids)?row.actor_ids:[row.actor_id];const names=ids.map(id=>actors.get(id)?.username).filter(Boolean);
  const count=Math.max(Number(row.actor_count)||1,names.length);
@@ -14,10 +15,11 @@ export function installNotificationInbox({client,owner,renderItem,badges,complet
  const bar=document.createElement('div');bar.className='native-filter-bar';bar.setAttribute('role','tablist');bar.setAttribute('aria-label','Notification category');root.prepend(bar);
  const more=document.createElement('button');more.type='button';more.className='notification-load-more';more.textContent='Load earlier notifications';more.hidden=true;root.append(more);
  const dropdown=document.createElement('dialog');dropdown.className='sauti-glass sauti-dropdown';dropdown.setAttribute('aria-label','More notification categories');document.body.append(dropdown);
+ function syncEmpty(){const empty=document.getElementById('notifications-empty'),error=document.getElementById('notifications-error');if(empty)empty.hidden=!notificationEmptyVisible({busy,failed:error?.hidden===false,count:list.childElementCount});}
  function syncAnnouncements(){
   for(const item of list.querySelectorAll('[data-announcement-id]'))item.remove();
   const fragment=document.createDocumentFragment();for(const row of announcements?.inboxItems(filter)||[])fragment.append(announcements.renderInboxItem(row));list.prepend(fragment);
-  const empty=document.getElementById('notifications-empty');if(empty)empty.hidden=list.childElementCount>0;
+  syncEmpty();
   const markAll=document.getElementById('notifications-mark-all');if(markAll&&announcements?.inboxItems('unread').length)markAll.disabled=false;
  }
  document.addEventListener('sautilink:announcements-updated',syncAnnouncements);
@@ -56,7 +58,7 @@ export function installNotificationInbox({client,owner,renderItem,badges,complet
    badges(Math.max(0,Number(page.unread_count)||0));document.getElementById('notifications-mark-all').disabled=Number(page.unread_count)<1&&!announcements?.inboxItems('unread').length;
    empty.hidden=list.childElementCount>0;syncAnnouncements();completed();sync();
   }catch(failure){if(version===epoch&&account===owner()){if(['42501','PGRST301'].includes(failure?.code)||[401,403].includes(failure?.status)){list.replaceChildren();cursor=null;hasMore=false;}error.hidden=false;if(!list.childElementCount)more.hidden=true;}}
-  finally{if(version===epoch){busy=false;more.disabled=false;loading.hidden=true;}}
+  finally{if(version===epoch){busy=false;more.disabled=false;loading.hidden=true;syncEmpty();}}
  }
  more.onclick=()=>{if(!busy&&hasMore)void load(true);};sync();
  return {load,filter:()=>filter};

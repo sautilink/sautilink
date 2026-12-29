@@ -152,12 +152,12 @@ for (const marker of [
   if (!appJs.includes(marker)) throw new Error(`production browser bundle missing Messages UI marker: ${marker}`);
 }
 for (const marker of [
-  '.messages-whatsapp-ui',
+  '#messages-surface',
   '.messages-wa-shell',
   '.messages-wa-sidebar',
   '.messages-wa-stage',
   '.dm-message.own',
-  '@media (max-width: 680px)',
+  '.native-new-message',
 ]) {
   if (!messagesWhatsappCss.includes(marker)) throw new Error(`production Messages stylesheet missing UI marker: ${marker}`);
 }
@@ -227,7 +227,7 @@ if (!appHtml.includes('theme-init.js?v=20260904-account2')) throw new Error('pro
 if (!appHtml.includes('app.css?v=20260927-page-headers1')) throw new Error('production CSS cache marker is missing');
 if (!appHtml.includes('app.js?v=20260930-swala-otp2')) throw new Error('production JS cache marker is missing');
 if (!appHtml.includes('birthdate=20260920-birthdate1')) throw new Error('production birth date cache marker is missing');
-if (!appHtml.includes('pwa.js?v=20261118-mobile-install1')) throw new Error('production PWA cache marker is missing');
+if (!appHtml.includes('pwa.js?v=20261228-app-install2')) throw new Error('production PWA cache marker is missing');
 if (!appHtml.includes('/logo.png')) throw new Error('production app must use the main-site logo path');
 if (appHtml.includes('/assets/brand/logo-compact.webp')) throw new Error('production app references a logo asset absent from the main-site repo');
 if (!headers.includes(`https://${PRODUCTION_REF}.supabase.co`)) throw new Error('production CSP does not target production Supabase');

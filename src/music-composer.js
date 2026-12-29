@@ -1,3 +1,4 @@
+import {memberIcon} from './member61-icons.js';
 import { createMusicClient, MUSIC_ORIGIN, audioClipUrl, clampAudioClip } from './music-client.js';
 import { isNewMusicRelease, formatEngagementCount, audioTime } from './social-presentation.js';
 import { createAudioWaveform } from './audio-waveform.js';
@@ -12,7 +13,7 @@ function action(label, onClick, cls = '') {
 
 export function createMusicComposer({ supabase, getMemberId, onChange = () => {}, onCreate = () => {} }) {
   const client = createMusicClient({ supabase, getMemberId });
-  let chosen = null, dialog = null, audio = null, request = 0, controller = null;
+  let chosen = null, dialog = null, audio = null, request = 0, controller = null, previewButton = null;
   let rows = [], saved = new Set(), uses = new Map(), tab = 'For you', nextOffset = null;
   let timeline = null, selectedTrack = null, pendingSelection = null, searchTimer = 0;
   let library, list, search, status, editor, summary, libraryOwner = null;
@@ -23,11 +24,12 @@ export function createMusicComposer({ supabase, getMemberId, onChange = () => {}
     libraryOwner = owner(); saved = new Set(); uses = new Map(); rows = [];
     saving.clear(); saveEpoch++;
   }
-  function stop() { audio?.pause(); if (audio) { audio.removeAttribute('src'); audio.load(); } audio = null; }
+  function drawPreview(button,playing){if(!button)return;if(button.classList.contains('music-track-play'))button.replaceChildren(memberIcon(playing?'pause':'play'));else button.textContent=playing?'Pause preview':'Play preview';button.setAttribute('aria-pressed',String(playing));}
+  function stop() { drawPreview(previewButton,false);previewButton=null; audio?.pause(); if (audio) { audio.removeAttribute('src'); audio.load(); } audio = null; }
   function preview(selection, button) {
     stop(); audio = new Audio(audioClipUrl(selection)); audio.preload = 'metadata'; audio.volume = selection.musicVolume ?? 1;
-    void audio.play().then(() => { if (button) button.textContent = 'Pause preview'; }).catch(() => { status.textContent = 'Tap play to preview this audio. If it remains unavailable, choose another track.'; });
-    if (button) audio.addEventListener('ended', () => { button.textContent = 'Play preview'; }, { once: true });
+    previewButton=button; void audio.play().then(() => drawPreview(button,true)).catch(() => { status.textContent = 'Tap play to preview this audio. If it remains unavailable, choose another track.'; });
+    if (button) audio.addEventListener('ended', () => { drawPreview(button,false); }, { once: true });
   }
   function update() {
     summary.replaceChildren(); summary.hidden = !chosen;
@@ -63,7 +65,7 @@ export function createMusicComposer({ supabase, getMemberId, onChange = () => {}
       const title = element('strong', '', track.title); if (isNewMusicRelease(track.releasedOn)) title.append(element('span', 'music-new', 'New'));
       copy.append(title, element('span', '', `${track.artist} · ${audioTime(track.durationMs)}`),
         element('small', '', `${formatEngagementCount(uses.get(track.id)) || '0'} ${uses.get(track.id) === 1 ? 'use' : 'uses'}`));
-      const play = action('▶', () => preview(clampAudioClip(track), play), 'music-track-play'); play.setAttribute('aria-label', `Preview ${track.title}`);
+      const play = action('', () => preview(clampAudioClip(track), play), 'music-track-play'); play.append(memberIcon('play')); play.setAttribute('aria-label', `Preview ${track.title}`);
       const save = action('', () => void saveTrack(track, save), 'music-track-save'); save.dataset.musicSaveIcon = 'true';
       save.append(createPostActionIcon('save')); save.setAttribute('aria-label', `Save audio: ${track.title}`);
       save.setAttribute('aria-pressed', String(saved.has(track.id))); save.disabled = saving.has(track.id);
@@ -139,8 +141,8 @@ export function createMusicComposer({ supabase, getMemberId, onChange = () => {}
   }
   function createDialog() {
     dialog = element('dialog', 'music-dialog'); dialog.setAttribute('aria-label', 'SautiLink Audio');
-    const heading = element('header'); heading.append(element('h2', '', 'Audio'), action('×', () => dialog.close(), 'music-close'));
-    library = element('section'); search = element('input', 'music-search'); search.type = 'search'; search.placeholder = 'Search audio'; search.setAttribute('aria-label', 'Search audio');
+    const heading = element('header'); const close=action('',()=>dialog.close(),'music-close');close.setAttribute('aria-label','Close audio');close.append(memberIcon('close'));heading.append(element('h2', '', 'Audio'),close);
+    library = element('section'); search = element('input', 'music-search'); search.type = 'search'; search.placeholder = 'Search music'; search.setAttribute('aria-label', 'Search music');
     const tabs = element('div', 'music-tabs'); tabs.setAttribute('role', 'tablist');
     for (const label of ['For you', 'Trending', 'Saved', 'Original audio']) {
       const button = action(label, () => { stop(); tab = label; tabs.querySelectorAll('button').forEach(item => item.setAttribute('aria-selected', String(item === button))); void load(); });

@@ -1,214 +1,24 @@
-/* Messages presentation polish. Loaded only for the Messages experience. */
-body:has(#messages-surface:not([hidden])) .stream-header {
-  display: none;
-}
+/* Native conversation chrome; no split-pane or browser-style header. */
+#messages-surface .message-thread-header{position:relative;display:flex;align-items:center;flex:none;gap:4px;min-height:62px;padding:6px 5px;margin:0;border:0;border-bottom:1px solid var(--native-line);background:var(--native-bg);color:var(--native-ink);box-shadow:none}
+#messages-surface #message-thread-back{display:flex;align-items:center;gap:2px;flex:none;min-width:34px;height:44px;min-height:44px;margin:0;padding:5px;border:0;border-radius:0;background:none;color:var(--native-blue);box-shadow:none;font:500 13px/18px Inter,sans-serif}
+#messages-surface .message-thread-back-chevron{font-size:30px;font-weight:400;line-height:24px}#messages-surface .message-thread-back-count{min-width:0;width:auto;height:auto;padding:0;background:none;border:0;border-radius:0;color:inherit;font:inherit}
+#messages-surface .message-thread-person{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:var(--native-ink)}#messages-surface .message-thread-person>span:last-child{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+#messages-surface #message-thread-avatar{display:grid;place-items:center;position:relative;flex:0 0 40px;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--native-soft)}
+#messages-surface #message-thread-name{display:flex;align-items:center;gap:4px;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;color:var(--native-ink);font:600 16px/21px Inter,sans-serif;letter-spacing:0}
+#messages-surface #message-thread-username{display:none}#messages-surface #message-thread-activity{display:block;color:var(--native-muted);font:12px/17px Inter,sans-serif}
+#messages-surface .native-dm-call,#messages-surface .messages-wa-thread-menu>summary{display:grid;place-items:center;flex:none;width:36px;height:40px;min-height:40px;margin:0;padding:7px;border:0;border-radius:0;background:none;color:var(--native-ink);box-shadow:none;list-style:none;cursor:pointer}
+#messages-surface .native-dm-call svg,#messages-surface .messages-wa-thread-menu>summary svg{width:24px;height:24px}
+#messages-surface .messages-wa-thread-menu{position:relative;flex:none;margin:0;padding:0;border:0;background:none}#messages-surface .messages-wa-thread-menu>summary::marker{content:''}#messages-surface .messages-wa-thread-menu>summary::-webkit-details-marker{display:none}
+#messages-surface .messages-wa-thread-menu:not([open])>.message-thread-controls{display:none}
 
-.messages-whatsapp-ui .messages-toolbar {
-  position: relative;
-}
+/* Existing report dialog remains readable in both themes. */
 
-.messages-whatsapp-ui .messages-wa-title-row {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: flex;
-  max-width: calc(100% - 112px);
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-}
-
-.messages-whatsapp-ui .messages-wa-toolbar-actions {
-  margin-left: auto;
-}
-
-.messages-whatsapp-ui .messages-wa-app-back {
-  display: none;
-}
-
-.messages-whatsapp-ui .message-new-form {
-  display: none !important;
-}
-
-.messages-whatsapp-ui .messages-wa-list-end {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 48px 16px 24px;
-  color: var(--wa-muted);
-  text-align: center;
-}
-
-.messages-whatsapp-ui .messages-wa-list-end[hidden] {
-  display: none;
-}
-
-.messages-whatsapp-ui .messages-wa-list-end > span {
-  display: inline-flex;
-  min-height: 26px;
-  align-items: center;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--wa-panel-soft);
-  color: var(--wa-muted);
-  font-size: 10px;
-  font-weight: 650;
-}
-
-.messages-whatsapp-ui .messages-wa-list-end > small {
-  color: var(--wa-muted);
-  font-size: 9px;
-}
-
-/* WhatsApp iOS-inspired bubbles with explicit, theme-safe colour pairs. */
-.messages-whatsapp-ui {
-  --message-ios-incoming: #202c33;
-  --message-ios-incoming-text: #e9edef;
-  --message-ios-outgoing: #153e68;
-  --message-ios-outgoing-text: #e9edef;
-  --message-ios-meta: #8696a0;
-  --message-ios-outgoing-meta: #b7d8d0;
-  --message-ios-read: #53bdeb;
-}
-
-:root[data-theme="light"] .messages-whatsapp-ui {
-  --message-ios-incoming: #ffffff;
-  --message-ios-incoming-text: #111b21;
-  --message-ios-outgoing: #dceeff;
-  --message-ios-outgoing-text: #111b21;
-  --message-ios-meta: #667781;
-  --message-ios-outgoing-meta: #5f756f;
-  --message-ios-read: #1d9bf0;
-}
-
-.messages-whatsapp-ui .message-thread-feed {
-  gap: 6px;
-}
-
-.messages-whatsapp-ui .dm-message,
-.messages-whatsapp-ui .dm-message.incoming {
-  width: fit-content;
-  max-width: min(78%, 520px);
-  grid-template-columns: minmax(0, auto) auto;
-  align-items: end;
-  column-gap: 8px;
-  row-gap: 2px;
-  padding: 7px 9px 6px;
-  border: 0;
-  border-radius: 12px;
-  border-bottom-left-radius: 4px;
-  background: var(--message-ios-incoming);
-  color: var(--message-ios-incoming-text);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, .12);
-}
-
-.messages-whatsapp-ui .dm-message.own {
-  border: 0;
-  border-radius: 12px;
-  border-bottom-right-radius: 4px;
-  background: var(--message-ios-outgoing);
-  color: var(--message-ios-outgoing-text);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, .12);
-}
-
-.messages-whatsapp-ui .dm-message::after {
-  position: absolute;
-  bottom: 0;
-  z-index: 0;
-  width: 10px;
-  height: 13px;
-  content: '';
-}
-
-.messages-whatsapp-ui .dm-message.incoming::after {
-  left: -6px;
-  background: var(--message-ios-incoming);
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
-}
-
-.messages-whatsapp-ui .dm-message.own::after {
-  right: -6px;
-  background: var(--message-ios-outgoing);
-  clip-path: polygon(0 0, 100% 100%, 0 100%);
-}
-
-.messages-whatsapp-ui .dm-message > p,
-.messages-whatsapp-ui .dm-message.incoming > p {
-  grid-column: 1;
-  margin: 0;
-  color: var(--message-ios-incoming-text);
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.34;
-  overflow-wrap: anywhere;
-}
-
-.messages-whatsapp-ui .dm-message.own > p {
-  color: var(--message-ios-outgoing-text);
-}
-
-.messages-whatsapp-ui .dm-message .dm-message-meta,
-.messages-whatsapp-ui .dm-message small,
-.messages-whatsapp-ui .dm-message time {
-  color: var(--message-ios-meta);
-}
-
-.messages-whatsapp-ui .dm-message .dm-message-meta {
-  grid-column: 2;
-  align-self: end;
-  gap: 4px;
-  min-height: 12px;
-  margin-bottom: 1px;
-  font-size: 9px;
-  white-space: nowrap;
-}
-
-.messages-whatsapp-ui .dm-message.own .dm-message-meta,
-.messages-whatsapp-ui .dm-message.own small,
-.messages-whatsapp-ui .dm-message.own time {
-  color: var(--message-ios-outgoing-meta);
-}
-
-.messages-whatsapp-ui .dm-message .dm-read-receipt {
-  display: inline-block;
-  margin-left: -1px;
-  color: var(--message-ios-read);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: -4px;
-  line-height: 1;
-  transform: translateX(-2px);
-}
-
-:root[data-theme="light"] .messages-whatsapp-ui .dm-message.incoming,
-:root[data-theme="light"] .messages-whatsapp-ui .dm-message.incoming > p {
-  color: var(--message-ios-incoming-text);
-}
-
-/*
- * Keep these scoped rules authoritative over the older global DM palette.
- */
-:root[data-theme="light"] .messages-whatsapp-ui .dm-message.own {
-  background: var(--message-ios-outgoing);
-  color: var(--message-ios-outgoing-text);
-}
-
-:root[data-theme="light"] .messages-whatsapp-ui .dm-message.own > p {
-  color: var(--message-ios-outgoing-text);
-}
-
-:root[data-theme="light"] .messages-whatsapp-ui .dm-message.own .dm-message-meta,
-:root[data-theme="light"] .messages-whatsapp-ui .dm-message.own small,
-:root[data-theme="light"] .messages-whatsapp-ui .dm-message.own time {
-  color: var(--message-ios-outgoing-meta);
-}
 
 /* Report dialog opened from Messages follows the active theme instead of keeping a dark-only surface. */
 .report-dialog .report-form header .section-label {
   display: none;
 }
+
 
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-dialog {
   border-color: var(--app-line-strong, #cbd0d6);
@@ -217,20 +27,24 @@ body:has(#messages-surface:not([hidden])) .stream-header {
   box-shadow: 0 24px 70px rgba(15, 23, 42, .16);
 }
 
+
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form header {
   border-bottom-color: var(--app-line, #e1e4e8);
 }
+
 
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form header h2,
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form > label {
   color: var(--app-text, #101318);
 }
 
+
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) #report-target-label,
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form > label span,
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form .field-hint {
   color: var(--app-muted, #68717d);
 }
+
 
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form select,
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form textarea {
@@ -239,216 +53,25 @@ body:has(#messages-surface:not([hidden])) .stream-header {
   color: var(--app-text, #101318);
 }
 
+
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form textarea::placeholder {
   color: var(--app-muted, #68717d);
 }
+
 
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form select option {
   background: var(--app-panel, #ffffff);
   color: var(--app-text, #101318);
 }
 
-:root[data-theme="light"] body:has(#messages-surface:not([hidden])) #report-dialog-close {
-  background: transparent;
-  color: var(--app-muted, #68717d);
-}
-
-:root[data-theme="light"] body:has(#messages-surface:not([hidden])) #report-dialog-close:hover,
-:root[data-theme="light"] body:has(#messages-surface:not([hidden])) #report-dialog-close:focus-visible {
-  background: var(--app-panel-soft, #f6f7f9);
-  color: var(--app-text, #101318);
-}
 
 :root[data-theme="light"] body:has(#messages-surface:not([hidden])) .report-form footer {
   border-top-color: var(--app-line, #e1e4e8);
 }
 
-:root[data-theme="light"] body:has(#messages-surface:not([hidden])) #report-cancel {
-  border-color: var(--app-line-strong, #cbd0d6);
-  background: var(--app-panel-soft, #f6f7f9);
-  color: var(--app-text, #101318);
-}
 
 :root[data-theme="light"] .report-dialog::backdrop {
   background: rgba(15, 23, 42, .42);
 }
 
-@media (max-width: 680px) {
-  body:has(#messages-surface:not([hidden])) .mobile-header {
-    display: none;
-  }
-
-  .messages-whatsapp-ui {
-    min-height: calc(100dvh - 60px);
-  }
-
-  .messages-whatsapp-ui .messages-wa-shell {
-    min-height: calc(100dvh - 60px);
-    height: calc(100dvh - 60px);
-  }
-
-  .messages-whatsapp-ui .messages-toolbar {
-    min-height: 58px;
-    margin: 10px 10px 8px;
-    padding: 0 8px;
-    border: 1px solid color-mix(in srgb, var(--wa-border, #e4e7ec) 72%, transparent);
-    border-radius: 28px;
-    background: var(--wa-panel, #fff);
-    box-shadow:
-      0 14px 34px rgba(15, 23, 42, 0.09),
-      0 3px 9px rgba(15, 23, 42, 0.05);
-    overflow: visible;
-  }
-
-  .messages-whatsapp-ui .message-thread-header {
-    margin: 10px 10px 8px;
-    border: 1px solid color-mix(in srgb, var(--wa-border, #e4e7ec) 72%, transparent);
-    border-radius: 28px;
-    background: var(--wa-panel, #fff);
-    box-shadow:
-      0 14px 34px rgba(15, 23, 42, 0.09),
-      0 3px 9px rgba(15, 23, 42, 0.05);
-  }
-
-  .messages-whatsapp-ui .messages-wa-title-row {
-    max-width: calc(100% - 188px);
-    gap: 7px;
-  }
-
-  .messages-whatsapp-ui .messages-wa-app-back {
-    position: absolute;
-    top: 50%;
-    left: 7px;
-    z-index: 4;
-    display: inline-flex;
-    min-width: 72px;
-    height: 42px;
-    align-items: center;
-    gap: 2px;
-    padding: 0 10px 0 4px;
-    border: 0;
-    border-radius: 18px;
-    background: color-mix(in srgb, var(--wa-panel-soft, #f4f6f8) 68%, transparent);
-    color: var(--wa-text, #111827);
-    box-shadow: 0 5px 15px rgba(15, 23, 42, 0.055);
-    transform: translateY(-50%);
-    cursor: pointer;
-  }
-
-  .messages-whatsapp-ui .messages-wa-app-back:hover,
-  .messages-whatsapp-ui .messages-wa-app-back:focus-visible {
-    background: var(--wa-panel-soft, #f4f6f8);
-    box-shadow: 0 7px 20px rgba(15, 23, 42, 0.08);
-    outline: none;
-  }
-
-  .messages-whatsapp-ui .messages-wa-app-back-chevron {
-    margin-top: -2px;
-    font-size: 31px;
-    font-weight: 300;
-    line-height: 1;
-  }
-
-  .messages-whatsapp-ui .messages-wa-app-back-label {
-    font-size: 12px;
-    font-weight: 650;
-  }
-
-  .messages-whatsapp-ui .messages-wa-toolbar-actions {
-    display: flex;
-    align-items: center;
-  }
-
-  .messages-whatsapp-ui .messages-wa-menu-button {
-    width: 42px;
-    height: 42px;
-    border: 0;
-    border-radius: 18px;
-    background: color-mix(in srgb, var(--wa-panel-soft, #f4f6f8) 74%, transparent);
-    color: var(--wa-text, #111827);
-    box-shadow: 0 6px 17px rgba(15, 23, 42, 0.07);
-  }
-
-  .messages-whatsapp-ui .messages-wa-menu-button:hover,
-  .messages-whatsapp-ui .messages-wa-menu-button:focus-visible {
-    background: var(--wa-panel-soft, #f4f6f8);
-    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10);
-    outline: none;
-  }
-
-  .messages-whatsapp-ui #message-thread-back {
-    display: inline-flex;
-    width: auto;
-    min-width: 40px;
-    height: 38px;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 2px;
-    padding: 0 4px 0 0;
-    color: var(--message-brand, #2563eb);
-    font-size: 0;
-  }
-
-  .messages-whatsapp-ui .message-thread-back-chevron {
-    margin-top: -2px;
-    font-size: 31px;
-    font-weight: 300;
-    line-height: 1;
-  }
-
-  .messages-whatsapp-ui .message-thread-back-count {
-    display: inline-grid;
-    min-width: 22px;
-    height: 22px;
-    place-items: center;
-    padding: 0 5px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--message-brand, #2563eb) 12%, transparent);
-    color: var(--message-brand, #2563eb);
-    font-size: 10px;
-    font-weight: 760;
-    line-height: 1;
-  }
-
-  .messages-whatsapp-ui .message-thread-back-count[hidden] {
-    display: none;
-  }
-
-  .messages-whatsapp-ui .messages-wa-list-end {
-    padding-top: 54px;
-    padding-bottom: 30px;
-  }
-
-  .messages-whatsapp-ui .message-thread-feed {
-    gap: 5px;
-    padding-right: 10px;
-    padding-left: 10px;
-  }
-
-  .messages-whatsapp-ui .dm-message,
-  .messages-whatsapp-ui .dm-message.incoming,
-  .messages-whatsapp-ui .dm-message.own {
-    max-width: 82%;
-    padding: 8px 10px 7px;
-    border-radius: 12px;
-  }
-
-  .messages-whatsapp-ui .dm-message.incoming {
-    border-bottom-left-radius: 4px;
-  }
-
-  .messages-whatsapp-ui .dm-message.own {
-    border-bottom-right-radius: 4px;
-  }
-
-  .messages-whatsapp-ui .dm-message > p {
-    font-size: 14px;
-    line-height: 1.32;
-  }
-
-  .messages-whatsapp-ui .dm-message .dm-message-meta,
-  .messages-whatsapp-ui .dm-message small,
-  .messages-whatsapp-ui .dm-message time {
-    font-size: 9px;
-  }
-}
+#messages-surface .message-thread-back-chevron svg{display:block;width:24px;height:24px}#messages-surface .messages-wa-app-back{display:none}

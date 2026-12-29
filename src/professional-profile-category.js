@@ -351,12 +351,13 @@ function ensureProfessionalCategoryEditor() {
   editor.innerHTML = `
     <div class="professional-category-editor-heading">
       <div>
-        <label for="professional-category-search">Professional category <span>Optional</span></label>
-        <small>Choose one public title that best describes what you do.</small>
+        <label for="professional-category-search">Profile category <span>Optional</span></label>
+        <small class="professional-category-current">No category selected</small>
       </div>
+      <button type="button" class="professional-category-change" aria-expanded="false">Change</button>
       <button type="button" class="professional-category-clear" id="professional-category-clear" hidden>Remove</button>
     </div>
-    <div class="professional-category-search-wrap">
+    <div class="professional-category-search-wrap" hidden>
       <div class="professional-category-search-shell">
         <span class="professional-category-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4 4"></path></svg></span>
         <input id="professional-category-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search professional categories" aria-autocomplete="list" aria-controls="professional-category-options" aria-expanded="false">
@@ -369,6 +370,8 @@ function ensureProfessionalCategoryEditor() {
   form.insertBefore(editor, form.firstElementChild);
 
   const search = editor.querySelector('#professional-category-search');
+  const change=editor.querySelector('.professional-category-change'),wrap=editor.querySelector('.professional-category-search-wrap');
+  change.onclick=()=>{wrap.hidden=!wrap.hidden;change.setAttribute('aria-expanded',String(!wrap.hidden));if(!wrap.hidden)search.focus();};
   const options = editor.querySelector('#professional-category-options');
   const clear = editor.querySelector('#professional-category-clear');
   const queryClear = editor.querySelector('#professional-category-query-clear');
@@ -461,6 +464,7 @@ function renderProfessionalCategoryEditor(category) {
   const clear = editor.querySelector('#professional-category-clear');
   const queryClear = editor.querySelector('#professional-category-query-clear');
   const status = editor.querySelector('#professional-category-editor-status');
+  editor.querySelector('.professional-category-current').textContent=category?.label||'No category selected';
   if (search && document.activeElement !== search) {
     search.value = category?.label || '';
     search.dataset.selectedLabel = category?.label || '';
@@ -518,6 +522,8 @@ async function saveProfessionalCategory(slug) {
     if (queryClear) queryClear.hidden = true;
     if (clear) clear.hidden = !category;
     status.textContent = category ? `${category.label} saved.` : 'Professional category removed.';
+    editor.querySelector('.professional-category-current').textContent=category?.label||'No category selected';
+    editor.querySelector('.professional-category-search-wrap').hidden=true;editor.querySelector('.professional-category-change').setAttribute('aria-expanded','false');
     hideProfessionalCategoryOptions();
   } catch (error) {
     status.textContent = error?.message || 'Category could not be saved.';
