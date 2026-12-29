@@ -1,3 +1,4 @@
+import {watchNativeCommentComposer} from './native-compose-controls.js';
 /* Reuse the canonical comments surface and its handlers inside a member modal.
  * Opening a sheet keeps the underlying route, feed, scroll and video intact. */
 const HISTORY_KEY = 'sautilinkCommentSheet';
@@ -7,6 +8,7 @@ export function createMemberCommentSheet({ load, onClose } = {}) {
   const member = document.getElementById('member-view');
   if (!surface || !member) return null;
 
+  watchNativeCommentComposer(document.getElementById('conversation-reply-form'));
   const dialog = document.createElement('dialog');
   dialog.id = 'member-comment-sheet';
   dialog.className = 'member-comment-sheet';

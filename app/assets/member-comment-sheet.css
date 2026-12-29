@@ -136,9 +136,19 @@ body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .con
   background: var(--ios-surface);
   backdrop-filter: none;
 }
-body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .conversation-reply-form textarea { min-height: 44px; max-height: 96px; padding: 10px 13px; border-radius: 18px; background: var(--ios-secondary); font-size: 16px; line-height: 1.4; }
-body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .conversation-reply-compose > button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
-body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .conversation-reply-compose > button > svg { width: 18px; height: 18px; flex: 0 0 18px; }
+/* Match the native one-row composer, including its visible sticker editor. */
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet #conversation-reply-compose{display:flex;align-items:center;gap:8px;margin:0;width:100%;min-width:0}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet #conversation-reply-compose :is(textarea,.sl-sticker-draft-editor){display:block;flex:1;width:0;min-width:0;box-sizing:border-box;min-height:44px;max-height:96px;overflow:auto;margin:0;padding:10px 12px;border:0;border-radius:12px;background:var(--native-soft);color:var(--native-ink);font:14px/20px Inter,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;outline:none}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet #conversation-reply-compose [hidden]{display:none!important}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .sl-sticker-draft-editor:empty:before{content:attr(data-placeholder);color:var(--native-muted);pointer-events:none}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet #conversation-reply-compose>button{display:grid;place-items:center;flex:none;width:36px;height:44px;min-height:44px;margin:0;padding:6px;border:0;border-radius:0;background:transparent;color:var(--native-ink);box-shadow:none}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet #conversation-reply-compose>button[type=submit]{color:var(--native-blue)}body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet #conversation-reply-compose>button:disabled{color:var(--native-muted);opacity:.45}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet #conversation-reply-compose>button>svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .comment-emoji-suggestions{display:flex;align-items:center;justify-content:space-between;gap:0;width:100%;padding:0 0 6px;margin:0;border:0;background:transparent}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .comment-emoji-suggestions>button{display:grid;place-items:center;flex:1;min-width:0;width:auto;height:38px;min-height:38px;padding:3px;border:0;border-radius:0;background:transparent;box-shadow:none;font:22px/28px Inter,sans-serif;color:var(--native-ink)}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .comment-menu-item{display:flex;align-items:center;gap:12px;min-height:42px;color:var(--native-ink)}body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .comment-menu-item svg{width:20px;height:20px;flex:none}body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .comment-menu-label{flex:1;text-align:left}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .comment-author,body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet .comment-author strong{color:var(--native-ink)}
+body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet #conversation-reply-compose>button>svg[viewBox="0 0 256 256"]{fill:currentColor;stroke:none}
 @keyframes sauti-comment-sheet-in { from { transform: translateY(100%); opacity: .5; } to { transform: translateY(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   body:not(.auth-entry):has(#member-view:not([hidden])) #member-comment-sheet[open] { animation: none; }

@@ -20,6 +20,19 @@ function draw(node,inherited={}){
 }
 /** The same local resting geometry as the native app. Unknown names fail visibly in development. */
 export function memberIcon(name,{filled=false}={}){
+ const menuPaths = {
+  'sticker-face':'M8 9h.01M16 9h.01M8 14c2 3 6 3 8 0',
+  tune:'M4 6h3m4 0h9M4 12h9m4 0h3M4 18h3m4 0h9M7 3v6m10 0v6M7 15v6',
+  captions:'M4 5h16v14H4zM10 10H8v4h2m6-4h-2v4h2',
+  'post-view':'M4 4h16v16H4zM15 4v16M7 8h5M7 12h5',
+  'not-interested':'M8 9h.01M16 9h.01M8 16c2-3 6-3 8 0',
+ };
+ if(menuPaths[name]){
+  const svg=document.createElementNS(NS,'svg');
+  for(const [key,value] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,value);
+  if(['not-interested','sticker-face'].includes(name)){const circle=document.createElementNS(NS,'circle');circle.setAttribute('cx','12');circle.setAttribute('cy','12');circle.setAttribute('r','9');svg.append(circle);}
+  const path=document.createElementNS(NS,'path');path.setAttribute('d',menuPaths[name]);svg.append(path);svg.dataset.memberIcon=name;return svg;
+ }
  if(name==='menu'){
   const svg=document.createElementNS(NS,'svg');for(const [key,value] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','aria-hidden':'true'}))svg.setAttribute(key,value);const path=document.createElementNS(NS,'path');path.setAttribute('d','M4 8H20 M4 16H20');svg.append(path);svg.dataset.memberIcon='menu';svg.classList.add('sauti-canonical-icon');svg.setAttribute('width','24');svg.setAttribute('height','24');svg.setAttribute('focusable','false');return svg;
  }

@@ -4183,6 +4183,8 @@ function commentMenuItem(label) {
   const text = document.createElement('span');
   text.className = 'comment-menu-label';
   text.textContent = label;
+  const icon = {Save:'save',Saved:'save',Edit:'edit',Delete:'delete-0-2',Report:'flag-0-1'}[label];
+  if(icon) button.append(memberIcon(icon));
   button.append(text);
   return button;
 }
