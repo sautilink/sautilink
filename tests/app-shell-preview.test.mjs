@@ -322,6 +322,11 @@ test('Cloudflare preview stage contains only allowlisted public assets', async (
     'assets/development.css',
     'assets/brand/logo-compact.webp',
   ]);
+  for(const name of ['dm-wallpaper-light.svg','dm-wallpaper-dark.svg']){
+    const file='app/assets/'+name;exactAllowed.add(file);assert.ok(files.includes(file));
+    const svg=await read(file);assert.equal(await read('dist-preview-site/'+file),svg);
+    assert.doesNotMatch(svg,/<(?:script|foreignObject|image|use|animate|set)\b|\bon[a-z]+\s*=|\b(?:href|src)\s*=/i);
+  }
   for (const file of ['sticker-catalog.js','stickers/catalog.json','stickers/integrity.json','stickers/ATTRIBUTION.md']) exactAllowed.add('app/assets/'+file);
   const stickerManifest=JSON.parse(await readFile(new URL('../app/assets/stickers/integrity.json',import.meta.url),'utf8'));
   for (const path of Object.keys(stickerManifest)) exactAllowed.add('app/assets/stickers'+path);
