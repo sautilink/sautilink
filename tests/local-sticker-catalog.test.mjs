@@ -36,3 +36,21 @@ test('every bundled sticker matches the audited release manifest and cannot exec
  }
  const engine=await readFile(new URL('../app/assets/sticker-engine.js',import.meta.url),'utf8');assert.doesNotMatch(engine,/https:\/\/stickers\.sautilink\.com|fetch\(API\+path/);
 });
+
+test('transient source outage uses only an identical audited production mirror; substituted mirrors fail closed',async()=>{
+ const temporary=await mkdtemp(join(tmpdir(),'sauti-sticker-mirror-'));const folder=join(temporary,'app/assets/stickers');await mkdir(folder,{recursive:true});
+ const bytes=Buffer.from('RIFF0000WEBPaudited-mirror'),path='/assets/test.webp';
+ await writeFile(join(folder,'integrity.json'),JSON.stringify({[path]:createHash('sha256').update(bytes).digest('hex')}));
+ try{
+  const calls=[];
+  await stageStickerAssets(temporary,{fetcher:async(url,options)=>{calls.push(url);assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');return new Response(calls.length===1?'Temporary outage':bytes,{status:calls.length===1?503:200});}});
+  assert.equal(calls.length,2);assert.equal(calls[1],'https://sautilink.com/app/assets/stickers'+path);
+  assert.deepEqual(await readFile(join(folder,'.'+path)),bytes);
+  await rm(join(folder,'.'+path));let failures=0;
+  await assert.rejects(stageStickerAssets(temporary,{fetcher:async()=>{failures++;return failures===1?new Response('Unavailable',{status:503}):new Response('substituted mirror');}}),/integrity mismatch/);
+  assert.equal(failures,2);
+  let requests=0;
+  await assert.rejects(stageStickerAssets(temporary,{fetcher:async()=>{requests++;return new Response('substituted primary');}}),/integrity mismatch/);
+  assert.equal(requests,1);
+ }finally{await rm(temporary,{recursive:true,force:true});}
+});
