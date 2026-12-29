@@ -11,7 +11,7 @@ async function schedulerFixture(){
   runStoriesAndStreamMaintenance:async()=>{calls.push('maintenance');},
   console:{error:(message)=>errors.push(message)}
  };
- runInNewContext(source.replace(/^import .*;\r?\n/gm,'').replace(/^export \{.*\};\r?\n/gm,'').replace('export default','this.worker ='),context);
+ runInNewContext(source.replace(/^import .*;\r?\n/gm,'').replace(/^export \{.*\} from .*;\r?\n/gm,'').replace('export default','this.worker ='),context);
  return {worker:context.worker,calls,errors,pending,ctx:{waitUntil:p=>pending.push(p)}};
 }
 
