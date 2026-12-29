@@ -153,3 +153,5 @@
   .sautilink-mobile-install[open] { animation: none; }
   .sautilink-mobile-install :is(a, button) { transition: none; }
 }
+
+.sautilink-mobile-install #sautilink-mobile-install-title{padding-right:38px;line-height:1.18;overflow-wrap:normal}
