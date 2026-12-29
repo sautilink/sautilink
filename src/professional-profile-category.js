@@ -472,7 +472,7 @@ function renderProfessionalCategoryEditor(category) {
   if (queryClear && document.activeElement !== search) queryClear.hidden = true;
   if (clear) clear.hidden = !category;
   if (status && !status.dataset.busy) {
-    status.textContent = category ? `Shown publicly as ${category.label}.` : 'No professional category selected.';
+    status.textContent = '';
   }
 }
 
