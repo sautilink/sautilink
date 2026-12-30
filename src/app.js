@@ -23,6 +23,7 @@ import {installPlatformAnalytics} from './platform-analytics-client.js';
 import {COLLABORATION_POST_SELECT,collaborationIdentityNode,collaborationControl} from './post-collaboration-identity.js';
 import { mountInlineVerificationSvg, refreshClonedVerificationSvgs } from './verification-inline-svg.js';
 import {openAppOnlyFeature} from './app-only-features.js';
+import {appOnlyFeatureForPath,rememberAppOnlyReturnPath,appOnlyReturnPath} from './app-only-features.js';
 import { preparePostComposerFiles } from './composer-formats.js';
 import { uploadPostMedia } from './post-media-upload.js';
 import { runMediaPreviewRequest, readMediaPreviewBlob, mediaPreviewPriority } from './media-preview-queue.js';
@@ -7782,6 +7783,7 @@ async function loadMessageThread(conversationId, notificationMessageId = '') {
 }
 
 async function openDirectConversation(peerId, username = '') {
+  openAppOnlyFeature('Messages'); return;
   if (!currentMemberId || !peerId || peerId === currentMemberId) return;
 
   try {
@@ -9280,6 +9282,7 @@ function readProfileRoute(pathname = window.location.pathname) {
 }
 
 function showMemberSurface(name, { syncUrl = true } = {}) {
+  if (name === 'messages' || name === 'circles') { openAppOnlyFeature(name === 'messages' ? 'Messages' : 'Rooms'); return; }
   if (!currentMember || !['stream', 'discover', 'saved', 'appeals', 'moderation', 'notifications', 'messages', 'circles', 'settings', 'menu', 'profile'].includes(name)) return;
   setMemberNavigation(name);
 
@@ -9409,7 +9412,15 @@ function normalizeHomeFeedRoute() {
 
 async function applyLocationRoute() {
   normalizeHomeFeedRoute();
-  const storyRoute=/^\/stories\/([0-9a-f-]{36})\/?$/i.exec(location.pathname);
+  const appOnlyFeature=appOnlyFeatureForPath(window.location.pathname);
+  if(appOnlyFeature){
+    window.history.replaceState(window.history.state,'',appOnlyReturnPath());
+    await applyLocationRoute();
+    openAppOnlyFeature(appOnlyFeature);
+    return;
+  }
+  rememberAppOnlyReturnPath(window.location.pathname+window.location.search+window.location.hash);
+  const storyRoute=/^\/(?:app\/)?stories\/([0-9a-f-]{36})\/?$/i.exec(location.pathname);
   if(storyRoute&&currentMemberId){if(memberView.hidden)memberView.hidden=false;await memberStories?.openId(storyRoute[1]);return;}
   if (!/^\/(?:app\/)?compose\/?$/.test(window.location.pathname) && byId('sauti-composer-dialog')?.open) {
     closeSautiComposer({ restoreFocus: false, syncUrl: false });
@@ -11865,7 +11876,7 @@ const postMediaMetadata=createPostMediaMetadataCache({owner:()=>currentMemberId,
  if(error)throw error;return data||[];
 }});
 window.addEventListener('sautilink:member-account',()=>postMediaMetadata.account());
-window.SautiLinkPostMedia={profile:()=>visibleProfileSummary,navigate:path=>{history.pushState({},'',path);void applyLocationRoute();},owner:()=>currentMemberId,metadata:ids=>postMediaMetadata.get(ids),ahead:async postId=>{
+window.SautiLinkPostMedia={profile:()=>visibleProfileSummary,navigate:path=>{const feature=appOnlyFeatureForPath(path);if(feature){openAppOnlyFeature(feature);return;}history.pushState({},'',path);void applyLocationRoute();},owner:()=>currentMemberId,metadata:ids=>postMediaMetadata.get(ids),ahead:async postId=>{
  const order=rankedFeed.order(HOME_FEED_COPY[activeHomeFeed]?.rpcMode,currentMemberId);
  if(!order)return [];const index=order.indexOf(postId);if(index<0)return [];
  const next=order.slice(index+1,index+51),map=await postMediaMetadata.get(next,{background:true});
@@ -11881,10 +11892,10 @@ installNewPosts({client:supabase,owner:()=>currentMemberId,mode:()=>HOME_FEED_CO
  hydrate:hydrateStreamEvents,authorized:()=>!memberView.hidden&&!streamSurface.hidden,
  root:byId('stream-surface'),prepend:async rows=>{const existing=new Set([...byId('stream-feed').children].map(n=>n.dataset.postId));const fragment=document.createDocumentFragment();for(const item of rows){if(existing.has(item.post.id))continue;const card=createSautiCard(item,{home:true});if(card){card.dataset.newPost='true';fragment.append(card);}}byId('stream-feed').prepend(fragment);}});
 window.addEventListener('sautilink:refresh-home',()=>{if(currentMemberId&&!streamLoading){rankedFeed.reset(HOME_FEED_COPY[activeHomeFeed].rpcMode);void loadStream({reset:true});}});
-installMemberUi({navigate: path => { history.pushState({},'',path); void applyLocationRoute(); },openComposer:()=>openSautiComposer(),refreshSettings:()=>void loadSettings()});
+installMemberUi({navigate: path => { const feature=appOnlyFeatureForPath(path);if(feature){openAppOnlyFeature(feature);return;}history.pushState({},'',path); void applyLocationRoute(); },openComposer:()=>openSautiComposer(),refreshSettings:()=>void loadSettings()});
 memberStories=installMemberStories({client:supabase,owner:()=>currentMemberId,profile:()=>currentMember,avatar:renderProfileAvatar,
  badge:p=>createVerificationBadge(verificationBadgeLabel(p.verification_badge_type),p.verification_badge_type),
- navigate:path=>{history.pushState({},'',path);void applyLocationRoute();},
+ navigate:path=>{const feature=appOnlyFeatureForPath(path);if(feature){openAppOnlyFeature(feature);return;}history.pushState({},'',path);void applyLocationRoute();},
  follow:username=>socialMutation('/api/social/follow/'+encodeURIComponent(username),{method:'POST'}),
  isFollowing:async id=>{const result=await supabase.from('social_follows').select('followed_id').eq('follower_id',currentMemberId).eq('followed_id',id).maybeSingle();if(result.error)throw result.error;return !!result.data;},
  reply:async (peerId,body)=>{const memberId=currentMemberId;const opened=await supabase.rpc('open_dm_conversation_phase23',{p_peer_id:peerId});if(opened.error||!opened.data||memberId!==currentMemberId)throw Error('This conversation is unavailable.');const result=await supabase.from('dm_messages').insert({conversation_id:opened.data,sender_id:memberId,body});if(result.error)throw Error('Your reply could not be sent. Please try again.');}});

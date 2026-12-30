@@ -1,6 +1,6 @@
 import {createStoriesClient,activeStory,validStoryId,parseStoryReply} from './stories-client.js';
 import {openStoryViewer} from './story-viewer.js';
-import {openStoryCreator} from './story-creator.js';
+import {openAppOnlyFeature} from './app-only-features.js';
 import {memberIcon} from './member61-icons.js';
 const node=(tag,cls,text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
 export function installMemberStories({client,owner,profile,avatar,badge,navigate,follow,isFollowing,reply}){
@@ -13,7 +13,7 @@ export function installMemberStories({client,owner,profile,avatar,badge,navigate
   try{const value=await api.one(id);if(version!==openRequest||owner()!==expected)return;openGroup({author:value.author,stories:[value.story]},id);}catch(error){if(version!==openRequest||owner()!==expected)return;const dialog=node('dialog','sauti-glass');dialog.append(node('h2','','Story unavailable'),node('p','',error.message));const close=node('button','','Close');close.type='button';close.onclick=()=>dialog.close();dialog.append(close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();}
  }
 
- function create(){if(!owner())return;openStoryCreator({api,owner,onPublished:()=>{api.forgetFeed();void refresh(true);}});}
+ function create(){if(!owner())return;openAppOnlyFeature('Create Story');}
  function avatarNode(author){const host=node('span','story-ring-photo');avatar(host,{...author,avatar_key:author.avatar_key});return host;}
  function render(){attach();strip.replaceChildren();if(!owner())return;const current=profile(),all=groups(),own=all.find(group=>group.author.id===owner());strip.classList.toggle('has-story-prompt',!own);
   const self=node('div','story-strip-item story-strip-own'),selfButton=node('button','story-ring');selfButton.type='button';selfButton.setAttribute('aria-label',own?'Your story':'Create story');selfButton.append(avatarNode(current||{username:'You'}));selfButton.onclick=()=>own?openGroup(own):create();
