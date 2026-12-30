@@ -1,12 +1,13 @@
 // Keep mounted feeds in place while dialogs, sheets and floating menus are open.
 // Do not fix/reparent the body: doing so moves sticky headers and media viewports.
-const candidates = 'dialog,[aria-modal="true"],[role="menu"],[popover],#profile-more-popover';
+const candidates = 'dialog,[aria-modal="true"],[role="menu"],[role="listbox"],[popover],#profile-more-popover,.creation-choices,.messages-wa-thread-menu';
 
 export function installOverlayScrollLock(doc = document, win = window) {
   const known = new Set(doc.querySelectorAll(candidates));
   let active = [], saved = null, touch = null;
   const visible = node => node.isConnected && !node.closest('[hidden],dialog:not([open])')
     && (node.tagName !== 'DIALOG' || node.open)
+    && (node.tagName !== 'DETAILS' || node.open)
     && (!node.hasAttribute('popover') || node.matches(':popover-open'))
     && node.getClientRects().length > 0 && win.getComputedStyle(node).visibility !== 'hidden';
   const remember = node => {
@@ -64,7 +65,8 @@ export function installOverlayScrollLock(doc = document, win = window) {
       if (change.type === 'childList') {
         for (const node of change.addedNodes) relevant = remember(node) || relevant;
         relevant ||= [...change.removedNodes].some(removed => [...known].some(node => removed === node || removed.contains?.(node)));
-      } else if (change.target.matches(candidates) || [...known].some(node => change.target.contains(node))) relevant = true;
+      } else if (change.target.matches(candidates)) {known.add(change.target);relevant = true;}
+      else if ([...known].some(node => change.target.contains(node))) relevant = true;
     }
     if (relevant) sync();
   });

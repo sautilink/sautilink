@@ -9,7 +9,7 @@ class Node {
   constructor(tag='DIV') {this.tagName=tag;this.nodeType=1;this.isConnected=true;this.open=true;this.hidden=false;this.children=[];this.parentElement=null;this.scrollTop=0;this.scrollLeft=0;this.scrollHeight=100;this.clientHeight=100;this.scrollWidth=100;this.clientWidth=100;this.styles={overflowY:'visible',overflowX:'visible',visibility:'visible',paddingRight:'0px'};this.attrs={};}
   append(n){n.parentElement=this;this.children.push(n);}
   contains(n){return n===this||this.children.some(c=>c.contains(n));}
-  matches(selector){if(selector===':popover-open')return this.popoverOpen;return this.tagName==='DIALOG'||this.attrs['aria-modal']==='true'||this.attrs.role==='menu'||'popover' in this.attrs;}
+  matches(selector){if(selector===':popover-open')return this.popoverOpen;return this.tagName==='DIALOG'||this.tagName==='DETAILS'||this.attrs['aria-modal']==='true'||['menu','listbox'].includes(this.attrs.role)||'popover' in this.attrs||this.creationChoices;}
   closest(selector){for(let n=this;n;n=n.parentElement){if(selector.includes('[hidden]')&&(n.hidden||(n.tagName==='DIALOG'&&!n.open)))return n;if(selector.includes('input[')&&n.slider)return n;}return null;}
   hasAttribute(k){return k in this.attrs;}
   getClientRects(){return this.hidden?[]:[{}];}
@@ -35,6 +35,12 @@ test('opening and closing a sheet freezes the page without resetting its positio
 test('scrolling remains available inside the active sheet and stops at its boundaries',()=>{
  const h=setup(),modal=new Node('DIALOG'),list=new Node();list.styles.overflowY='auto';list.scrollHeight=500;modal.append(list);h.insert(modal);
  assert.equal(h.wheel(list,50),false);assert.equal(h.wheel(list,-50),true);list.scrollTop=400;assert.equal(h.wheel(list,50),true);assert.equal(h.wheel(list,-50),false);
+});
+test('floating Create choices, listboxes and conversation menus release the lock when hidden or closed',()=>{
+ const h=setup(),choices=new Node();choices.creationChoices=true;choices.hidden=true;h.insert(choices);assert.equal(h.classes.size,0);
+ choices.hidden=false;h.lock.sync();assert.equal(h.classes.size,1);choices.hidden=true;h.lock.sync();assert.equal(h.classes.size,0);
+ const details=new Node('DETAILS');details.open=false;h.insert(details);assert.equal(h.classes.size,0);details.open=true;h.lock.sync();assert.equal(h.classes.size,1);details.open=false;h.lock.sync();assert.equal(h.classes.size,0);
+ const listbox=new Node();listbox.attrs.role='listbox';h.insert(listbox);assert.equal(h.classes.size,1);listbox.isConnected=false;h.lock.sync();assert.equal(h.classes.size,0);
 });
 test('closing a nested overlay keeps its parent locked, including dynamically removed dialogs and Shorts',()=>{
  const h=setup(),shorts=new Node();shorts.attrs['aria-modal']='true';shorts.styles.overflowY='auto';shorts.scrollHeight=500;h.insert(shorts);
