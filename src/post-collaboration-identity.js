@@ -7,7 +7,7 @@ const normalize=(p,primary)=>!p||p.masked||!handle(p.username)?masked(primary):{
 };
 export function collaborationCreators(post){
   if(Array.isArray(post?.creators)&&post.creators.length===2)
-    return post.creators.map(c=>normalize(c,c.primary===true)).sort((a,b)=>Number(a.masked)-Number(b.masked));
+    return post.creators.map(c=>normalize(c,c?.primary===true)).sort((a,b)=>Number(a.masked)-Number(b.masked));
   const c=(Array.isArray(post?.collaboration)?post.collaboration:[]).find(c=>c.status==='accepted');
   if(!c)return [];
   const author=Array.isArray(post.author)?post.author[0]:post.author;
@@ -19,9 +19,9 @@ export function collaborationIdentityNode(post,{badge=()=>null}={}){
   const node=document.createElement('div');node.className='sauti-collaboration-identity';
   node.dataset.collaborationPost=post.id||post.post_id||'';
   creators.forEach((creator,index)=>{
-    const row=document.createElement('div');
+    const row=document.createElement('div');row.className='sauti-collaboration-row';
     if(index){const connector=document.createElement('span');connector.className='sauti-collaboration-connector';connector.textContent='and ';row.append(connector);}
-    const name=document.createElement(creator.masked?'span':'a');name.textContent=creator.display_name;
+    const name=document.createElement(creator.masked?'span':'a');name.className='sauti-collaboration-name';name.textContent=creator.display_name;
     if(!creator.masked){name.href=`/u/${encodeURIComponent(creator.username)}`;name.title=`@${creator.username}`;}
     row.append(name);if(!creator.masked&&creator.is_verified){const mark=badge(creator);if(mark)row.append(mark);}
     node.append(row);

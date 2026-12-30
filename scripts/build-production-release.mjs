@@ -199,6 +199,7 @@ const appCssPath = resolve(siteRoot, 'app/assets/app.css');
 await writeFile(appCssPath, productionText(await readFile(appCssPath, 'utf8')));
 
 const browserControllers = [
+    resolve(workerSource, 'overlay-scroll-lock.js'),
     resolve(workerSource, 'language-preference.js'),
     resolve(workerSource, 'post-caption-placement.js'),
     resolve(workerSource, 'birth-date-controls.js'),

@@ -105,6 +105,7 @@ const roomsStartupIsolationPlugin = {
 };
 
 const browserControllers = [
+    resolve(projectRoot, 'src/overlay-scroll-lock.js'),
     resolve(projectRoot, 'src/language-preference.js'),
     resolve(projectRoot, 'src/post-caption-placement.js'),
     resolve(projectRoot, 'src/member-notices.js'),
