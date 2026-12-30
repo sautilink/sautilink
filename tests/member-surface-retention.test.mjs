@@ -81,7 +81,7 @@ function navigationContext(extra = {}) {
     memberCommentSheet: null, dmThreadSyncRequest: 0, activeConversation: null, dmConversationRealtimeChannel: null,
     disposeDmTimeline() {}, stopDmPeerActivityPresence() {}, stopDmConversationRealtime() {}, pauseHomeFeedVideos() {},
     closeProfileEditor() {}, syncHomeFeedModeUi() {}, syncHomeFeedVideoPlayback() {},
-    loadMessagesInbox() {}, loadNotifications() {}, messagePath: () => '/messages',
+    loadMessagesInbox() {}, loadNotifications() {}, loadSettings() {}, messagePath: () => '/messages',
     viewTitle: {}, document: { querySelectorAll: () => [] }, ...extra,
   });
 }
@@ -124,7 +124,15 @@ test('absence freshness needs a previously rendered matching owner/context and e
 });
 
 for (const [label, source] of [['source', raw], ['built transform', transformed]]) {
-  test(`${label}: a five-minute-old Home still retains its exact player after a one-second trip to Messages`, () => {
+  test(`${label}: app-only Messages and Rooms leave the exact Home player mounted without reads`,()=>{
+    const notices=[];let reads=0;
+    const h=navigationContext({openAppOnlyFeature:name=>notices.push(name),loadStream:()=>reads++,loadMessagesInbox:()=>reads++,loadCircles:()=>reads++});
+    vm.runInContext(block(source,'function showMemberSurface(','function showProfileRouteState('),h);
+    const player={currentTime:8.4,readyState:4};h.byId('stream-feed').append(player);
+    vm.runInContext("showMemberSurface('messages');showMemberSurface('circles');",h);
+    assert.deepEqual(notices,['Messages','Rooms']);assert.equal(reads,0);assert.equal(h.streamSurface.hidden,false);assert.equal(h.messagesSurface.hidden,true);assert.equal(h.circlesSurface.hidden,true);assert.equal(h.byId('stream-feed').children[0],player);assert.equal(player.currentTime,8.4);
+  });
+  test(`${label}: a five-minute-old Home still retains its exact player after a one-second trip to Notifications`, () => {
     let now = 1000, reads = 0, h;
     const policy = createMemberSurfaceRetention({ now: () => now });
     h = navigationContext({ memberSurfaceRetention: policy, loadStream: () => {
@@ -136,7 +144,7 @@ for (const [label, source] of [['source', raw], ['built transform', transformed]
     h.byId('stream-feed').append(player);
     policy.completed('stream', 'owner', 'for-you');
     now += 300000;
-    vm.runInContext("showMemberSurface('messages')", h);
+    vm.runInContext("showMemberSurface('notifications')", h);
     now += 1000;
     vm.runInContext("showMemberSurface('stream')", h);
     assert.equal(reads, 0, 'navigation grace must measure absence, not how long the member watched Home');
@@ -153,9 +161,9 @@ for (const [label, source] of [['source', raw], ['built transform', transformed]
     vm.runInContext(block(source, 'function showMemberSurface(', 'function showProfileRouteState('), h);
     policy.completed('stream', 'owner', 'for-you');
     now += 300000;
-    vm.runInContext("showMemberSurface('messages')", h);
-    now += 25000;
     vm.runInContext("showMemberSurface('notifications')", h);
+    now += 25000;
+    vm.runInContext("showMemberSurface('settings')", h);
     now += 6000;
     vm.runInContext("showMemberSurface('stream')", h);
     assert.equal(reads, 0, 'matching Home media survives a longer absence until explicit refresh or ownership changes');

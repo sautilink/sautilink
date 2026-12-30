@@ -48,9 +48,6 @@ function activeCarouselIndex(gallery, total) {
 
 function syncCarouselControls(gallery, shell, total) {
   const index = activeCarouselIndex(gallery, total);
-  const counter = shell.querySelector('.sauti-media-carousel-counter');
-  if (counter) counter.textContent = `${index + 1}/${total}`;
-
   const prev = shell.querySelector('.sauti-media-carousel-nav.prev');
   const next = shell.querySelector('.sauti-media-carousel-nav.next');
   if (prev) prev.disabled = index <= 0;
@@ -93,11 +90,6 @@ function enhancePostMediaGallery(gallery) {
   shell.className = 'sauti-media-carousel-shell';
   gallery.before(shell);
   shell.append(gallery);
-
-  const counter = document.createElement('span');
-  counter.className = 'sauti-media-carousel-counter';
-  counter.setAttribute('aria-hidden', 'true');
-  shell.append(counter);
 
   const prev = document.createElement('button');
   prev.type = 'button';
