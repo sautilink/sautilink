@@ -1397,6 +1397,7 @@ async function hydrateSautiMediaGallery(postId, gallery) {
     const width = Number(rows[0].width);
     const height = Number(rows[0].height);
     if (width > 0 && height > 0) {
+      gallery.style.setProperty('--desktop-media-ratio', String(width / height));
       gallery.style.setProperty('--single-media-aspect-ratio', rows[0]?.media_kind === 'video'
         ? String(homeVideoAspect(width, height)) : `${width} / ${height}`);
     }
@@ -11892,7 +11893,7 @@ installNewPosts({client:supabase,owner:()=>currentMemberId,mode:()=>HOME_FEED_CO
  hydrate:hydrateStreamEvents,authorized:()=>!memberView.hidden&&!streamSurface.hidden,
  root:byId('stream-surface'),prepend:async rows=>{const existing=new Set([...byId('stream-feed').children].map(n=>n.dataset.postId));const fragment=document.createDocumentFragment();for(const item of rows){if(existing.has(item.post.id))continue;const card=createSautiCard(item,{home:true});if(card){card.dataset.newPost='true';fragment.append(card);}}byId('stream-feed').prepend(fragment);}});
 window.addEventListener('sautilink:refresh-home',()=>{if(currentMemberId&&!streamLoading){rankedFeed.reset(HOME_FEED_COPY[activeHomeFeed].rpcMode);void loadStream({reset:true});}});
-installMemberUi({navigate: path => { const feature=appOnlyFeatureForPath(path);if(feature){openAppOnlyFeature(feature);return;}history.pushState({},'',path); void applyLocationRoute(); },openComposer:()=>openSautiComposer(),refreshSettings:()=>void loadSettings()});
+installMemberUi({navigate: path => { const feature=appOnlyFeatureForPath(path);if(feature){openAppOnlyFeature(feature);return;}history.pushState({},'',path); return applyLocationRoute(); },openComposer:()=>openSautiComposer(),refreshSettings:()=>void loadSettings()});
 memberStories=installMemberStories({client:supabase,owner:()=>currentMemberId,profile:()=>currentMember,avatar:renderProfileAvatar,
  badge:p=>createVerificationBadge(verificationBadgeLabel(p.verification_badge_type),p.verification_badge_type),
  navigate:path=>{const feature=appOnlyFeatureForPath(path);if(feature){openAppOnlyFeature(feature);return;}history.pushState({},'',path);void applyLocationRoute();},
