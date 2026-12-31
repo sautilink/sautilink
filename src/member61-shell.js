@@ -1,3 +1,4 @@
+import {homeSurfaceVisible} from './home-navigation.js';
 import {installComposerPolicyMenu} from './composer-policy-menu.js';
 import {memberIcon,replaceMemberIcon,replaceNavigationIcon,animateMemberIcon} from './member61-icons.js';
 const el=(tag,cls,text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
@@ -38,7 +39,7 @@ export function installMemberUi({navigate,openComposer,refreshSettings=()=>{},op
  document.addEventListener('touchstart',event=>{if(!document.documentElement.classList.contains('member-home')||scrollY>0||document.querySelector('dialog[open]')||event.touches.length!==1)return;pull={x:event.touches[0].clientX,y:event.touches[0].clientY,ready:false};},{passive:true});
  document.addEventListener('touchmove',event=>{if(!pull)return;const touch=event.touches[0];if(!touch||Math.abs(touch.clientX-pull.x)>40){pull=null;return;}pull.ready=touch.clientY-pull.y>100&&scrollY<=0;},{passive:true});
  document.addEventListener('touchend',()=>{if(pull?.ready)window.dispatchEvent(new Event('sautilink:refresh-home'));pull=null;},{passive:true});
- function route(){const home=!member?.hidden&&!stream?.hidden&&/^\/(home|app)\/?$/.test(location.pathname);document.documentElement.classList.toggle('member-home',home);fab.hidden=!home;if(!home)setExpanded(false);}
+ function route(){const home=homeSurfaceVisible(member,stream);document.documentElement.classList.toggle('member-home',home);fab.hidden=!home;if(!home)setExpanded(false);}
  const routeObserver=new MutationObserver(route);for(const node of [member,stream])if(node)routeObserver.observe(node,{attributes:true,attributeFilter:['hidden']});
  addEventListener('popstate',route);addEventListener('sautilink:routechange',route);route();
  nav&&new MutationObserver(changes=>{for(const change of changes){const button=change.target;if(button.tagName!=='BUTTON')continue;const name=button.hasAttribute('data-mobile-shorts')?'shorts':button.dataset.memberView==='stream'?'home':button.dataset.memberView;if(['home','messages','notifications','shorts','profile'].includes(name))replaceNavigationIcon(button,name,{filled:button.classList.contains('active')});}}).observe(nav,{subtree:true,attributes:true,attributeFilter:['class','aria-current']});
