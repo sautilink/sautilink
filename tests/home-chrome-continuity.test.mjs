@@ -54,3 +54,13 @@ test('logo header and tabs animate together and restore without changing the fee
 test('overlay locks do not count as user-driven Home header changes',()=>{
  const h=setup();h.scroll(500);h.tick(300);const offset=h.offset();h.classes.add('sauti-overlay-scroll-locked');h.scroll(480);h.tick(400);assert.equal(h.offset(),offset);assert.equal(h.classes.has('home-chrome-hidden'),true);h.chromeApi.destroy();
 });
+
+test('desktop tabs stay visible while the same mounted media survives resizing back to mobile',()=>{
+ const h=setup(),card=h.feed.children[0],player=card.player;
+ h.classes.add('member-desktop');h.scroll(900);h.tick(400);
+ assert.equal(h.offset(),0);assert.equal(h.chrome.inert,false);assert.equal(h.classes.has('home-chrome-hidden'),false);
+ h.classes.delete('member-desktop');h.route();h.scroll(950);h.tick(400);
+ assert.equal(h.offset(),-124);assert.equal(h.chrome.inert,true);
+ assert.equal(h.feed.children[0],card);assert.equal(card.player,player);assert.equal(player.currentTime,9.25);
+ h.chromeApi.destroy();
+});
