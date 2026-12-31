@@ -1,4 +1,5 @@
 import {homeSurfaceVisible} from './home-navigation.js';
+import {installDesktopWorkspace} from './desktop-workspace.js';
 import {installComposerPolicyMenu} from './composer-policy-menu.js';
 import {memberIcon,replaceMemberIcon,replaceNavigationIcon,animateMemberIcon} from './member61-icons.js';
 const el=(tag,cls,text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
@@ -53,6 +54,7 @@ export function installMemberUi({navigate,openComposer,refreshSettings=()=>{},op
  },true);
  document.getElementById('shared-post-retry')?.addEventListener('click',()=>window.dispatchEvent(new Event('sautilink:refresh-post')));
  installComposerLayout();installDiscoverLayout(navigate);installProfileHeader();installGlassSurfaces();installOfflineNotice();
+ installDesktopWorkspace({navigate,openComposer});
 }
 function installDiscoverLayout(navigate){
  const root=document.getElementById('discover-surface'),form=document.getElementById('discover-form'),input=document.getElementById('discover-query');

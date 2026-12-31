@@ -43,7 +43,7 @@ export function installHomeChrome({win=window,doc=document}={}){
  arrow.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>';doc.body.append(arrow);
  const active=()=>homeSurfaceVisible(member,surface)&&!doc.documentElement.classList.contains('sauti-short-videos-open');
  function paint(){
-  const offset=homeChromeOffset(progress,height,win.scrollY);
+  const offset=doc.documentElement.classList.contains('member-desktop')?0:homeChromeOffset(progress,height,win.scrollY);
   if(offset!==lastOffset){chrome.style.transform=`translate3d(0,${offset}px,0)`;lastOffset=offset;}
   const hidden=offset<=-height+.5;chrome.inert=hidden;chrome.setAttribute('aria-hidden',String(hidden));
  }
@@ -67,6 +67,7 @@ export function installHomeChrome({win=window,doc=document}={}){
  function show(options){policy.show();apply(false,options);}
  function sync(){frame=0;const y=win.scrollY,delta=y-previous;previous=y;
   if(!active()){route();return;}
+  if(doc.documentElement.classList.contains('member-desktop')){show({immediate:true});return;}
   const index=indexAt(y);
   if(y<=8)show();else if(Date.now()<=intentUntil&&!doc.documentElement.classList.contains('sauti-overlay-scroll-locked')&&!doc.querySelector('dialog[open]'))apply(policy.move(delta,index));
   paint();arrow.hidden=index<10;win.clearTimeout(idle);idle=win.setTimeout(()=>arrow.hidden=true,1000);
