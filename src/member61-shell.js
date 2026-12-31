@@ -80,6 +80,7 @@ function installComposerLayout(){
  // Keep hidden controller hooks for draft/camera actions; no obsolete presentation is mounted.
  for(const id of ['sauti-camera-add','sauti-save-draft','sauti-drafts-toggle']){const n=document.getElementById(id);if(n)n.hidden=true;}
 }
+export function profileChromeState(rect,edge=0){return {visible:rect.top<edge,identity:rect.bottom<edge};}
 function installProfileHeader(){
  const surface=document.getElementById('profile-surface'),cover=surface?.querySelector('.profile-banner');
  const more=document.getElementById('profile-more-menu');if(!cover||!more)return;
@@ -102,7 +103,7 @@ function installProfileHeader(){
 
  const sticky=el('div','profile-collapsed-header');sticky.inert=true;sticky.setAttribute('aria-hidden','true');sticky.append(back.cloneNode(true));sticky.firstChild.onclick=back.onclick;
  const text=el('div','profile-collapsed-copy'),title=el('strong',''),count=el('small','');text.append(title,count);const menu=action('More profile actions','more',()=>document.getElementById('profile-more-button')?.click());sticky.append(text,menu);surface.prepend(sticky);
- let frame=0;const update=()=>{frame=0;if(surface.hidden)return;const rect=cover.getBoundingClientRect();sticky.classList.toggle('is-visible',rect.top<0);sticky.inert=rect.top>=0;sticky.setAttribute('aria-hidden',String(rect.top>=0));sticky.classList.toggle('show-identity',rect.bottom<0);title.textContent=document.getElementById('profile-display-name')?.textContent||'';count.textContent=surface.dataset.postCount?`${surface.dataset.postCount} posts`:'';const source=document.getElementById('profile-header-image')?.getAttribute('src');if(source)sticky.style.setProperty('--profile-cover',`url("${source.replace(/["\\\n\r]/g,'')}")`);};
+ let frame=0;const update=()=>{frame=0;if(surface.hidden)return;const rect=cover.getBoundingClientRect(),edge=document.documentElement.classList.contains('member-desktop')?sticky.getBoundingClientRect().top:0,state=profileChromeState(rect,edge);sticky.classList.toggle('is-visible',state.visible);sticky.inert=!state.visible;sticky.setAttribute('aria-hidden',String(!state.visible));sticky.classList.toggle('show-identity',state.identity);title.textContent=document.getElementById('profile-display-name')?.textContent||'';count.textContent=surface.dataset.postCount?`${surface.dataset.postCount} posts`:'';const source=document.getElementById('profile-header-image')?.getAttribute('src');if(source)sticky.style.setProperty('--profile-cover',`url("${source.replace(/["\\\n\r]/g,'')}")`);};
  addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(update);},{passive:true});new MutationObserver(update).observe(surface,{attributes:true,attributeFilter:['hidden','data-post-count']});
 }
 function installGlassSurfaces(){
