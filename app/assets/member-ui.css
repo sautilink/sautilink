@@ -371,7 +371,7 @@ body:has(#member-view:not([hidden])) .stream-column:has(#stream-surface:not([hid
  body:has(#member-view:not([hidden])) .desktop-workspace-menu{display:flex;flex-direction:column;gap:0;position:fixed;inset:24px var(--desktop-edge) 24px auto;width:var(--desktop-menu);z-index:1120;background:var(--native-bg);color:var(--native-ink);font-family:Inter,sans-serif}
  .desktop-workspace-menu h2{height:104px;margin:0;padding:2px 12px 0 0;font:900 42px/50px SF Pro Header,Inter,sans-serif;text-align:right;letter-spacing:-1px}
  .desktop-workspace-menu nav{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;padding:8px 12px 8px 0;border-right:1px solid var(--native-line)}
- .desktop-menu-link{display:flex;align-items:center;justify-content:flex-end;gap:14px;width:100%;min-height:52px;padding:6px 0 6px 8px;border:0;border-radius:12px;color:var(--native-ink);text-decoration:none;font:600 18px/24px Inter,sans-serif}
+ .desktop-menu-link{display:flex;align-items:center;justify-content:flex-end;gap:14px;width:100%;min-height:52px;padding:6px 0 6px 8px;border:0;border-radius:12px;background:transparent;color:var(--native-ink);text-decoration:none;text-align:right;font:600 18px/24px Inter,sans-serif;box-shadow:none;cursor:pointer}
  .desktop-menu-link svg{width:24px;height:24px;flex:none;margin:8px}
  .desktop-menu-link:hover{background:var(--native-soft)}
  .desktop-menu-all{font-size:13px;color:var(--native-muted);margin-top:10px}
@@ -422,6 +422,7 @@ body:has(#member-view:not([hidden])) .stream-column:has(#stream-surface:not([hid
  :is(#stream-feed,#shared-post-feed,#saved-feed,#discover-feed)>.sauti-card :is(.sauti-video-volume,.sauti-video-control.pip){display:none}
  :is(#stream-feed,#shared-post-feed,#saved-feed,#discover-feed)>.sauti-card .media-sound-control[data-video-audio-toggle]{display:none}
  :is(#stream-feed,#shared-post-feed,#saved-feed,#discover-feed)>.sauti-card .sauti-video-quality-menu{bottom:calc(100% + 8px)}
+ :is(#stream-feed,#shared-post-feed,#saved-feed,#discover-feed)>.sauti-card .sauti-media-tile:fullscreen .sauti-video-chrome{right:0}
  :is(#stream-feed,#shared-post-feed,#saved-feed,#discover-feed)>.sauti-card .sauti-media-carousel-dots{bottom:84px}
  /* Shorts uses the same wide canvas and the existing player/scroll controller. */
  body:has(#member-view:not([hidden])) .sauti-short-videos{inset:var(--desktop-top) var(--desktop-right) 24px var(--desktop-left);border-radius:16px}
