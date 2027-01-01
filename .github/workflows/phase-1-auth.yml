@@ -112,6 +112,11 @@ jobs:
           health_headers="$(mktemp)"
           app_body="$(mktemp)"
           robots_body="$(mktemp)"
+          # Verify the exact shell from this build rather than a stale hard-coded
+          # UI generation. Missing or duplicate markers are a release failure.
+          expected_app_marker="$(grep -oE 'name="sautilink-release-generation" content="[0-9]+"' dist-preview-site/app/index.html)"
+          test "$(printf '%s\n' "$expected_app_marker" | wc -l)" -eq 1
+          test -n "$expected_app_marker"
           ready=0
 
           for attempt in 1 2 3 4 5 6 7 8; do
@@ -127,7 +132,7 @@ jobs:
             cat "$health_body"
             echo
 
-            if [ "$health_code" = "200" ]               && [ "$app_code" = "200" ]               && [ "$robots_code" = "200" ]               && grep -Fq '"status":"ok"' "$health_body"               && grep -Fq '"release_generation":31' "$health_body"               && grep -Fqi 'x-robots-tag: noindex, nofollow, noarchive' "$health_headers"               && grep -Fqi "x-request-id: staging-$GITHUB_RUN_ID-$attempt" "$health_headers"               && grep -Fq 'name="sautilink-release-generation" content="36"' "$app_body"               && grep -Fq 'id="settings-surface"' "$app_body"               && grep -Fq 'Disallow: /' "$robots_body"; then
+            if [ "$health_code" = "200" ]               && [ "$app_code" = "200" ]               && [ "$robots_code" = "200" ]               && grep -Fq '"status":"ok"' "$health_body"               && grep -Fq '"release_generation":31' "$health_body"               && grep -Fqi 'x-robots-tag: noindex, nofollow, noarchive' "$health_headers"               && grep -Fqi "x-request-id: staging-$GITHUB_RUN_ID-$attempt" "$health_headers"               && grep -Fq "$expected_app_marker" "$app_body"               && grep -Fq 'id="settings-surface"' "$app_body"               && grep -Fq 'Disallow: /' "$robots_body"; then
               ready=1
               break
             fi
