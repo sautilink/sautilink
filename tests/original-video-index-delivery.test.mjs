@@ -21,7 +21,7 @@ after(async () => {
   await rm(temporary, { recursive: true, force: true });
 });
 await writeFile(join(temporary, 'package.json'), '{"type":"module"}');
-for (const path of ['profile-media-api.js', 'video-quality-levels.js', 'original-video-index-delivery.js', 'sauti-stream-lifecycle.js', 'sauti-stream-provider.js', 'sauti-stream-playback.js', 'sauti-stream-content-identity.js', 'media-server-timing.js', 'sauti-stream-bootstrap.js', 'post-media-policy.js', 'sauti-media-chunks.js']) {
+for (const path of ['profile-media-api.js', 'video-quality-levels.js', 'original-video-index-delivery.js', 'sauti-stream-lifecycle.js', 'sauti-stream-provider.js', 'sauti-stream-playback.js', 'sauti-stream-content-identity.js', 'media-server-timing.js', 'sauti-stream-bootstrap.js', 'post-media-policy.js', 'sauti-media-chunks.js', 'provider-write-client-v2.js', 'provider-write-scope-v2.js']) {
   await copyFile(new URL(`../src/${path}`, import.meta.url), join(temporary, path));
 }
 await writeFile(join(temporary, 'sauti-media-api.js'), transformMediaPerformanceSource('src/sauti-media-api.js', apiSource));
@@ -126,7 +126,7 @@ for (const [kind, api] of [['raw', raw], ['production-transformed', transformed]
         assert.equal(response.headers.get('X-Sauti-Media-Variant'), 'original-index-v1');
         assert.equal(response.headers.get('X-Sauti-Video-Quality'), 'original');
         assert.equal(response.headers.get('ETag'), `"sauti-original-index-v1-${fixture.derivedSha256}"`);
-        assert.match(response.headers.get('Cache-Control'), /^private,/);
+        assert.equal(response.headers.get('Cache-Control'), 'private, no-store, max-age=0');
         assert.deepEqual(new Uint8Array(await response.arrayBuffer()), fixture.bytes);
         assert.equal(c.calls.filter(x => x.op === 'get' && x.key === c.key).length, 1);
         if (kind === 'production-transformed') assert.match(response.headers.get('Server-Timing'), /access;dur=.*total;dur=/);
