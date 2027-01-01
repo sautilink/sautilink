@@ -124,7 +124,7 @@ export async function servePrecomputedOriginalIndex(request, env, row, phase) {
 
   const etag = `"sauti-original-index-v1-${receipt.derivedSha256}"`;
   const headers = new Headers({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
-    'Cache-Control': 'private, max-age=300, must-revalidate',
+    'Cache-Control': 'private, no-store, max-age=0',
     'Content-Security-Policy': "default-src 'none'", 'X-Content-Type-Options': 'nosniff',
     'Content-Disposition': 'inline', ETag: etag, 'X-Sauti-Media-Variant': 'original-index-v1',
     'X-Sauti-Video-Quality': 'original', 'X-Sauti-Video-Duration-Ms': String(receipt.completeDurationMs) });
@@ -162,3 +162,4 @@ export async function servePrecomputedOriginalIndex(request, env, row, phase) {
   } else headers.set('Content-Length', String(receipt.derivedSize));
   return new Response(object.body, { status: range ? 206 : 200, headers });
 }
+
