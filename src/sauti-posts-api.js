@@ -1,3 +1,4 @@
+import { runScopedProviderWrite, rootProviderEnv, isProviderWriteUnavailable } from './provider-write-scope-v2.js';
 import { validatePostAudio, PostAudioError } from './post-audio.js';
 import { sautiMediaObjectKeys } from './sauti-media-api.js';
 import { POST_BODY_LIMIT } from './post-text-formatting.js';
@@ -87,6 +88,7 @@ async function consumeLimit(binding, key) {
 async function createSauti(request, env, ctx = null) {
   const session = await authenticate(request);
   if (!session) return apiError(401, 'AUTH_REQUIRED', 'Sign in before creating a post.');
+  return runScopedProviderWrite(env, session.user.id, 'post_upload', async env => {
 
   const limited = await consumeLimit(env.SAUTI_CREATE_LIMITER, session.user.id);
   if (!limited.ready) return apiError(503, 'RATE_LIMIT_NOT_READY', 'Posting is not ready yet.');
@@ -242,7 +244,7 @@ async function createSauti(request, env, ctx = null) {
       body, visibility: requestedVisibility, replyAccess: requestedReplyAccess, media, audio });
     if (published.error) return published.error;
     const preparation = Promise.all(media.filter((item) => item.media_kind === 'video').map((item) =>
-      prepareSautiStreamVideo(env, { ...item, post_id: published.post.id, upload_status: 'attached' }).catch(() => null)));
+      prepareSautiStreamVideo(rootProviderEnv(env), { ...item, post_id: published.post.id, upload_status: 'attached' }).catch(() => null)));
     if (ctx?.waitUntil) ctx.waitUntil(preparation);
     else await preparation;
     return json(201, { ok: true, data: { post: published.post, media: media.map((item) => item.id) } });
@@ -385,6 +387,7 @@ async function createSauti(request, env, ctx = null) {
   if (ctx?.waitUntil) ctx.waitUntil(preparation);
   else await preparation;
   return json(201, { ok: true, data: { post, media: attached.map((item) => item.id) } });
+  }).catch(error => { if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Post changes are temporarily unavailable.'); throw error; });
 }
 
 function postIdFromPath(pathname) {
@@ -456,6 +459,7 @@ async function editSauti(request, postId) {
 async function deleteSauti(request, env, postId) {
   const session = await authenticate(request);
   if (!session) return apiError(401, 'AUTH_REQUIRED', 'Sign in before deleting a post.');
+  return runScopedProviderWrite(env, session.user.id, 'post_upload', async env => {
 
   const limited = await consumeLimit(env.SAUTI_DELETE_LIMITER, session.user.id);
   if (!limited.ready) return apiError(503, 'RATE_LIMIT_NOT_READY', 'Post deletion is not ready yet.');
@@ -507,6 +511,7 @@ async function deleteSauti(request, env, postId) {
   }
 
   return json(200, { ok: true, data: { id: rows[0].id } });
+  }).catch(error => { if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Post changes are temporarily unavailable.'); throw error; });
 }
 
 export async function handleSautiRequest(request, env, ctx = null) {
@@ -526,3 +531,4 @@ export async function handleSautiRequest(request, env, ctx = null) {
 
   return null;
 }
+
