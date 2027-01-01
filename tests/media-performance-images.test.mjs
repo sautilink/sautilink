@@ -75,7 +75,8 @@ test('production variants privately revalidate while protected originals stay no
   assert.match(router, /protectedMediaDelivery/);
   assert.match(router, /isApiPath\(url\.pathname\) && !protectedMediaDelivery/);
   assert.match(mediaApi, /private, max-age=0, must-revalidate/);
-  assert.match(mediaApi, /video \? 'private, max-age=300, must-revalidate' : 'private, no-store, max-age=0'/);
+  assert.match(mediaApi, /headers\.set\('Cache-Control', 'private, no-store, max-age=0'\)/);
+  assert.doesNotMatch(mediaApi, /private, max-age=300, must-revalidate/);
 });
 
 test('production protected media reports access, cache, R2, transform, and total Server-Timing', async () => {
