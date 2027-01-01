@@ -70,7 +70,7 @@ test('an existing R2 poster remains the first path and does no Stream lookup or 
   const response = await handleSautiMediaRequest(f.request(), f.env);
   assert.equal(response.status, 200); assert.deepEqual(new Uint8Array(await response.arrayBuffer()), LEGACY_JPEG);
   assert.equal(f.calls.sourceHeads + f.calls.jobGets + f.calls.provider + f.calls.transforms, 0);
-  assert.match(response.headers.get('Cache-Control'), /^private, max-age=300/);
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store, max-age=0');
 });
 
 test('ready Stream HEAD returns no body without transforming or reading the full source', async (t) => {
