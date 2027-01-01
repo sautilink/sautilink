@@ -3,6 +3,11 @@
   "name": "sautilink-social-production",
   "services": [
     {
+      "binding": "LIFECYCLE_PROVIDER_WRITES",
+      "service": "sautilink-staff",
+      "entrypoint": "ProviderWriteGate"
+    },
+    {
       "binding": "SAUTILINK_MUSIC",
       "service": "sautilink-music"
     },
@@ -326,6 +331,8 @@
     "run_worker_first": true
   },
   "vars": {
+    "LIFECYCLE_PROVIDER_WRITES_ENABLED": "false",
+    "LIFECYCLE_STREAM_UPLOAD_RECEIPTS_ENABLED": "false",
     "PRIVACY_DOWNLOAD_ENABLED": "true",
     "PRIVACY_STREAMING_DOWNLOAD_ENABLED": "false",
     "PRIVACY_SHARED_SCHEDULER_ENABLED": "false",
@@ -521,3 +528,4 @@
     }
   ]
 }
+
