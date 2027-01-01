@@ -1,4 +1,5 @@
 import { inspectImageBytes } from './profile-media-api.js';
+import { runScopedProviderWrite, isProviderWriteUnavailable } from './provider-write-scope-v2.js';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION = 8192;
@@ -205,6 +206,19 @@ async function selectConversation(env, conversationId, auth) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
+async function dmWriteAvailable(env, session, conversationId) {
+  // The v2 RPC is activated only with the installed writer fence and schema.
+  // Until then the existing conversation RLS and send RPC remain authoritative.
+  if (env?.LIFECYCLE_PROVIDER_WRITES_ENABLED !== 'true') return true;
+  const current = config(env);
+  const headers = supabaseHeaders(env, session.auth, { 'Content-Type': 'application/json' });
+  if (!current || !headers) return false;
+  const response = await fetch(`${current.url}/rest/v1/rpc/dm_write_available_v2`, {
+    method: 'POST', headers, body: JSON.stringify({ p_conversation: conversationId }),
+  });
+  return response.ok && (await response.json().catch(() => false)) === true;
+}
+
 async function selectAttachment(env, id, auth) {
   const current = config(env);
   const headers = supabaseHeaders(env, auth);
@@ -274,7 +288,7 @@ async function cleanupExpiredUploads(env, session) {
   const headers = supabaseHeaders(env, session.auth);
   if (!current || !headers || !env.SAUTI_MEDIA) return;
   const params = new URLSearchParams({
-    select: 'id,object_key',
+    select: 'id,conversation_id,object_key',
     owner_id: `eq.${session.user.id}`,
     message_id: 'is.null',
     expires_at: `lt.${new Date().toISOString()}`,
@@ -285,8 +299,12 @@ async function cleanupExpiredUploads(env, session) {
   const rows = await response.json().catch(() => []);
   if (!Array.isArray(rows)) return;
   await Promise.all(rows.map(async (row) => {
-    if (row?.id) await deletePendingRow(env, session, row.id).catch(() => false);
-    if (row?.object_key) await env.SAUTI_MEDIA.delete(row.object_key).catch(() => {});
+    const prefix = `dm/${row?.conversation_id}/${session.user.id}/${row?.id}.`;
+    if (!UUID_PATTERN.test(row?.id || '') || !UUID_PATTERN.test(row?.conversation_id || '') ||
+        !String(row.object_key || '').startsWith(prefix) ||
+        !/^[a-z0-9]{1,8}$/i.test(row.object_key.slice(prefix.length))) return;
+    const deleted = await deletePendingRow(env, session, row.id).catch(() => false);
+    if (deleted) await env.SAUTI_MEDIA.delete(row.object_key).catch(() => {});
   }));
 }
 
@@ -312,6 +330,7 @@ async function uploadAttachment(request, env) {
   if (!config(env)) return apiError(503, 'MEDIA_CONFIG_NOT_READY', 'Message media configuration is unavailable.');
   const session = await authenticate(request, env);
   if (!session) return apiError(401, 'AUTH_REQUIRED', 'Sign in before adding message media.');
+  return runScopedProviderWrite(env, session.user.id, 'dm_attachment', async env => {
 
   const limited = await consumeLimit(env.DM_MEDIA_UPLOAD_LIMITER, session.user.id);
   if (!limited.ready) return apiError(503, 'RATE_LIMIT_NOT_READY', 'Message uploads are not ready yet.');
@@ -341,7 +360,8 @@ async function uploadAttachment(request, env) {
   }
 
   const conversation = await selectConversation(env, conversationId, session.auth);
-  if (!conversation) return apiError(404, 'CONVERSATION_UNAVAILABLE', 'This conversation is unavailable to your account.');
+  if (!conversation || ![conversation.member_one_id, conversation.member_two_id].includes(session.user.id)) return apiError(404, 'CONVERSATION_UNAVAILABLE', 'This conversation is unavailable to your account.');
+  if (!(await dmWriteAvailable(env, session, conversationId))) return apiError(403, 'CONVERSATION_UNAVAILABLE', 'This conversation cannot receive new messages.');
 
   let bytes;
   try {
@@ -427,6 +447,10 @@ async function uploadAttachment(request, env) {
       expires_at: expiresAt,
     },
   });
+  }).catch(error => {
+    if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Message attachments are temporarily unavailable.');
+    throw error;
+  });
 }
 
 async function sendAttachment(request, env, id) {
@@ -438,6 +462,7 @@ async function sendAttachment(request, env, id) {
   const body = String(payload?.body || '').trim();
   if (!conversationId) return apiError(400, 'INVALID_CONVERSATION', 'Choose a valid conversation.');
   if (body.length > 4000) return apiError(422, 'MESSAGE_TOO_LONG', 'Keep messages within 4,000 characters.');
+  if (!(await dmWriteAvailable(env, session, conversationId))) return apiError(403, 'CONVERSATION_UNAVAILABLE', 'This conversation cannot receive new messages.');
 
   const current = config(env);
   const headers = supabaseHeaders(env, session.auth, { 'Content-Type': 'application/json' });
@@ -523,6 +548,10 @@ async function serveAttachment(request, env, id) {
   const row = await selectAttachment(env, id, session.auth);
   if (!row || row.upload_status !== 'ready') return apiError(404, 'MEDIA_NOT_FOUND', 'This message attachment is unavailable.');
 
+  const conversation = await selectConversation(env, row.conversation_id, session.auth);
+  if (!conversation || ![conversation.member_one_id, conversation.member_two_id].includes(session.user.id)) return apiError(404, 'MEDIA_NOT_FOUND', 'This message attachment is unavailable.');
+  if (row.owner_id === null && (!row.message_id || !row.finalized_at || row.object_key !== `dm-detached/${row.conversation_id}/${row.id}`)) return apiError(404, 'MEDIA_NOT_FOUND', 'This message attachment is unavailable.');
+
   const object = request.method === 'HEAD'
     ? await env.SAUTI_MEDIA.head(row.object_key)
     : await env.SAUTI_MEDIA.get(row.object_key);
@@ -544,14 +573,22 @@ async function removePendingAttachment(request, env, id) {
   if (!env.SAUTI_MEDIA) return apiError(503, 'MEDIA_NOT_READY', 'Message media is not enabled yet.');
   const session = await authenticate(request, env);
   if (!session) return apiError(401, 'AUTH_REQUIRED', 'Sign in before removing message media.');
+  return runScopedProviderWrite(env, session.user.id, 'dm_attachment', async env => {
   const row = await selectAttachment(env, id, session.auth);
   if (!row || row.owner_id !== session.user.id || row.message_id || row.finalized_at) {
     return apiError(404, 'MEDIA_NOT_FOUND', 'This pending attachment is unavailable.');
   }
+  const prefix = `dm/${row.conversation_id}/${session.user.id}/${row.id}.`;
+  if (!UUID_PATTERN.test(row.conversation_id || '') || !String(row.object_key || '').startsWith(prefix) ||
+      !/^[a-z0-9]{1,8}$/i.test(row.object_key.slice(prefix.length))) return apiError(409, 'MEDIA_SCOPE_INVALID', 'This attachment is unavailable.');
   const deleted = await deletePendingRow(env, session, id);
   if (!deleted) return apiError(409, 'MEDIA_REMOVE_FAILED', 'This pending attachment could not be removed.');
   await env.SAUTI_MEDIA.delete(row.object_key).catch(() => {});
   return json(200, { ok: true, data: { id, removed: true } });
+  }).catch(error => {
+    if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Message attachments are temporarily unavailable.');
+    throw error;
+  });
 }
 
 export async function handleDmMediaRequest(request, env) {
@@ -580,3 +617,4 @@ export async function handleDmMediaRequest(request, env) {
 
   return null;
 }
+
