@@ -1,4 +1,5 @@
 import { inspectImageBytes } from './profile-media-api.js';
+import { runScopedProviderWrite, isProviderWriteUnavailable } from './provider-write-scope-v2.js';
 
 const SUPABASE_URL = 'https://rggpyiterdbbugluejcs.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_omJ-5Mem-K4vgm6WLXRzJQ_jeGs65ca';
@@ -93,8 +94,11 @@ async function canManage(room, session) {
   return (await memberRole(room.id, session.user.id, session.auth)) === 'admin';
 }
 
-async function patchCoverKey(roomId, auth, coverKey) {
-  const params = new URLSearchParams({ id: `eq.${roomId}`, select: 'id,cover_key' });
+async function patchCoverKey(room, auth, coverKey) {
+  // Prevent a stale upload from attaching after ownership changes or another
+  // administrator replaces the cover. The Room, not the uploader, owns it.
+  const params = new URLSearchParams({ id: `eq.${room.id}`, owner_id: `eq.${room.owner_id}`,
+    cover_key: room.cover_key == null ? 'is.null' : `eq.${room.cover_key}`, select: 'id,cover_key' });
   const response = await fetch(`${SUPABASE_URL}/rest/v1/social_circles?${params}`, {
     method: 'PATCH',
     headers: {
@@ -298,19 +302,20 @@ async function uploadCover(request, env) {
   const oldKey = scopedCoverKey(room);
   if (!scopedCoverKey(room, objectKey)) return apiError(409, 'INVALID_ROOM', 'This Room is unavailable.');
 
+  return runScopedProviderWrite(env, session.user.id, 'room_media', async env =>
+    runScopedProviderWrite(env, room.owner_id, 'room_media', async env => {
   try {
     await env.PROFILE_MEDIA.put(objectKey, bytes, {
       httpMetadata: { contentType: file.type },
       customMetadata: {
         roomId: room.id,
-        uploadedBy: session.user.id,
         slot: 'room-cover',
         width: String(inspected.width),
         height: String(inspected.height),
       },
     });
 
-    const updated = await patchCoverKey(room.id, session.auth, objectKey);
+    const updated = await patchCoverKey(room, session.auth, objectKey);
     if (!updated) {
       await env.PROFILE_MEDIA.delete(objectKey).catch(() => {});
       return apiError(409, 'MEDIA_FINALIZE_FAILED', 'The cover photo was uploaded but could not be attached to the Room.');
@@ -325,6 +330,10 @@ async function uploadCover(request, env) {
     await env.PROFILE_MEDIA.delete(objectKey).catch(() => {});
     return apiError(502, 'MEDIA_UPLOAD_FAILED', 'The Room cover photo could not be stored. Try again.');
   }
+  })).catch(error => {
+    if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Room cover changes are temporarily unavailable.');
+    throw error;
+  });
 }
 
 async function removeCover(request, env) {
@@ -340,11 +349,17 @@ async function removeCover(request, env) {
   if (!room.cover_key) return json(200, { ok: true, data: { removed: false } });
   const coverKey = scopedCoverKey(room);
 
-  const updated = await patchCoverKey(room.id, session.auth, null);
+  return runScopedProviderWrite(env, session.user.id, 'room_media', async env =>
+    runScopedProviderWrite(env, room.owner_id, 'room_media', async env => {
+  const updated = await patchCoverKey(room, session.auth, null);
   if (!updated) return apiError(409, 'MEDIA_REMOVE_FAILED', 'The Room cover photo could not be removed.');
   // Clear an invalid legacy pointer without touching the foreign object.
   if (coverKey) await env.PROFILE_MEDIA.delete(coverKey).catch(() => {});
   return json(200, { ok: true, data: { removed: true } });
+  })).catch(error => {
+    if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Room cover changes are temporarily unavailable.');
+    throw error;
+  });
 }
 
 export async function handleRoomMediaRequest(request, env) {
@@ -355,3 +370,4 @@ export async function handleRoomMediaRequest(request, env) {
   if (url.pathname === '/api/room-media/remove' && request.method === 'DELETE') return removeCover(request, env);
   return null;
 }
+

@@ -40,6 +40,7 @@ async function rpc(env, name, payload = {}) {
     method: 'POST',
     headers: supabaseHeaders(connection.key),
     body: JSON.stringify(payload),
+    cache: 'no-store',
   });
   if (!response.ok) return { ok: false, rows: [] };
 
@@ -462,7 +463,7 @@ async function publicPostJsonResponse(request, env, postId) {
   if (!post) return textResponse('Not found\n', 'text/plain; charset=utf-8', 404, PRIVATE_ROBOTS);
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'public, max-age=30, stale-while-revalidate=120',
+    'Cache-Control': 'private, no-store, max-age=0',
     'X-Content-Type-Options': 'nosniff',
     'X-Robots-Tag': post.search_indexable ? INDEX_ROBOTS : PRIVATE_ROBOTS,
   });
@@ -501,7 +502,7 @@ async function publicPostMediaResponse(request, env, postId, mediaId) {
     const fallbackRequest = new Request(fallbackUrl, { method: request.method === 'HEAD' ? 'HEAD' : 'GET' });
     const fallback = await publicPostCardResponse(fallbackRequest, env, postId);
     const fallbackHeaders = new Headers(fallback.headers);
-    fallbackHeaders.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    fallbackHeaders.set('Cache-Control', 'private, no-store, max-age=0');
     fallbackHeaders.set('X-Robots-Tag', post.search_indexable ? 'index, noarchive' : PRIVATE_ROBOTS);
     fallbackHeaders.set('X-Sauti-Public-Preview', 'video-fallback-card');
     fallbackHeaders.delete('Set-Cookie');
@@ -515,7 +516,7 @@ async function publicPostMediaResponse(request, env, postId, mediaId) {
 
   if (!response) return textResponse('Not found\n', 'text/plain; charset=utf-8', 404, PRIVATE_ROBOTS);
   const headers = new Headers(response.headers);
-  headers.set('Cache-Control', 'public, max-age=300, must-revalidate');
+  headers.set('Cache-Control', 'private, no-store, max-age=0');
   headers.set('X-Robots-Tag', post.search_indexable ? 'index, noarchive' : PRIVATE_ROBOTS);
   headers.delete('Set-Cookie');
   if (request.method === 'HEAD') return new Response(null, { status: response.status, headers });
@@ -560,7 +561,7 @@ async function textCardFallback(request, env, post) {
   const asset = await postCardBaseAsset(request, env);
   if (!asset) return textResponse('Not found\n', 'text/plain; charset=utf-8', 404, PRIVATE_ROBOTS);
   const headers = new Headers(asset.headers);
-  headers.set('Cache-Control', 'public, max-age=300');
+  headers.set('Cache-Control', 'private, no-store, max-age=0');
   headers.set('X-Robots-Tag', post.search_indexable ? 'index, noarchive' : PRIVATE_ROBOTS);
   headers.delete('Set-Cookie');
   return new Response(request.method === 'HEAD' ? null : asset.body, { status: asset.status, headers });
@@ -573,12 +574,8 @@ async function publicPostCardResponse(request, env, postId) {
   if (!post) return textResponse('Not found\n', 'text/plain; charset=utf-8', 404, PRIVATE_ROBOTS);
   if (!env.IMAGES) return textCardFallback(request, env, post);
 
-  const cache = globalThis.caches?.default;
-  const cacheKey = new Request(url.toString(), { method: 'GET' });
-  if (request.method === 'GET' && cache) {
-    const cached = await cache.match(cacheKey).catch(() => null);
-    if (cached) return cached;
-  }
+  // A previously rendered card contains identity and body text, so an old
+  // card may not be served after an edit, privacy change, or deletion.
 
   const displayName = plainText(post.author_display_name || post.author_username, 60);
   const username = plainText(post.author_username, 40);
@@ -597,12 +594,11 @@ async function publicPostCardResponse(request, env, postId) {
     canvas = canvas.draw(env.IMAGES.text('sautilink.com', { font: { url: POST_CARD_FONT_URL }, color: '#aeb8c8', size: 24 }), { left: 112, bottom: 80 });
     const generated = (await canvas.output({ format: 'image/png' })).response({
       headers: {
-        'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+        'Cache-Control': 'private, no-store, max-age=0',
         'X-Robots-Tag': post.search_indexable ? 'index, noarchive' : PRIVATE_ROBOTS,
       },
     });
     if (request.method === 'HEAD') return new Response(null, { status: generated.status, headers: generated.headers });
-    if (cache) await cache.put(cacheKey, generated.clone()).catch(() => {});
     return generated;
   } catch {
     return textCardFallback(request, env, post);
@@ -614,7 +610,7 @@ async function appShell(request, env, url, metadata = null) {
   const shellUrl = new URL('/app/', url);
   const response = await env.ASSETS.fetch(new Request(shellUrl, request));
   const headers = new Headers(response.headers);
-  headers.set('Cache-Control', metadata ? 'public, max-age=60, stale-while-revalidate=300' : 'private, no-store, max-age=0');
+  headers.set('Cache-Control', 'private, no-store, max-age=0');
   headers.set('X-Robots-Tag', metadata?.robots || PRIVATE_ROBOTS);
   headers.delete('Content-Length');
   headers.delete('ETag');
@@ -802,3 +798,4 @@ export async function handlePublicIndexingRequest(request, env) {
 
   return null;
 }
+

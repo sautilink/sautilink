@@ -1,3 +1,4 @@
+import { runScopedProviderWrite, rootProviderEnv, isProviderWriteUnavailable } from './provider-write-scope-v2.js';
 import { originalVideoIndexObjectKey, originalVideoIndexReceiptObjectKey, servePrecomputedOriginalIndex } from './original-video-index-delivery.js';
 import { inspectImageBytes } from './profile-media-api.js';
 import { VIDEO_VARIANT_QUALITIES, videoVariantDimensions, availableVideoQualities } from './video-quality-levels.js';
@@ -507,34 +508,17 @@ async function selectMedia(id, auth = '') {
   });
   const response = await fetch(`${SUPABASE_URL}/rest/v1/social_post_media?${params}`, {
     headers: supabaseHeaders(auth),
+    cache: 'no-store',
   });
   if (!response.ok) return null;
   const rows = await response.json().catch(() => []);
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
-async function selectVideoMediaForDelivery(request, id, auth) {
-  const cache = globalThis.caches?.default;
-  if (!cache || !auth) return selectMedia(id, auth);
-
-  // Cache only a successful, token-scoped RLS result for the burst of range
-  // requests a browser makes when it starts a video. Never cache denials.
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(auth));
-  const tokenHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  const url = new URL(request.url);
-  url.pathname = `/__sauti_media_access/${id}`;
-  url.search = `?token=${tokenHash}`;
-  const key = new Request(url.toString());
-  const cached = await cache.match(key).catch(() => null);
-  if (cached) return cached.json();
-
-  const row = await selectMedia(id, auth);
-  if (row?.upload_status === 'attached' && row.media_kind === 'video') {
-    await cache.put(key, new Response(JSON.stringify(row), {
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3' },
-    })).catch(() => {});
-  }
-  return row;
+async function selectVideoMediaForDelivery(_request, id, auth) {
+  // A successful old RLS check is not permission to serve the next range.
+  // Privacy/follow, moderation and deletion may change between requests.
+  return selectMedia(id, auth);
 }
 
 async function insertPending(session, row) {
@@ -623,6 +607,7 @@ async function beginUpload(request, env) {
   if (!env.SAUTI_MEDIA) return apiError(503, 'MEDIA_NOT_READY', 'Post media is not enabled yet.');
   const session = await authenticate(request);
   if (!session) return apiError(401, 'AUTH_REQUIRED', 'Sign in before adding media.');
+  return runScopedProviderWrite(env, session.user.id, 'post_upload', async env => {
 
   await cleanupExpiredOwnerUploads(session, env);
 
@@ -665,6 +650,7 @@ async function beginUpload(request, env) {
         ? { chunk_upload: mediaChunkContract({ id, owner_id: session.user.id, object_key: objectKey, media_kind: type.kind, content_type: contentType, size_bytes: sizeBytes }) } : {}),
     },
   });
+  }).catch(error => { if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Media changes are temporarily unavailable.'); throw error; });
 }
 
 async function completePostMediaChunks(env, row, session) {
@@ -686,6 +672,7 @@ async function uploadMedia(request, env, id) {
   if (!env.SAUTI_MEDIA) return apiError(503, 'MEDIA_NOT_READY', 'Post media is not enabled yet.');
   const session = await authenticate(request);
   if (!session) return apiError(401, 'AUTH_REQUIRED', 'Sign in before uploading media.');
+  return runScopedProviderWrite(env, session.user.id, 'post_upload', async env => {
 
   const row = await selectMedia(id, session.auth);
   const url = new URL(request.url);
@@ -805,6 +792,7 @@ async function uploadMedia(request, env, id) {
   }
 
   return json(200, { ok: true, data: { id, width: inspected.width, height: inspected.height, duration_ms: inspected.durationMs } });
+  }).catch(error => { if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Media changes are temporarily unavailable.'); throw error; });
 }
 
 async function createSautiVideoVariant(env, row, id, quality) {
@@ -819,6 +807,7 @@ async function createSautiVideoVariant(env, row, id, quality) {
 
   const existing = await env.SAUTI_MEDIA.head(objectKey).catch(() => null);
   if (existing) return objectKey;
+  return runScopedProviderWrite(env, row.owner_id, 'post_derivative', async env => {
 
   const jobKey = `${id}:${quality}`;
   if (videoVariantJobs.has(jobKey)) return videoVariantJobs.get(jobKey);
@@ -857,12 +846,14 @@ async function createSautiVideoVariant(env, row, id, quality) {
 
   videoVariantJobs.set(jobKey, job);
   return job;
+  }).catch(error => { if (isProviderWriteUnavailable(error)) return ''; throw error; });
 }
 
 async function createSautiVideoPoster(env, row, id) {
   if (row?.media_kind !== 'video' || !env?.MEDIA || !env?.SAUTI_MEDIA) return '';
   const objectKey = sautiVideoPosterObjectKey(row.object_key);
   if (await env.SAUTI_MEDIA.head(objectKey).catch(() => null)) return objectKey;
+  return runScopedProviderWrite(env, row.owner_id, 'post_derivative', async env => {
   if (videoPosterJobs.has(id)) return videoPosterJobs.get(id);
 
   const job = (async () => {
@@ -894,6 +885,7 @@ async function createSautiVideoPoster(env, row, id) {
   }).finally(() => videoPosterJobs.delete(id));
   videoPosterJobs.set(id, job);
   return job;
+  }).catch(error => { if (isProviderWriteUnavailable(error)) return ''; throw error; });
 }
 
 function prewarmSautiVideoVariants(env, row, id, ctx) {
@@ -908,6 +900,7 @@ async function finalizeUpload(request, env, id, ctx = null) {
   if (!env.SAUTI_MEDIA) return apiError(503, 'MEDIA_NOT_READY', 'Post media is not enabled yet.');
   const session = await authenticate(request);
   if (!session) return apiError(401, 'AUTH_REQUIRED', 'Sign in before finalizing media.');
+  return runScopedProviderWrite(env, session.user.id, 'post_upload', async env => {
 
   const row = await selectMedia(id, session.auth);
   if (!row || row.owner_id !== session.user.id || row.post_id || !['uploaded', 'ready'].includes(row.upload_status)) {
@@ -930,7 +923,7 @@ async function finalizeUpload(request, env, id, ctx = null) {
   const patched = await patchMedia(session, id, { upload_status: 'ready', finalized_at: finalizedAt });
   if (!patched) return apiError(409, 'FINALIZE_FAILED', 'The media could not be finalized.');
 
-  prewarmSautiVideoVariants(env, row, id, ctx);
+  prewarmSautiVideoVariants(rootProviderEnv(env), row, id, ctx);
 
   return json(200, {
     ok: true,
@@ -945,12 +938,14 @@ async function finalizeUpload(request, env, id, ctx = null) {
       preview_url: `/api/sauti-media/${id}`,
     },
   });
+  }).catch(error => { if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Media changes are temporarily unavailable.'); throw error; });
 }
 
 async function removeUpload(request, env, id) {
   if (!env.SAUTI_MEDIA) return apiError(503, 'MEDIA_NOT_READY', 'Post media is not enabled yet.');
   const session = await authenticate(request);
   if (!session) return apiError(401, 'AUTH_REQUIRED', 'Sign in before removing media.');
+  return runScopedProviderWrite(env, session.user.id, 'post_upload', async env => {
   const row = await selectMedia(id, session.auth);
   if (!row || row.owner_id !== session.user.id || row.post_id) return apiError(404, 'MEDIA_NOT_FOUND', 'This media is unavailable.');
   const deleted = await deleteMediaRow(session, id);
@@ -959,6 +954,7 @@ async function removeUpload(request, env, id) {
   await cleanupMediaChunks(env.SAUTI_MEDIA, row).catch(() => {});
   await Promise.all(sautiMediaObjectKeys(row).map((key) => env.SAUTI_MEDIA.delete(key).catch(() => {})));
   return json(200, { ok: true, data: { id, removed: true } });
+  }).catch(error => { if (isProviderWriteUnavailable(error)) return apiError(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Media changes are temporarily unavailable.'); throw error; });
 }
 
 async function serveOriginalMedia(request, env, row, id) {
@@ -973,7 +969,7 @@ async function serveOriginalMedia(request, env, row, id) {
     const object = await mediaDeliveryPhase('ORIGINAL_R2_HEAD', () => env.SAUTI_MEDIA.head(row.object_key));
     if (!object) return apiError(404, 'MEDIA_NOT_FOUND', 'This media is unavailable.');
     object.writeHttpMetadata(headers);
-    headers.set('Cache-Control', video ? 'private, max-age=300, must-revalidate' : 'private, no-store, max-age=0');
+    headers.set('Cache-Control', 'private, no-store, max-age=0');
     headers.set('Content-Length', String(object.size));
     if (video) headers.set('Accept-Ranges', 'bytes');
     headers.set('ETag', etag);
@@ -986,7 +982,7 @@ async function serveOriginalMedia(request, env, row, id) {
   ));
   if (!object) return apiError(404, 'MEDIA_NOT_FOUND', 'This media is unavailable.');
   object.writeHttpMetadata(headers);
-  headers.set('Cache-Control', video ? 'private, max-age=300, must-revalidate' : 'private, no-store, max-age=0');
+  headers.set('Cache-Control', 'private, no-store, max-age=0');
   headers.set('Content-Security-Policy', "default-src 'none'");
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Disposition', 'inline');
@@ -1035,7 +1031,7 @@ async function serveVideoVariant(request, env, row, id, quality, ctx = null) {
   const etag = videoVariantEtag(id, quality);
   const headers = mediaResponseHeaders('video/mp4', etag);
   headers.set('Accept-Ranges', 'bytes');
-  headers.set('Cache-Control', 'private, max-age=300, must-revalidate');
+  headers.set('Cache-Control', 'private, no-store, max-age=0');
   headers.set('X-Sauti-Media-Variant', `video-${VIDEO_VARIANT_VERSION};q=${quality}`);
   headers.set('X-Sauti-Video-Quality', `${quality}p`);
   const rangeHeader = String(request.headers.get('Range') || '');
@@ -1043,6 +1039,7 @@ async function serveVideoVariant(request, env, row, id, quality, ctx = null) {
 
   if (request.method === 'HEAD') {
     available.writeHttpMetadata(headers);
+    headers.set('Cache-Control', 'private, no-store, max-age=0');
     headers.set('Content-Length', String(available.size));
     return new Response(null, { status: 200, headers });
   }
@@ -1053,6 +1050,7 @@ async function serveVideoVariant(request, env, row, id, quality, ctx = null) {
   ));
   if (!object) return serveOriginalMedia(request, env, row, id);
   object.writeHttpMetadata(headers);
+  headers.set('Cache-Control', 'private, no-store, max-age=0');
   headers.set('Content-Security-Policy', "default-src 'none'");
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Disposition', 'inline');
@@ -1111,7 +1109,7 @@ async function serveVideoPoster(request, env, row, id) {
 
   const etag = `W/"sauti-${id}-poster-${VIDEO_POSTER_VERSION}"`;
   const headers = mediaResponseHeaders('image/jpeg', etag);
-  headers.set('Cache-Control', 'private, max-age=300, must-revalidate');
+  headers.set('Cache-Control', 'private, no-store, max-age=0');
   headers.set('X-Sauti-Media-Variant', `poster-${VIDEO_POSTER_VERSION}`);
   if (requestHasEtag(request, etag)) return new Response(null, { status: 304, headers });
   if (request.method === 'HEAD') {
@@ -1365,3 +1363,4 @@ export async function handleSautiMediaRequest(request, env, ctx = null) {
 
   return null;
 }
+

@@ -1,3 +1,4 @@
+import {runProviderMutation,ProviderWriteUnavailable} from './provider-write-client-v2.js';
 const SUPABASE_URL = 'https://rggpyiterdbbugluejcs.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_omJ-5Mem-K4vgm6WLXRzJQ_jeGs65ca';
 
@@ -28,6 +29,17 @@ function json(status, payload) {
 
 function apiError(status, code, message) {
   return json(status, { ok: false, error: { code, message } });
+}
+
+async function trackedProfileMutation(env,owner,perform){
+  try{return await runProviderMutation(env,owner,'profile',perform);}
+  catch(e){
+    if(e instanceof ProviderWriteUnavailable){
+      if(e.code==='ACCOUNT_WRITE_UNAVAILABLE')return apiError(409,'ACCOUNT_UNAVAILABLE','This account cannot change profile media at the moment.');
+      return apiError(503,'MEDIA_WRITE_UNAVAILABLE','Profile media changes are temporarily unavailable. Try again later.');
+    }
+    throw e;
+  }
 }
 
 function authorization(request) {
@@ -285,6 +297,8 @@ async function uploadProfileMedia(request, env) {
   const objectKey = `profiles/${session.user.id}/${slot}/${crypto.randomUUID()}.${extension}`;
   const oldKey = slot === 'avatar' ? profile.avatar_key : profile.header_key;
 
+  return trackedProfileMutation(env,session.user.id,async()=>{
+  let cleanupPending=false;
   try {
     await env.PROFILE_MEDIA.put(objectKey, bytes, {
       httpMetadata: { contentType: inspected.contentType },
@@ -299,14 +313,14 @@ async function uploadProfileMedia(request, env) {
     const updated = await setOwnMediaKey(session.user.id, session.auth, slot, objectKey);
     if (!updated) {
       await env.PROFILE_MEDIA.delete(objectKey);
-      return apiError(409, 'MEDIA_FINALIZE_FAILED', 'The image was uploaded but could not be attached to your profile.');
+      return {response:apiError(409, 'MEDIA_FINALIZE_FAILED', 'The image was uploaded but could not be attached to your profile.'),outcome:'uncertain'};
     }
 
     if (oldKey && oldKey !== objectKey) {
-      await env.PROFILE_MEDIA.delete(oldKey).catch(() => {});
+      await env.PROFILE_MEDIA.delete(oldKey).catch(() => {cleanupPending=true;});
     }
 
-    return json(200, {
+    return {response:json(200, {
       ok: true,
       data: {
         slot,
@@ -314,11 +328,12 @@ async function uploadProfileMedia(request, env) {
         height: inspected.height,
         contentType: inspected.contentType,
       },
-    });
+    }),outcome:cleanupPending?'uncertain':'completed'};
   } catch {
     await env.PROFILE_MEDIA.delete(objectKey).catch(() => {});
-    return apiError(502, 'MEDIA_UPLOAD_FAILED', 'The image could not be stored. Try again.');
+    return {response:apiError(502, 'MEDIA_UPLOAD_FAILED', 'The image could not be stored. Try again.'),outcome:'uncertain'};
   }
+  });
 }
 
 async function removeProfileMedia(request, env) {
@@ -337,8 +352,9 @@ async function removeProfileMedia(request, env) {
   const oldKey = slot === 'avatar' ? profile.avatar_key : profile.header_key;
   if (!oldKey) return json(200, { ok: true, data: { slot, removed: false } });
 
+  return trackedProfileMutation(env,session.user.id,async()=>{
   const updated = await setOwnMediaKey(session.user.id, session.auth, slot, null);
-  if (!updated) return apiError(409, 'MEDIA_REMOVE_FAILED', 'The image could not be removed from your profile.');
+  if (!updated) return {response:apiError(409, 'MEDIA_REMOVE_FAILED', 'The image could not be removed from your profile.'),outcome:'uncertain'};
 
   let cleanupPending = false;
   try {
@@ -347,7 +363,8 @@ async function removeProfileMedia(request, env) {
     cleanupPending = true;
   }
 
-  return json(200, { ok: true, data: { slot, removed: true, cleanupPending } });
+  return {response:json(200, { ok: true, data: { slot, removed: true, cleanupPending } }),outcome:cleanupPending?'uncertain':'completed'};
+  });
 }
 
 export async function handleProfileMediaRequest(request, env) {
@@ -372,3 +389,4 @@ export async function handleProfileMediaRequest(request, env) {
 
   return null;
 }
+

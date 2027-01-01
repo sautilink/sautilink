@@ -343,7 +343,7 @@ test('text cards use the staged PNG stream and an explicit first-party font for 
       const response = await handlePublicIndexingRoutes(new Request(`https://sautilink.com/api/public-post-card/${POST_ID}.png?v=3-renderer`, { method }), imageEnv);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('Content-Type'), 'image/png');
-      assert.equal(response.headers.get('Cache-Control'), 'public, max-age=3600, stale-while-revalidate=86400');
+      assert.equal(response.headers.get('Cache-Control'), 'private, no-store, max-age=0');
       assert.equal(response.headers.get('X-Robots-Tag'), 'index, noarchive');
       assert.equal(response.headers.get('Set-Cookie'), null);
       assert.deepEqual(events, ['public lookup', 'asset', 'image input']);
@@ -377,7 +377,7 @@ test('verified public posts keep a PNG fallback when Images is unavailable or re
         });
         assert.equal(response.status, 200);
         assert.equal(response.headers.get('Content-Type'), 'image/png');
-        assert.equal(response.headers.get('Cache-Control'), 'public, max-age=300');
+        assert.equal(response.headers.get('Cache-Control'), 'private, no-store, max-age=0');
         assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow, noarchive');
         assert.equal(response.headers.get('Set-Cookie'), null);
         assert.equal((await response.arrayBuffer()).byteLength, method === 'HEAD' ? 0 : cardPng.length);

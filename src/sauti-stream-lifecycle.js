@@ -1,3 +1,5 @@
+import { runScopedProviderWrite, rootProviderEnv, isProviderWriteUnavailable, registerDirectStreamUpload,
+  recordDirectStreamUpload, verifyDirectStreamUploadReplay } from './provider-write-scope-v2.js';
 import { STREAM_UUID, STREAM_UID, streamEnabled, streamOrigin, streamSourceKey, streamHmac, verifyStreamHmac,
   readStreamJson, writeStreamJson, streamVideoId, streamOperation, streamAssetDetails, streamAssetMatches, streamAssetReady,
   deleteStreamAsset, reserveStreamSeconds, releaseStreamSeconds } from './sauti-stream-provider.js';
@@ -58,6 +60,8 @@ async function removeJobAsset(env, record) {
 
 export async function deleteSautiStreamVideo(env, rowOrJob, kind = 'post') {
   const id = String(rowOrJob?.id || '');
+  if (!STREAM_UUID.test(String(rowOrJob?.owner_id || ''))) return false;
+  return runScopedProviderWrite(env, rowOrJob.owner_id, 'stream_job', async env => {
   const record = await getSautiStreamJob(env, kind, id);
   if (!record) return true;
   if (record.data.owner_id !== rowOrJob.owner_id) return false;
@@ -73,6 +77,7 @@ export async function deleteSautiStreamVideo(env, rowOrJob, kind = 'post') {
   }
   // An uncertain upload stays reserved and is reconciled rather than repeated.
   return false;
+  }).catch(error => { if (isProviderWriteUnavailable(error) && error.code === 'ACCOUNT_WRITE_UNAVAILABLE') return false; throw error; });
 }
 
 async function findUncertainAsset(env, record, now) {
@@ -96,6 +101,8 @@ async function findUncertainAsset(env, record, now) {
 
 export async function reconcileSautiStreamJob(env, record, now = Math.floor(Date.now() / 1000)) {
   if (!configured(env) || !record?.data) return record;
+  if (!STREAM_UUID.test(String(record.data.owner_id || ''))) return null;
+  return runScopedProviderWrite(env, record.data.owner_id, 'stream_job', async env => {
   if (record.data.state === 'deleted') { await releaseStreamSeconds(env, reservationKey(record.data)); return record; }
   let job = record.data;
   if (!job.stream_uid) {
@@ -131,11 +138,13 @@ export async function reconcileSautiStreamJob(env, record, now = Math.floor(Date
   if (!streamAssetReady(video, expected) && !storyPlayable) return updateJob(env, claimed, observation);
   return updateJob(env, claimed, { ...observation, state: 'ready', duration_ms: Math.round(duration * 1000),
     width: Number(video.input?.width) || null, height: Number(video.input?.height) || null, upload_url: null });
+  }).catch(error => { if (isProviderWriteUnavailable(error) && error.code === 'ACCOUNT_WRITE_UNAVAILABLE') return null; throw error; });
 }
 
 /** Only call with a current attached row read through its existing post ACL. */
 export async function prepareSautiStreamVideo(env, row, now = Math.floor(Date.now() / 1000)) {
   if (!configured(env) || !canonicalPost(row)) return null;
+  return runScopedProviderWrite(env, row.owner_id, 'stream_job', async env => {
   const source = await sourceHead(env, row);
   if (!source || Number(row.size_bytes) !== source.size) return null;
   let record = await getSautiStreamJob(env, 'post', row.id);
@@ -178,6 +187,7 @@ export async function prepareSautiStreamVideo(env, row, now = Math.floor(Date.no
     await deleteSautiStreamVideo(env, job); return null;
   }
   return saved;
+  }).catch(error => { if (isProviderWriteUnavailable(error) && error.code === 'ACCOUNT_WRITE_UNAVAILABLE') return null; throw error; });
 }
 
 export async function readySautiPostStreamAsset(env, row) {
@@ -232,10 +242,12 @@ export async function serveSautiStreamSource(request, env, id, now = Math.floor(
 /** Root Story API must authenticate ownership/quota before calling this helper. */
 export async function createSautiStoryStreamUpload(env, { id, owner_id: ownerId }, now = Math.floor(Date.now() / 1000)) {
   if (!configured(env) || !STREAM_UUID.test(String(id || '')) || !STREAM_UUID.test(String(ownerId || ''))) return null;
+  return runScopedProviderWrite(env, ownerId, 'story', async env => {
   let record = await getSautiStreamJob(env, 'story', id);
   if (record) {
     if (!matches(record.data, 'story', id, ownerId)) return null;
-    if (record.data.upload_url && record.data.upload_expires_at > now && record.data.state === 'processing') return record.data;
+    if (record.data.upload_url && record.data.upload_expires_at > now && record.data.state === 'processing'
+      && await verifyDirectStreamUploadReplay(env,record.data)) return record.data;
     return null;
   }
   const job = { version: 2, kind: 'story', id, owner_id: ownerId, generation: crypto.randomUUID(), state: 'reserved',
@@ -246,6 +258,7 @@ export async function createSautiStoryStreamUpload(env, { id, owner_id: ownerId 
   if (!await reserveStreamSeconds(env, reservationKey(job), 30)) { await updateJob(env, record, { state: 'capacity_wait' }); return null; }
   const started = await updateJob(env, record, { operation_started: true, state: 'importing' });
   if (!started) return null;
+  await registerDirectStreamUpload(env,job);
   let upload;
   try {
     upload = await streamOperation(() => env.STREAM.createDirectUpload({ maxDurationSeconds: 30,
@@ -267,7 +280,9 @@ export async function createSautiStoryStreamUpload(env, { id, owner_id: ownerId 
   const saved = await updateJob(env, current, { state: CANCELLED.has(current.data.state) ? 'delete_pending' : 'processing',
     stream_uid: uid, upload_url: url.href });
   if (saved?.data.state === 'delete_pending') { await removeJobAsset(env, saved); return null; }
+  if(saved) recordDirectStreamUpload(env,saved.data);
   return saved?.data || null;
+  }).catch(error => { if (isProviderWriteUnavailable(error) && error.code === 'ACCOUNT_WRITE_UNAVAILABLE') return null; throw error; });
 }
 
 export async function readySautiStoryStreamAsset(env, { id, owner_id }, now = Math.floor(Date.now() / 1000)) {
@@ -319,3 +334,4 @@ export async function sweepSautiStreamJobs(env, { validate, now = Math.floor(Dat
   await writeStreamJson(env, cursorKey, { cursor: page.truncated ? page.cursor : null }, prior?.etag);
   return { processed, truncated: Boolean(page.truncated) };
 }
+

@@ -1,3 +1,4 @@
+import { runScopedProviderWrite, rootProviderEnv, isProviderWriteUnavailable } from './provider-write-scope-v2.js';
 import { inspectImageBytes } from './profile-media-api.js';
 import { createSautiStoryStreamUpload, readySautiStoryStreamAsset, getSautiStreamJob,
   deleteSautiStreamVideo, prepareSautiStreamVideo, sweepSautiStreamJobs, sautiStoryStreamUploadStatus } from './sauti-stream-lifecycle.js';
@@ -140,6 +141,7 @@ async function imageUpload(request, env, id, authorization) {
     || !Number.isSafeInteger(Number(row.size_bytes)) || Number(row.size_bytes) < 1 || Number(row.size_bytes) > IMAGE_LIMIT)
     throw new StoryError(415, 'MEDIA_TYPE_INVALID', 'Choose a supported photo.');
   if (row.status === 'published') return json(200, { ok: true, data: { upload_id: id, uploaded: true } });
+  return runScopedProviderWrite(env, row.owner_id, 'story', async env => {
   const bytes = await boundedBytes(request, Math.min(IMAGE_LIMIT, Number(row.size_bytes)));
   const inspected = inspectImageBytes(bytes);
   if (bytes.byteLength !== Number(row.size_bytes) || inspected?.contentType !== row.content_type
@@ -150,6 +152,7 @@ async function imageUpload(request, env, id, authorization) {
   // The reserved object is immutable. An uncertain successful PUT can be checked and finalized safely.
   if (!saved && !await validImageObject(env, row)) throw new StoryError(409, 'UPLOAD_CONFLICT', 'Check the upload before retrying.');
   return json(200, { ok: true, data: { upload_id: id, uploaded: true } });
+  });
 }
 async function uploadStatus(env, id, authorization) {
   const row = await uploadRow(id, authorization);
@@ -240,10 +243,12 @@ export async function handleStoriesRequest(request, env) {
     if (!action && request.method === 'PATCH') return json(200, { ok: true, data: detail(await storiesRpc('stories_edit', { p_id: id, p_caption: caption((await body(request)).caption) }, authorization)) });
     if (!action && request.method === 'DELETE') {
       const row = await assetRow(env, id, authorization);
-      const result = await storiesRpc('stories_delete', { p_id: id }, authorization);
-      if (row.media_kind === 'video') await deleteSautiStreamVideo(env, row, 'story');
-      else await env.SAUTI_MEDIA.delete(row.object_key).catch(() => {});
-      return json(200, { ok: true, data: result });
+      return await runScopedProviderWrite(env, row.owner_id, 'story', async env => {
+        const result = await storiesRpc('stories_delete', { p_id: id }, authorization);
+        if (row.media_kind === 'video') await deleteSautiStreamVideo(env, row, 'story');
+        else await env.SAUTI_MEDIA.delete(row.object_key).catch(() => {});
+        return json(200, { ok: true, data: result });
+      });
     }
     if (action === 'view' && request.method === 'POST') return json(200, { ok: true, data: await storiesRpc('stories_view', { p_id: id }, authorization) });
     if (action === 'viewers' && request.method === 'GET') {
@@ -260,6 +265,7 @@ export async function handleStoriesRequest(request, env) {
     }
     return fail(405, 'METHOD_NOT_ALLOWED', 'This Stories action is unavailable.');
   } catch (error) {
+    if (isProviderWriteUnavailable(error)) return fail(error.code === 'ACCOUNT_WRITE_UNAVAILABLE' ? 409 : 503, error.code, 'Story changes are temporarily unavailable.');
     return error instanceof StoryError ? fail(error.status, error.code, error.message) : fail(503, 'STORIES_UNAVAILABLE', 'Stories could not be loaded. Try again shortly.');
   }
 }
@@ -271,12 +277,14 @@ export async function runStoriesAndStreamMaintenance(env) {
   const rows = await storiesRpc('stories_cleanup', { p_worker_key, p_limit: 25 });
   let cleaned = 0;
   for (const row of Array.isArray(rows) ? rows : []) {
+    try { await runScopedProviderWrite(env, row.owner_id, 'story', async env => {
     let done = false;
     if (row.media_kind === 'video') done = await deleteSautiStreamVideo(env, row, 'story');
     else if (row.object_key === `stories/${row.owner_id}/${row.id}.${TYPES[row.content_type]}`) {
       try { await env.SAUTI_MEDIA.delete(row.object_key); done = true; } catch { /* retry next scheduled run */ }
     }
     if (done) { await storiesRpc('stories_cleanup_ack', { p_worker_key, p_id: row.id }); cleaned++; }
+    }); } catch (error) { if (!isProviderWriteUnavailable(error)) throw error; }
   }
   if (!streamEnabled(env)) return { cleaned };
   await sweepSautiStreamJobs(env, { limit: 25, validate: async job => {
@@ -291,3 +299,4 @@ export async function runStoriesAndStreamMaintenance(env) {
   await writeStreamJson(env, cursorKey, { after: batch.length === 4 ? batch[batch.length - 1].id : null, updated_at: new Date().toISOString() }, prior?.etag);
   return { enabled: true, cleaned, backfill_checked: batch.length };
 }
+

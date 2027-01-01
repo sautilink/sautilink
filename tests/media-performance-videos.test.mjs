@@ -588,7 +588,7 @@ test('authenticated video delivery forwards byte ranges to R2 and returns HTTP 2
     assert.equal(response.headers.get('Accept-Ranges'), 'bytes');
     assert.equal(response.headers.get('Content-Range'), 'bytes 0-1023/25000000');
     assert.equal(response.headers.get('Content-Length'), '1024');
-    assert.equal(response.headers.get('Cache-Control'), 'private, max-age=300, must-revalidate');
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store, max-age=0');
     assert.deepEqual(r2Options.range, { offset: 0, length: 1024 });
     assert.equal((await response.arrayBuffer()).byteLength, 1024);
   } finally {
@@ -631,27 +631,22 @@ test('open-ended video ranges are capped to avoid buffering an entire source fil
   }
 });
 
-test('a brief video range access cache is scoped to the token and never stores denials', async () => {
+test('each video request rechecks authorization and does not use the obsolete token cache', async () => {
   const previousFetch = globalThis.fetch;
   const previousCaches = globalThis.caches;
-  const entries = new Map();
-  const keys = [];
-  let accessChecks = 0;
+  let accessChecks = 0, cacheReads = 0, cacheWrites = 0, permission = true, objectReads = 0;
   globalThis.caches = { default: {
-    async match(key) { return entries.get(key.url)?.clone() || null; },
-    async put(key, response) {
-      keys.push(key.url);
-      assert.equal(response.headers.get('Cache-Control'), 'public, max-age=3');
-      entries.set(key.url, response.clone());
-    },
+    async match() { cacheReads++; return Response.json(videoRow()); },
+    async put() { cacheWrites++; },
   } };
   globalThis.fetch = async (_url, init) => {
     accessChecks++;
-    const allowed = init.headers.Authorization === 'Bearer allowed.token.value';
+    assert.equal(init.cache, 'no-store');
+    const allowed = permission && init.headers.Authorization === 'Bearer allowed.token.value';
     return Response.json(allowed ? [videoRow()] : []);
   };
   const env = { SAUTI_MEDIA: {
-    async get() { return {
+    async get() { objectReads++; return {
       body: new Uint8Array([1, 2]), size: 2,
       writeHttpMetadata(headers) { headers.set('Content-Type', 'video/mp4'); },
     }; },
@@ -663,12 +658,15 @@ test('a brief video range access cache is scoped to the token and never stores d
   try {
     assert.equal((await handleSautiMediaRequest(request('allowed.token.value'), env)).status, 200);
     assert.equal((await handleSautiMediaRequest(request('allowed.token.value'), env)).status, 200);
-    assert.equal(accessChecks, 1);
+    assert.equal(accessChecks, 2);
     assert.equal((await handleSautiMediaRequest(request('denied.token.value'), env)).status, 404);
     assert.equal((await handleSautiMediaRequest(request('denied.token.value'), env)).status, 404);
-    assert.equal(accessChecks, 3);
-    assert.equal(keys.length, 1);
-    assert.ok(!keys[0].includes('allowed.token.value'));
+    permission = false;
+    assert.equal((await handleSautiMediaRequest(request('allowed.token.value'), env)).status, 404);
+    assert.equal(accessChecks, 5);
+    assert.equal(objectReads, 2);
+    assert.equal(cacheReads, 0);
+    assert.equal(cacheWrites, 0);
   } finally {
     globalThis.fetch = previousFetch;
     globalThis.caches = previousCaches;
