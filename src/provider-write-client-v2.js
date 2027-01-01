@@ -6,18 +6,21 @@ export class ProviderWriteUnavailable extends Error{
  constructor(code){super(code);this.code=code;}
 }
 const fail=code=>{throw new ProviderWriteUnavailable(code)};
-export async function runProviderMutation(env,owner,kind,perform){
+export async function runProviderMutation(env,owner,kind,perform,{conversationId=null}={}){
  if(!UUID.test(owner||'')||!kinds.has(kind)||typeof perform!=='function')fail('WRITE_SCOPE_INVALID');
  // Existing deployment and Preview remain unchanged until the binding is
  // installed. An absent service after explicit enable fails closed.
  if(env?.LIFECYCLE_PROVIDER_WRITES_ENABLED!=='true')return (await perform({tracked:false})).response;
  const binding=env.LIFECYCLE_PROVIDER_WRITES;
  if(!binding?.begin||!binding?.settle)fail('WRITE_GATE_UNAVAILABLE');
+ if(kind==='dm_attachment'&&(!UUID.test(conversationId||'')||typeof binding.beginDm!=='function'))fail('DM_WRITE_SCOPE_INVALID');
+ if(kind!=='dm_attachment'&&conversationId!==null)fail('WRITE_SCOPE_INVALID');
  const operationId=crypto.randomUUID();
- let permit;try{permit=await binding.begin(owner,kind,operationId)}catch{fail('WRITE_GATE_UNAVAILABLE')}
+ let permit;try{permit=kind==='dm_attachment'?await binding.beginDm(owner,conversationId,operationId):await binding.begin(owner,kind,operationId)}catch{fail('WRITE_GATE_UNAVAILABLE')}
  if(permit?.mode==='blocked')fail('ACCOUNT_WRITE_UNAVAILABLE');
  if(permit?.mode==='outside_canary')return (await perform({tracked:false})).response;
  if(permit?.mode!=='tracked'||permit.ownerId!==owner||permit.operationId!==operationId)fail('WRITE_PERMIT_INVALID');
+ if(kind==='dm_attachment'&&permit.conversationId!==conversationId)fail('DM_WRITE_PERMIT_INVALID');
  let result;
  try{result=await perform({tracked:true,operationId,binding});}
  catch(e){try{await binding.settle(owner,operationId,'uncertain')}catch{/* active record remains */}throw e;}

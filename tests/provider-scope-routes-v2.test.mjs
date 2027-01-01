@@ -23,6 +23,11 @@ function fixture(){
    if(mode==='tracked')active.set(operationId,owner);
    return {mode,ownerId:owner,operationId};
   },
+  async beginDm(owner,conversationId,operationId){
+   const permit=await this.begin(owner,'dm_attachment',operationId);
+   events.push(['dm_scope',owner,conversationId]);
+   return {...permit,conversationId};
+  },
   async settle(owner,operationId,outcome){
    assert.equal(active.get(operationId),owner);events.push(['settle',owner,outcome]);
    if(settleFail)return false;active.delete(operationId);return true;
@@ -63,6 +68,15 @@ function fixture(){
 }
 const settlement=f=>f.events.filter(x=>x[0]==='settle').at(-1)?.[2];
 const count=(f,kind)=>f.events.filter(x=>x[0]===kind).length;
+
+test('exact DM writer permit rejects unknown and cross-conversation provider keys before mutation',async()=>{
+ const f=fixture();const opts={conversationId:ID};
+ await assert.rejects(runScopedProviderWrite(f.env,A,'dm_attachment',env=>env.SAUTI_MEDIA.put(`dm/${B}/${A}/${ID}.png`,'x'),opts),/DM_PROVIDER_KEY_OUTSIDE_SCOPE/);
+ assert.equal(count(f,'put'),0);assert.equal(settlement(f),'uncertain');
+ await assert.rejects(runScopedProviderWrite(f.env,A,'dm_attachment',env=>env.SAUTI_MEDIA.put('x','x')),/DM_WRITE_SCOPE_INVALID/);
+ await runScopedProviderWrite(f.env,A,'dm_attachment',env=>env.SAUTI_MEDIA.put(`dm/${ID}/${A}/${B}.png`,'x'),opts);
+ assert.equal(count(f,'put'),1);assert.equal(settlement(f),'completed');
+});
 
 test('direct story capability registers before provider call, durably issues only after R2 save and replays only proof-backed URLs',async()=>{
  const f=fixture(),binding=f.env.LIFECYCLE_PROVIDER_WRITES,receipts=new Map();let allowRegister=true,allowReplay=true;

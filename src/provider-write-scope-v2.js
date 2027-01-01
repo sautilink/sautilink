@@ -66,8 +66,16 @@ function observer(state){
    return ()=>{state.uncertain=true;fail('WRITE_METHOD_NOT_COVERED')};
   }
  });
+ const dmKey=key=>{
+  if(state.kind!=='dm_attachment')return;
+  const prefix=`dm/${state.conversationId}/${state.owner}/`;
+  if(typeof key!=='string'||!key.startsWith(prefix)||!UUID.test(key.slice(prefix.length).split('.')[0]||'')||!/^[-a-f0-9]{36}\.[a-z0-9]{1,8}$/.test(key.slice(prefix.length))){state.uncertain=true;fail('DM_PROVIDER_KEY_OUTSIDE_SCOPE');}
+ };
  const r2=target=>facade(target,R2_READ,new Set(['put','delete']),{
+  put(method,args){dmKey(args[0]);return track(()=>method(...args));},
+  delete(method,args){dmKey(args[0]);return track(()=>method(...args));},
   createMultipartUpload(method,args){
+   if(state.kind==='dm_attachment'){state.uncertain=true;fail('DM_MULTIPART_UNAVAILABLE');}
    // Multipart is unresolved until complete or abort is acknowledged.
    return track(()=>method(...args)).then(upload=>{
     const token={};state.multipart.add(token);
@@ -98,9 +106,9 @@ function observer(state){
  return {r2,stream};
 }
 
-export async function runScopedProviderWrite(env,owner,kind,perform){
+export async function runScopedProviderWrite(env,owner,kind,perform,{conversationId=null}={}){
  const parent=env?.[scopeKey];
- if(parent?.active&&parent.owner===owner){
+ if(parent?.active&&parent.owner===owner&&(kind!=='dm_attachment'&&parent.kind!=='dm_attachment'||kind==='dm_attachment'&&parent.kind==='dm_attachment'&&parent.conversationId===conversationId)){
   const token={};parent.pending.add(token);
   try{const value=await perform(env);if(isUncertainResult(value))parent.uncertain=true;return value;}
   catch(error){parent.uncertain=true;throw error;}finally{parent.pending.delete(token);}
@@ -109,7 +117,7 @@ export async function runScopedProviderWrite(env,owner,kind,perform){
  if(root?.LIFECYCLE_PROVIDER_WRITES_ENABLED!=='true')return perform(root);
  return runProviderMutation(root,owner,kind,async({tracked,operationId,binding})=>{
   if(!tracked)return {response:await perform(parent?.active?env:root),outcome:'completed'};
-  const state={root,owner,kind,operationId,binding,externalEnabled:root.LIFECYCLE_STREAM_UPLOAD_RECEIPTS_ENABLED==='true',
+  const state={root,owner,kind,operationId,binding,conversationId,externalEnabled:root.LIFECYCLE_STREAM_UPLOAD_RECEIPTS_ENABLED==='true',
    active:true,uncertain:false,pending:new Set(),multipart:new Set(),direct:null};
   const monitor=observer(state);
   const scoped=new Proxy(root,{
@@ -131,5 +139,5 @@ export async function runScopedProviderWrite(env,owner,kind,perform){
    return {response,outcome,...(outcome==='external'?{receipt:{...state.direct.receipt,uid:state.direct.uid}}:{})};
   }catch(error){if(parent?.active)parent.uncertain=true;throw error;}
   finally{state.active=false;}
- });
+ },{conversationId});
 }
