@@ -317,19 +317,36 @@ export async function sautiStoryStreamUploadStatus(env, { id, owner_id }, now = 
 }
 
 /** Bounded durable queue polling. Caller rechecks row existence/expiry via validate. */
-export async function sweepSautiStreamJobs(env, { validate, now = Math.floor(Date.now() / 1000), limit = 25 } = {}) {
-  if (!configured(env) || typeof validate !== 'function') return { processed: 0 };
+export async function sweepSautiStreamJobs(env, { validate, validateBatch, now = Math.floor(Date.now() / 1000), limit = 25 } = {}) {
+  if (!configured(env) || (typeof validate !== 'function' && typeof validateBatch !== 'function')) return { processed: 0 };
   const cursorKey = 'stream-control/v2/sweep-cursor.json';
   const prior = await readStreamJson(env, cursorKey);
   const page = await env.SAUTI_MEDIA.list({ prefix: JOB_PREFIX, limit: Math.min(50, Math.max(1, limit)), ...(prior?.data.cursor ? { cursor: prior.data.cursor } : {}) });
   let processed = 0;
-  for (const entry of page.objects || []) {
-    const record = await readStreamJson(env, entry.key);
-    if (!record) continue;
-    const valid = await validate(record.data);
-    if (valid === false) await deleteSautiStreamVideo(env, record.data, record.data.kind);
-    else if (valid === true) await reconcileSautiStreamJob(env, record, now);
-    processed++;
+  const objects = page.objects || [];
+  const batchSize = typeof validateBatch === 'function' ? 5 : 1;
+  for (let offset = 0; offset < objects.length; offset += batchSize) {
+    const records = [];
+    for (const entry of objects.slice(offset, offset + batchSize)) {
+      const record = await readStreamJson(env, entry.key);
+      if (record) records.push(record);
+    }
+    if (!records.length) continue;
+    const results = typeof validateBatch === 'function'
+      ? await validateBatch(records.map(record => record.data))
+      : [await validate(records[0].data)];
+    for (let i = 0; i < records.length; i++) {
+      const record = records[i];
+      let valid = Array.isArray(results) && results.length === records.length ? results[i] : null;
+      // A destructive provider operation must not act on an earlier batch
+      // observation when a row could have changed during another job's work.
+      // Re-check immediately, using the existing authoritative single RPC.
+      if (valid === false && typeof validateBatch === 'function')
+        valid = typeof validate === 'function' ? await validate(record.data) : null;
+      if (valid === false) await deleteSautiStreamVideo(env, record.data, record.data.kind);
+      else if (valid === true) await reconcileSautiStreamJob(env, record, now);
+      processed++;
+    }
   }
   await writeStreamJson(env, cursorKey, { cursor: page.truncated ? page.cursor : null }, prior?.etag);
   return { processed, truncated: Boolean(page.truncated) };
