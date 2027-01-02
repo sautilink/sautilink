@@ -24,6 +24,12 @@
   ],
   "compatibility_date": "2026-08-17",
   "main": "./dist-production-worker/src/worker-entry.js",
+  "observability": {
+    "redact_query_string": true,
+    "logs": { "enabled": true, "head_sampling_rate": 0.2, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05, "persist": true }
+  },
+  "version_metadata": { "binding": "PUBLIC_CACHE_VERSION" },
   "placement": {
     "mode": "smart"
   },
