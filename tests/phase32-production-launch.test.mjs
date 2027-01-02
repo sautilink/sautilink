@@ -143,7 +143,7 @@ test('Phase 32 production build and verifier are permanent repository gates', as
   assert.match(stampScript, /createHash\('sha256'\)/);
   assert.match(stampScript, /member-ui\.css/);
   assert.match(hashVerifyScript, /content-hashed production UI stylesheets/);
-  assert.match(serviceWorker, /sautilink-shell-v96/);
+  assert.match(serviceWorker, /sautilink-shell-v97/);
   assert.match(serviceWorker, /20261228-app-install2/);
 });
 

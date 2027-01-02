@@ -39,7 +39,7 @@ test('Home redesign preserves the approved verification badge contract and offli
   const css=await Promise.all([read('app/assets/app.css'),read('app/assets/member-ui.css')]).then(parts=>parts.join('\n')),sw=await read('sw.js');
   assert.match(css,/\.verification-badge,[^{}]+\{[^}]*width:14px;height:14px/);
   assert.match(css,/\.profile-verified-badge\{width:22px;height:22px/);
-  assert.match(sw,/sautilink-shell-v96/);assert.match(sw,/"\/app\/assets\/theme-init\.js"/);
+  assert.match(sw,/sautilink-shell-v97/);assert.match(sw,/"\/app\/assets\/theme-init\.js"/);
 });
 
 test('Home videos start muted and pause when the viewer or page is hidden', async () => {

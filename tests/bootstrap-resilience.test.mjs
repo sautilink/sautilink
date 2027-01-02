@@ -32,7 +32,7 @@ test('startup hotfix rotates both browser and service-worker cache identities', 
 
   assert.match(html, /app\.css\?v=20260927-page-headers1/);
   assert.match(html, /app\.js\?v=20260930-swala-otp2/);
-  assert.match(serviceWorker, /sautilink-shell-v96/);
+  assert.match(serviceWorker, /sautilink-shell-v97/);
   assert.match(serviceWorker, /20261228-app-install2/);
   assert.match(serviceWorker, /immutableAppCodeAsset/);
   assert.doesNotMatch(serviceWorker.slice(serviceWorker.indexOf('const APP_SHELL'), serviceWorker.indexOf('async function cacheAppShell')), /\/app\/assets\/.*\.(?:css|js)/);
