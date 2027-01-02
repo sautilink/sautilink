@@ -50,13 +50,19 @@ export async function storiesRpc(name, body, authorization = '', fetcher = fetch
 /** A batch must be complete and match the requested jobs; unknown is not false. */
 export async function validateStoriesStreamBatch(p_worker_key, jobs, rpc = storiesRpc) {
   const unknown = jobs.map(() => null);
-  if (!jobs.length || jobs.length > 5 || jobs.some(job => !['post', 'story'].includes(job.kind) || !UUID.test(job.id))) return unknown;
-  const p_jobs = jobs.map(({ kind, id }) => ({ kind, id }));
+  if (!jobs.length || jobs.length > 5) return unknown;
+  const validIndexes = jobs.flatMap((job, i) => job && ['post', 'story'].includes(job.kind)
+    && typeof job.id === 'string' && UUID.test(job.id) ? [i] : []);
+  if (!validIndexes.length) return unknown;
+  const p_jobs = validIndexes.map(i => ({ kind: jobs[i].kind, id: jobs[i].id }));
   try {
     const rows = await rpc('stories_asset_states_v1', { p_worker_key, p_jobs });
-    if (!Array.isArray(rows) || rows.length !== jobs.length || rows.some((row, index) =>
+    if (!Array.isArray(rows) || rows.length !== p_jobs.length || rows.some((row, index) =>
       row?.kind !== p_jobs[index].kind || row?.id !== p_jobs[index].id || typeof row.valid !== 'boolean')) return unknown;
-    return rows.map(row => row.valid);
+    return unknown.map((_, i) => {
+      const rowIndex = validIndexes.indexOf(i);
+      return rowIndex < 0 ? null : rows[rowIndex].valid;
+    });
   } catch { return unknown; }
 }
 async function body(request) {

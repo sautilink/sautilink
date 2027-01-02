@@ -24,6 +24,11 @@ test('one RPC per valid batch; result identity and strict boolean checks', async
     jobs.map((job, i) => ({ ...job, valid: i ? true : null }))
   ]) assert.deepEqual(await validateStoriesStreamBatch('test-key', jobs, async () => response), [null, null, null]);
   assert.deepEqual(await validateStoriesStreamBatch('test-key', jobs, async () => { throw Error('timeout'); }), [null, null, null]);
+  // A corrupt retained inventory marker must not poison its valid neighbors.
+  assert.deepEqual(await validateStoriesStreamBatch('test-key', [jobs[0], null, {kind:'post'}, jobs[2]], async (_, payload) => {
+    assert.deepEqual(payload.p_jobs, [jobs[0], jobs[2]]);
+    return payload.p_jobs.map(job => ({ ...job, valid: true }));
+  }), [true, null, null, true]);
 });
 
 test('bounded sweep: 25 jobs in five requests; batch failure never deletes or reconciles', async () => {
