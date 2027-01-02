@@ -1,4 +1,5 @@
 import router from './asset-router.js';
+import { withPublicEdgeCache } from './public-edge-cache.js';
 import { handleMusicWebRequest } from './music-web-api.js';
 import { handleDmRealtimeRequest } from './dm-realtime-api.js';
 import { handleMaintenanceRequest } from './maintenance-premium-surface.js';
@@ -31,7 +32,9 @@ export default {
     const indexingResponse = await handlePublicIndexingRoutes(request, env);
     if (indexingResponse) return indexingResponse;
 
-    return router.fetch(request, env, ctx);
+    return withPublicEdgeCache(request, env, ctx, async () => {
+      return router.fetch(request, env, ctx);
+    });
   },
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(runStoriesAndStreamMaintenance(env));
