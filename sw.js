@@ -1,4 +1,4 @@
-const CACHE_NAME = "sautilink-shell-v96";
+const CACHE_NAME = "sautilink-shell-v97";
 const PWA_RELEASE = "20261228-app-install2";
 const CORE_ASSET_PATHS = new Set([
   "/app/assets/app.css",

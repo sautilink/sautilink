@@ -23,3 +23,15 @@ test('first-paint mobile shell already matches the enhanced Home shell', async (
   assert.match(shell,/create-post|Create Post/);
   assert.match(shell,/Create Story/);
 });
+
+test('member headers use only the uncropped official theme-adaptive wordmark', async () => {
+  const shell = await read('src/member61-shell.js');
+  const css = await read('app/assets/member-ui.css');
+  assert.ok(shell.includes("[['light','black'],['dark','white']]"));
+  assert.ok(shell.includes('/assets/brand/sautilink-wordmark-'));
+  assert.doesNotMatch(shell, /wordmark-xmas|christmas-hat/i);
+  assert.match(css, /\.native-wordmark\{[^}]*aspect-ratio:437\/89/);
+  assert.match(css, /\.app-brand \.native-wordmark img\{[^}]*width:100%;[^}]*height:100%;object-fit:contain/);
+  assert.doesNotMatch(css, /331\.0345%|908\.91%|aspect-ratio:986\/202/);
+  assert.match(css, /html\[data-theme=dark\] \.native-wordmark-dark\{visibility:visible\}/);
+});

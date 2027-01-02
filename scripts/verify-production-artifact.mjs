@@ -284,6 +284,13 @@ for (const name of ['system.css', 'sautilink-wordmark-black.png', 'sautilink-wor
     throw new Error(`missing production wordmark asset: ${name}`);
   }
 }
+// Verify that the built member UI also uses only the original wordmark.
+if (!appJs.includes('/assets/brand/sautilink-wordmark-') || /wordmark-xmas/i.test(appJs)) {
+  throw new Error('production member header must use the standard wordmark without seasonal artwork');
+}
+if (!memberCss.includes('aspect-ratio:437/89') || memberCss.includes('331.0345%')) {
+  throw new Error('production member header still crops seasonal artwork');
+}
 const liveWordmarkCss = await readFile(resolve(siteRoot, 'assets/brand/system.css'), 'utf8');
 for (const marker of ['sautilink-wordmark-black.png', 'sautilink-wordmark-white.png', 'html[data-theme="light"]']) {
   if (!liveWordmarkCss.includes(marker)) throw new Error(`production wordmark CSS missing: ${marker}`);

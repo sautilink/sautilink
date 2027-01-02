@@ -20,7 +20,7 @@ export function installMemberUi({navigate,openComposer,refreshSettings=()=>{},op
  }
  for(const brand of document.querySelectorAll('.mobile-header .app-brand,.desktop-brand')){
   const original=brand.querySelector(':scope>span');if(!original)continue;const span=el('picture','native-wordmark');original.replaceWith(span);
-  for(const [theme,file] of [['light','dark'],['dark','white']]){const image=el('img',`native-wordmark-${theme}`);image.alt='SautiLink';image.src=`/app/assets/sautilink-wordmark-xmas-${file}.png`;span.append(image);}
+  for(const [theme,file] of [['light','black'],['dark','white']]){const image=el('img',`native-wordmark-${theme}`);image.alt='SautiLink';image.src=`/assets/brand/sautilink-wordmark-${file}.png`;span.append(image);}
  }
  const nav=document.querySelector('.mobile-nav');nav?.querySelector('[data-member-view="discover"]')?.remove();
  for(const button of document.querySelectorAll('.mobile-nav button')){

@@ -210,8 +210,6 @@ test('Cloudflare preview stage contains only allowlisted public assets', async (
     'app/assets/sounds/sautilink_message.wav',
     'app/assets/app54.css',
     'app/assets/app57.css',
-    'app/assets/sautilink-wordmark-xmas-white.png',
-    'app/assets/sautilink-wordmark-xmas-dark.png',
     'app/assets/sticker-draft-editor.js',
     'app/assets/creator-fonts/poppins.woff2',
     'app/assets/creator-fonts/montserrat.woff2',
