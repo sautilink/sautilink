@@ -35,10 +35,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.gms.google-services") apply false
+    id("com.google.firebase.crashlytics") apply false
 }
 // Firebase config is supplied per registered Android package. The native client
-// can still be built without it; FCM remains disabled until the file is present.
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+// can still be built without it; Firebase services remain inactive until the file is present.
+val firebaseConfigured = file("google-services.json").exists()
+if (firebaseConfigured) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
 android {
     namespace = "com.sautilink.nativeapp"
     compileSdk = 36
@@ -48,6 +53,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "STAGING_SUPABASE_PUBLISHABLE_KEY", "\"${stagingPublishableKey}\"")
         buildConfigField("String", "PRODUCTION_SUPABASE_PUBLISHABLE_KEY", "\"${productionPublishableKey}\"")
+        // Preview never uploads automatic Crashlytics reports to Firebase.
+        manifestPlaceholders["crashReportingEnabled"] = "false"
         versionCode = 61
         versionName = "1.1.16-preview"
     }
@@ -61,6 +68,7 @@ android {
             dimension = "distribution"
             applicationId = "com.sautilink.app"
             versionName = "1.1.16"
+            manifestPlaceholders["crashReportingEnabled"] = firebaseConfigured.toString()
         }
     }
     signingConfigs {
@@ -144,6 +152,7 @@ dependencies {
     implementation("com.google.android.play:app-update:2.1.0")
     implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-crashlytics")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(composeBom)

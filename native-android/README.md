@@ -24,6 +24,10 @@ For scroll QA, build `./gradlew :app:assemblePreviewPerformance`. Compare identi
 
 For a signed Play bundle, set `SAUTILINK_KEYSTORE_PATH`, `SAUTILINK_KEYSTORE_PASSWORD`, `SAUTILINK_KEY_ALIAS` and `SAUTILINK_KEY_PASSWORD` in the build environment, then run `./gradlew :app:bundleProductionRelease`. The bundle is at `app/build/outputs/bundle/productionRelease/app-production-release.aab`. Never commit the keystore or passwords. The GitHub workflow restores the existing repository signing secrets only on `main` and verifies the signed bundle.
 
+## Crash and API diagnostics
+
+Production builds with the registered Firebase Android client enable Crashlytics (crashes, ANRs and bounded first-party API errors). Preview collection stays disabled by default. See [Android observability release checklist](docs/android-observability.md) before publishing a new Play bundle.
+
 ## Current verification
 
 The preview build compiles and Android lint passes with zero errors. On Samsung SM-A057F (API 35), the production Home/Notifications screens opened, notification permission was granted, and token registration reported `Device alerts on`. Remote FCM delivery to this device, Android 26–27 media upload, broader compatibility/crash testing, Play data safety and store listing remain release gates. See the per-phase QA reports generated alongside the debug APK.

@@ -11,6 +11,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import com.sautilink.nativeapp.network.DiagnosticArea
+import com.sautilink.nativeapp.network.NativeDiagnosticInterceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -192,9 +194,11 @@ class StagingFeedClient(private val auth: StagingAuthClient) {
         val cache = StagingFeedCache()
         val shortsFirstPage = Mutex()
         val headReads = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .addInterceptor(NativeDiagnosticInterceptor(DiagnosticArea.FEED))
             .connectTimeout(5, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS)
             .callTimeout(8, TimeUnit.SECONDS).cache(null).build()
         val detailReads = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .addInterceptor(NativeDiagnosticInterceptor(DiagnosticArea.FEED))
             .connectTimeout(10, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false).cache(null).build()
     }
