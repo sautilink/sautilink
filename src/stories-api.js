@@ -46,6 +46,19 @@ export async function storiesRpc(name, body, authorization = '', fetcher = fetch
   if (data == null) throw new StoryError(503, 'STORIES_UNAVAILABLE', 'Stories could not be loaded.');
   return data;
 }
+
+/** A batch must be complete and match the requested jobs; unknown is not false. */
+export async function validateStoriesStreamBatch(p_worker_key, jobs, rpc = storiesRpc) {
+  const unknown = jobs.map(() => null);
+  if (!jobs.length || jobs.length > 5 || jobs.some(job => !['post', 'story'].includes(job.kind) || !UUID.test(job.id))) return unknown;
+  const p_jobs = jobs.map(({ kind, id }) => ({ kind, id }));
+  try {
+    const rows = await rpc('stories_asset_states_v1', { p_worker_key, p_jobs });
+    if (!Array.isArray(rows) || rows.length !== jobs.length || rows.some((row, index) =>
+      row?.kind !== p_jobs[index].kind || row?.id !== p_jobs[index].id || typeof row.valid !== 'boolean')) return unknown;
+    return rows.map(row => row.valid);
+  } catch { return unknown; }
+}
 async function body(request) {
   if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '')) throw new StoryError(415, 'JSON_REQUIRED', 'Send story details as JSON.');
   const bytes = await boundedBytes(request, 8192);
@@ -287,10 +300,13 @@ export async function runStoriesAndStreamMaintenance(env) {
     }); } catch (error) { if (!isProviderWriteUnavailable(error)) throw error; }
   }
   if (!streamEnabled(env)) return { cleaned };
-  await sweepSautiStreamJobs(env, { limit: 25, validate: async job => {
-    try { return await storiesRpc('stories_asset_state', { p_worker_key, p_kind: job.kind, p_id: job.id }); }
-    catch { return null; }
-  } });
+  await sweepSautiStreamJobs(env, { limit: 25,
+    validateBatch: jobs => validateStoriesStreamBatch(p_worker_key, jobs),
+    validate: async job => {
+      try { return await storiesRpc('stories_asset_state', { p_worker_key, p_kind: job.kind, p_id: job.id }); }
+      catch { return null; }
+    }
+  });
   const cursorKey = 'stream-control/v2/backfill-cursor.json';
   const prior = await readStreamJson(env, cursorKey);
   const batch = await storiesRpc('stories_video_backfill', { p_worker_key, p_after: prior?.data?.after || null, p_limit: 4 });
