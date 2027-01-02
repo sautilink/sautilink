@@ -306,7 +306,7 @@ const MAINTENANCE_HTML = `<!doctype html>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.3 3c.35 2 1.5 3.2 3.7 3.33v2.72a7.52 7.52 0 0 1-3.67-.92v5.4c0 4.64-5.03 6.57-8.03 4.3-1.93-1.46-2.37-4.08-1.18-6.13 1.19-2.05 3.55-2.9 5.73-2.18v2.8c-.5-.16-1.04-.18-1.56-.05-1.19.3-1.92 1.49-1.62 2.68.3 1.19 1.5 1.91 2.69 1.61.98-.25 1.66-1.13 1.66-2.14V3h2.28Z"/></svg>
         </a>
       </nav>
-      <p class="copyright" data-i18n="copyright">© 2026 SautiLink. All rights reserved.</p>
+      <p class="copyright" data-i18n="copyright">© 2027 SautiLink. All rights reserved.</p>
     </footer>
   </main>
 
@@ -321,7 +321,7 @@ const MAINTENANCE_HTML = `<!doctype html>
           title: "SautiLink isn't available at the moment.",
           lead: 'Please check back later.',
           socialsAria: 'Official SautiLink social media channels',
-          copyright: '© 2026 SautiLink. All rights reserved.',
+          copyright: '© 2027 SautiLink. All rights reserved.',
         },
         sw: {
           documentTitle: 'SautiLink — Haipatikani kwa sasa',
@@ -331,7 +331,7 @@ const MAINTENANCE_HTML = `<!doctype html>
           title: 'SautiLink haipatikani kwa sasa.',
           lead: 'Tafadhali rudi tena baadaye.',
           socialsAria: 'Mitandao rasmi ya kijamii ya SautiLink',
-          copyright: '© 2026 SautiLink. Haki zote zimehifadhiwa.',
+          copyright: '© 2027 SautiLink. Haki zote zimehifadhiwa.',
         },
       };
 

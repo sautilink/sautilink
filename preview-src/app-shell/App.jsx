@@ -689,7 +689,7 @@ function ContextRail({ theme, previewMilestone, onThemeToggle, onNavigate, onPre
         <button className="context-link" type="button" onClick={() => onNavigate('discover')}>See all voices</button>
       </section>
       <div className="preview-note"><span>{previewMilestone.label}</span><strong>{previewMilestone.title}</strong><p>{previewMilestone.note}</p></div>
-      <footer className="context-footer"><button type="button" onClick={onThemeToggle}>{theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button><a href="/privacy">Privacy</a><a href="/terms">Terms</a><span>© 2026 SautiLink</span></footer>
+      <footer className="context-footer"><button type="button" onClick={onThemeToggle}>{theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button><a href="/privacy">Privacy</a><a href="/terms">Terms</a><span>© 2027 SautiLink</span></footer>
     </aside>
   );
 }

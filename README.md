@@ -37,7 +37,7 @@ contact page. An internal application endpoint is not a public API permission.
 
 ## Ownership and permitted use
 
-Copyright © 2026 SautiLink Corporation. All rights reserved.
+Copyright © 2027 SautiLink Corporation. All rights reserved.
 
 This project is proprietary. Copying, reusing, distributing or repackaging its
 protected implementation requires prior written permission, subject to
