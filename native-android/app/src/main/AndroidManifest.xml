@@ -30,6 +30,9 @@
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
+        <!-- Production diagnostics only; Preview remains off by default. -->
+        <meta-data android:name="firebase_crashlytics_collection_enabled"
+            android:value="${crashReportingEnabled}"/>
         <!-- FCM renders notification payloads itself while the app is in the
              background. Match the foreground/data notification icon and channel. -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon"

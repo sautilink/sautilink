@@ -10,6 +10,8 @@ import com.sautilink.nativeapp.feature.home.PostInteractionsClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import com.sautilink.nativeapp.network.DiagnosticArea
+import com.sautilink.nativeapp.network.NativeDiagnosticInterceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -50,7 +52,8 @@ data class IdentityControls(val nameRemaining: Int, val usernameRemaining: Int, 
 class NativeProfilesClient(private val auth: StagingAuthClient) {
     private val uuid = Regex("^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
     private val handle = Regex("^[a-z0-9][a-z0-9._]{2,29}$")
-    private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS)
+        .addInterceptor(NativeDiagnosticInterceptor(DiagnosticArea.PROFILE)).build()
     private val select = "id,username,display_name,bio,location,website_url,is_discoverable,followers_count,following_count,created_at,avatar_key,header_key,professional_category_slug,is_verified,verification_badge_type,dm_access,username_locked_at"
 
     private suspend fun rows(path: String): JSONArray = JSONArray(call(path, "GET"))

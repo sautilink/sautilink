@@ -6,6 +6,8 @@ import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import com.sautilink.nativeapp.network.DiagnosticArea
+import com.sautilink.nativeapp.network.NativeDiagnosticInterceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -26,7 +28,8 @@ data class NativeMessageAccount(val id: String, val handle: String, val name: St
 
 /** RLS-protected DM reads. Only the signed-in participant can retrieve a thread. */
 class NativeMessagesClient(private val auth: StagingAuthClient) {
-    private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS)
+        .addInterceptor(NativeDiagnosticInterceptor(DiagnosticArea.MESSAGES)).build()
     private val uuid = Regex("^[0-9a-fA-F-]{36}$")
     private val jsonType = "application/json".toMediaType()
 

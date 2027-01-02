@@ -7,6 +7,8 @@ import com.sautilink.nativeapp.feature.auth.StagingAuthClient
 import com.sautilink.nativeapp.network.RoomNetworkMilestones
 import com.sautilink.nativeapp.network.SautiNetworkSite
 import com.sautilink.nativeapp.network.sautiNetworkFailureDiagnostic
+import com.sautilink.nativeapp.network.DiagnosticArea
+import com.sautilink.nativeapp.network.NativeDiagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -96,6 +98,9 @@ internal class NativeRoomsTransport(private val auth: StagingAuthClient, timeout
                 runCatching { Log.w("SautiRoomsNet", sautiNetworkFailureDiagnostic(error, method,
                     if (isRest) SautiNetworkSite.REST else SautiNetworkSite.SITE,
                     (System.nanoTime() - started) / 1_000_000, milestones.seenStatus, milestones.phase)) }
+                NativeDiagnostics.networkFailure(DiagnosticArea.ROOMS,
+                    if (isRest) SautiNetworkSite.REST else SautiNetworkSite.SITE, method,
+                    (System.nanoTime() - started) / 1_000_000, milestones.seenStatus, milestones.phase, error)
             }
             try {
                 http.newCall(builder.build()).execute().use { response ->

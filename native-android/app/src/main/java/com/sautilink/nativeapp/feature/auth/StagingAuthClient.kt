@@ -7,6 +7,8 @@ import android.util.Log
 import com.sautilink.nativeapp.network.SautiNetworkPhase
 import com.sautilink.nativeapp.network.SautiNetworkSite
 import com.sautilink.nativeapp.network.sautiNetworkFailureDiagnostic
+import com.sautilink.nativeapp.network.DiagnosticArea
+import com.sautilink.nativeapp.network.NativeDiagnostics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -538,6 +540,8 @@ class StagingAuthClient(
         fun recordFailure(error: Exception) {
             runCatching { Log.w("SautiAuthNet", sautiNetworkFailureDiagnostic(error, method, SautiNetworkSite.AUTH,
                 (System.nanoTime() - started) / 1_000_000, seenStatus, phase)) }
+            NativeDiagnostics.networkFailure(DiagnosticArea.AUTH, SautiNetworkSite.AUTH, method,
+                (System.nanoTime() - started) / 1_000_000, seenStatus, phase, error)
         }
         try {
             authRequestWithinDeadline {
